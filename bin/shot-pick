@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # shot-pick [--here | --float | --pick-for <window>] [folder] — fzf over the newest CleanShot
 # screenshots (or folder) with an image preview. Enter picks, Tab marks several, ctrl-o opens one
-# in Quick Look. With no flag it prints the picked paths, one per line. Images on drop.mrglaszki.com
-# (sent from the phone or another machine) join the list as "drop", newest first with the rest;
-# a picked one is downloaded to the cache (HEIC turned into PNG) and its local path typed.
+# in Quick Look. With no flag it prints the picked paths, one per line. Every file on
+# drop.mrglaszki.com (sent from the phone or another machine) joins the list as "drop", newest
+# first with the rest; a picked one is downloaded to the cache (HEIC turned into PNG) and its
+# local path typed. A picked video also types four frames, since Claude cannot watch it.
 #   --here      (/shot in Claude) the picker in a split under this pane, the pick typed into it
 #   --float     (prefix+` scratch) the picker right here, the pick typed into the window the
 #               scratch floats over
@@ -26,7 +27,7 @@ resolve() {
       local out="$cache/drop/${1#drop:}"
       mkdir -p -m 700 "$cache/drop"
       if [ ! -s "$out" ]; then
-        curl -sfL -m 60 -o "$out.part" "$DROP/${1#drop:}" && mv "$out.part" "$out" || { rm -f "$out.part"; echo "drop download failed: $1" >&2; return 1; }
+        curl -sfL -m 300 -o "$out.part" "$DROP/${1#drop:}" && mv "$out.part" "$out" || { rm -f "$out.part"; echo "drop download failed: $1" >&2; return 1; }
       fi
       case $out in *.[hH][eE][iI][cC])
         [ -s "${out%.*}.png" ] || sips -s format png "$out" --out "${out%.*}.png" >/dev/null
@@ -42,7 +43,21 @@ resolve() {
 
 if [ "${1:-}" = --preview ]; then
   exec 2>>"$log"
+  # Delete every earlier picture first: one left from a previous box drew over the list (2026-11-29).
+  printf '\033_Ga=d,d=A\033\\'
+  if [ "${2%%:*}" = drop ] && [ "${3:-0}" -gt 30000000 ]; then
+    printf 'drop: %s\n%s MB, downloaded once picked\n' "${2#drop:}" "$(($3 / 1000000))"; exit 0
+  fi
   f=$(resolve "$2") || exit 0
+  case $(printf %s "${f##*.}" | tr '[:upper:]' '[:lower:]') in
+    png | jpg | jpeg | heic | webp | gif | tif | tiff | bmp) ;;
+    txt | csv | md | json | log | html | xml | yml | yaml | toml | sh | ts | js | py) head -c 6000 "$f"; exit 0 ;;
+    *) # PDFs, videos, documents: the Quick Look thumbnail.
+      mkdir -p -m 700 "$cache/ql"
+      qlmanage -t -s 1000 -o "$cache/ql" "$f" >/dev/null 2>&1 || :
+      [ -s "$cache/ql/$(basename "$f").png" ] || { file -b "$f"; exit 0; }
+      f="$cache/ql/$(basename "$f").png" ;;
+  esac
   cols=${FZF_PREVIEW_COLUMNS:-60} rows=${FZF_PREVIEW_LINES:-30}
   # An image left under a smaller new one stays visible, so every thumbnail fills the whole box:
   # padded to the box's aspect (a cell is about twice as tall as wide) in the base colour, sent
@@ -56,8 +71,6 @@ if [ "${1:-}" = --preview ]; then
     sips -s format png "${fit[@]}" "$f" --out "$t" >/dev/null 2>&1 &&
       sips -p "$bh" "$bw" --padColor 1E1E2E "$t" >/dev/null 2>&1 || exit 0
   fi
-  # Delete every earlier picture first: one left from a previous box drew over the list (2026-11-29).
-  printf '\033_Ga=d,d=A\033\\'
   base64 < "$t" | tr -d '\n' | fold -w 4096 | awk -v size="c=$cols" '
     NR > 1 { printf "\033_G%sm=1;%s\033\\", (NR == 2 ? "f=100,a=T," size "," : ""), prev }
     { prev = $0 }
@@ -111,16 +124,16 @@ cd "$dir"
 # CleanShot sometimes writes a .jpeg twin beside the .png: keep the png, drop the twin.
 # ls -t on the dir, not a glob: thousands of names overflow ARG_MAX.
 # The 400 cap sits in awk: a head would close the pipe and kill ls/grep on SIGPIPE under pipefail.
-names=$(ls -t | grep -iE '\.(png|jpe?g)$' | awk '
+names=$(ls -t | grep -iE '\.(png|jpe?g|gif|mp4|mov)$' | awk '
   NR > 400 { next }
   { n[NR] = $0; s = $0; sub(/\.[^.]*$/, "", s); st[NR] = s; if (tolower($0) ~ /\.png$/) png[s] = 1 }
   END { for (i = 1; i <= NR && i <= 400; i++) if (tolower(n[i]) ~ /\.png$/ || !(st[i] in png)) print n[i] }')
 [ -n "$names" ] || { echo "no screenshots in $dir" >&2; exit 1; }
 
-# Rows: epoch, date, shown name, ref (local name or drop:<href>); drop's own names are URL-encoded.
-rows=$(printf '%s\n' "$names" | tr '\n' '\0' | xargs -0 stat -f '%m%t%Sm%t%N%t%N' -t '%d.%m %H:%M')
-drop=$(curl -sf -m 4 "$DROP/?ls" | jq -r '.files[] | select(.ext | test("^(png|jpe?g|heic|webp|gif)$"; "i"))
-  | [(.ts | tostring), (.ts | strflocaltime("%d.%m %H:%M")), ("drop  " + .href), ("drop:" + .href)] | @tsv' |
+# Rows: epoch, date, shown name, ref (local name or drop:<href>), size; drop's names are URL-encoded.
+rows=$(printf '%s\n' "$names" | tr '\n' '\0' | xargs -0 stat -f '%m%t%Sm%t%N%t%N%t%z' -t '%d.%m %H:%M')
+drop=$(curl -sf -m 4 "$DROP/?ls" | jq -r '.files[]
+  | [(.ts | tostring), (.ts | strflocaltime("%d.%m %H:%M")), ("drop  " + .href), ("drop:" + .href), (.sz | tostring)] | @tsv' |
   perl -F'\t' -lane '$F[2] =~ s/%([0-9A-Fa-f]{2})/chr hex $1/ge; print join "\t", @F') || { echo "drop list failed" >&2; drop=; }
 rows=$(printf '%s\n%s\n' "$rows" "$drop" | grep -v '^$' | sort -t $'\t' -k1,1nr)
 [ "${SHOT_PICK_LIST:-}" = 1 ] && { printf '%s\n' "$rows"; exit 0; }
@@ -129,9 +142,21 @@ rows=$(printf '%s\n%s\n' "$rows" "$drop" | grep -v '^$' | sort -t $'\t' -k1,1nr)
 export SHELL=/bin/bash
 picked=$(printf '%s\n' "$rows" | fzf --multi --reverse --delimiter '\t' --with-nth 2,3 \
   --prompt 'screen> ' --header 'enter: wybierz · tab: kilka · ctrl-o: Quick Look · esc: nic' \
-  --preview "'$0' --preview {4}" --preview-window 'right,60%' \
+  --preview "'$0' --preview {4} {5}" --preview-window 'right,60%' \
   --bind "ctrl-o:execute-silent(qlmanage -p \"\$('$0' --resolve {4})\" >/dev/null 2>&1 &)") || exit 0
-paths=$(printf '%s\n' "$picked" | cut -f4 | while IFS= read -r r; do resolve "$r" || :; done)
+# Four frames of a video at 1/8, 3/8, 5/8 and 7/8 of its length, one path per line.
+frames() {
+  case $(printf %s "${1##*.}" | tr '[:upper:]' '[:lower:]') in mp4 | mov | m4v) ;; *) return 0 ;; esac
+  local d dur i
+  d="$cache/frames/$(basename "${1%.*}")"
+  mkdir -p -m 700 "$d"
+  dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" </dev/null) || return 0
+  for i in 1 2 3 4; do
+    ffmpeg -v error -y -ss "$(awk -v d="$dur" -v i="$i" 'BEGIN { printf "%.2f", d * (2 * i - 1) / 8 }')" -i "$1" \
+      -frames:v 1 -vf scale=1600:-2 "$d/$i.png" </dev/null && printf '%s\n' "$d/$i.png"
+  done
+}
+paths=$(printf '%s\n' "$picked" | cut -f4 | while IFS= read -r r; do p=$(resolve "$r") || continue; printf '%s\n' "$p"; frames "$p"; done)
 if [ -n "$target" ]; then
   # Quoted: CleanShot names carry spaces ("System Settings_…").
   quoted=$(printf '%s\n' "$paths" | sed 's/.*/"&"/' | tr '\n' ' ')
