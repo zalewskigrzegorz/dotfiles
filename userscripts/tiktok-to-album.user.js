@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      16
-// @description  Photos and videos no camera took (downloads, memes, screenshots) that the local AI judge (bin/photos-judge on the Mac) calls junk go to the album "do-usuniecia" for review. Never deletes anything. Needs Google Photos Toolkit (GPTK).
+// @version      17
+// @description  Every photo and video the local AI judge (bin/photos-judge on the Mac) calls junk (memes, TikToks, screenshots) goes to the album "do-usuniecia" for review. Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/u/1/*
 // @grant        unsafeWindow
 // @grant        GM_getValue
@@ -22,8 +22,8 @@ const ALBUM = 'do-usuniecia';
 const SEARCHES = ['tiktok', 'meme'];
 const EVERY_MS = 6 * 3600e3;
 const OVERLAP_MS = 2 * 86400e3; // look two days back: uploads from the phone land late
-const SCAN = 5; // bump to rescan the whole library once
-const PARALLEL = 8;
+const SCAN = 6; // bump to rescan the whole library once
+const PARALLEL = 3; // judge calls at once
 
 // Greg has no console in Vimma: the run reports on the page and the note stays until clicked.
 let box;
@@ -59,9 +59,6 @@ const isJunk = async (it) => {
   return JSON.parse(res.responseText).action === 'trash';
 };
 
-// A camera writes its make and model; a download, a meme or a screenshot has none.
-const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.some((v) => v != null && v !== ''));
-
 const run = async (force) => {
   // Greg's personal library is account /u/1/; /u/0/ is the work account (the @match keeps it out too).
   if (!location.pathname.startsWith('/u/1/')) return;
@@ -91,19 +88,15 @@ const run = async (force) => {
   const kept = new Set(GM_getValue('kept', [])); // the judge said keep: never asked again
   let album = null;
   let total = 0;
-  const flag = async (items, skipCamera) => {
-    const todo = items.filter((it) => !added.has(it.mediaKey) && !kept.has(it.mediaKey));
+  const flag = async (items) => {
+    const todo = items.filter((it) => it.thumb && !added.has(it.mediaKey) && !kept.has(it.mediaKey));
     const found = [];
     for (let i = 0; i < todo.length; i += PARALLEL) {
       const chunk = todo.slice(i, i + PARALLEL);
-      const infos = skipCamera ? chunk.map(() => ({})) : await Promise.all(chunk.map((it) => api.getItemInfoExt(it.mediaKey).catch(() => null)));
-      for (const [j, it] of chunk.entries()) {
-        if (!infos[j] || !noCamera(infos[j])) continue;
-        if (await isJunk(it)) found.push(it);
-        else kept.add(it.mediaKey);
-      }
+      const junk = await Promise.all(chunk.map(isJunk));
+      chunk.forEach((it, j) => (junk[j] ? found.push(it) : kept.add(it.mediaKey)));
       GM_setValue('kept', [...kept]);
-      if (i % 80 === 0) notice(`Do usunięcia: sprawdzam porcję, ${i} z ${todo.length}, bez aparatu ${found.length}`);
+      if (i % 30 === 0) notice(`Do usunięcia: AI ocenia porcję, ${i} z ${todo.length}, śmieci ${found.length}`);
     }
     if (!found.length) return;
     album ??= (await utils.getAllAlbums()).find((a) => a.title === ALBUM)?.mediaKey ?? (await api.createAlbum(ALBUM));
@@ -136,7 +129,7 @@ const run = async (force) => {
       GM_setValue('scanAt', (at = lastTs - 1));
       notice(`Do usunięcia: przejrzane do ${day(at)}, dodano w tej wizycie ${total}. Postęp zapisany, możesz zamknąć kartę.`);
     }
-    for (const q of SEARCHES) await flag(await utils.getAllSearchItems(q), true);
+    for (const q of SEARCHES) await flag(await utils.getAllSearchItems(q));
     GM_setValue('scanDone', true);
   } else {
     // later runs: only uploads since the last run
@@ -149,7 +142,7 @@ const run = async (force) => {
       if (items.length && items[items.length - 1].creationTimestamp < since) break;
       page = p.nextPageId;
     } while (page);
-    for (const q of SEARCHES) await flag(await utils.getAllSearchItems(q), true);
+    for (const q of SEARCHES) await flag(await utils.getAllSearchItems(q));
   }
   clearInterval(beating);
   GM_setValue('lock', { tab: '', at: 0 });
