@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# launchd entry for bin/screens-sweep (stage 50). Drive keeps almost every screenshot online-only
+# and refuses to download one for a launchd job ("Resource deadlock avoided"); a tuios window may,
+# so the sweep runs in one, in its own detached session, and the window closes when it ends.
+set -euo pipefail
+export PATH="/opt/homebrew/bin:$PATH"
+s=screens-sweep
+tuios ls --json | jq -e --arg s "$s" 'any(.[]; .name == $s)' >/dev/null || tuios new "$s" --detach >/dev/null
+tuios new-window sweep -s "$s" --no-focus -- \
+  sh -c 'exec "$0" "$@" >>/tmp/com.greg.screens-sweep.log 2>&1' "$HOME/Code/dotfiles/bin/screens-sweep" "$@"

@@ -2,7 +2,7 @@
 # Install + (re)load the com.greg.screens-sweep LaunchAgent: once a day bin/screens-sweep
 # deletes CleanShot screenshots older than 30 days that the on-device model calls junk.
 # Mac-only. Bump the version to force a re-run.
-# Version: 2026-11-12.1
+# Version: 2026-11-29.1
 set -euo pipefail
 
 {{ if eq .chezmoi.os "darwin" -}}
@@ -18,7 +18,7 @@ cat > "$plist_file" <<PLIST
   <string>com.greg.screens-sweep</string>
   <key>ProgramArguments</key>
   <array>
-    <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin/screens-sweep</string>
+    <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin/screens-sweep-tuios</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
