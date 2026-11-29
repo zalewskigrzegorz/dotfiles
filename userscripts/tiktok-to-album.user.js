@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      18
+// @version      19
 // @description  Every photo and video the local AI judge (bin/photos-judge on the Mac) calls junk (memes, TikToks, screenshots) goes to the album "do-usuniecia" for review. Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/u/1/*
 // @grant        unsafeWindow
@@ -13,6 +13,7 @@
 // @connect      127.0.0.1
 // @connect      lh3.googleusercontent.com
 // @connect      googleusercontent.com
+// @connect      usercontent.google.com
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/zalewskigrzegorz/dotfiles/master/userscripts/tiktok-to-album.user.js
 // @downloadURL  https://raw.githubusercontent.com/zalewskigrzegorz/dotfiles/master/userscripts/tiktok-to-album.user.js
