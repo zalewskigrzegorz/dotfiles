@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      9
+// @version      10
 // @description  Every photo or video that no camera took (downloaded TikToks, memes, screenshots) goes to the album "do-usuniecia" for review, plus Google search hits for "tiktok" and "meme". Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/*
 // @grant        unsafeWindow
@@ -59,7 +59,7 @@ const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.
       const chunk = todo.slice(i, i + PARALLEL);
       const infos = await Promise.all(chunk.map((it) => api.getItemInfoExt(it.mediaKey).catch(() => null)));
       chunk.forEach((it, j) => infos[j] && noCamera(infos[j]) && found.push(it));
-      if (i % 80 === 0) notice(`Do usunięcia: sprawdzam porcję, \${i} z \${todo.length}, bez aparatu \${found.length}`);
+      if (i % 80 === 0) notice(`Do usunięcia: sprawdzam porcję, ${i} z ${todo.length}, bez aparatu ${found.length}`);
     }
     if (!found.length) return;
     album ??= (await utils.getAllAlbums()).find((a) => a.title === ALBUM) ?? { title: ALBUM, isShared: false, itemCount: 0, mediaKey: await api.createAlbum(ALBUM) };
