@@ -56,6 +56,8 @@ if [ "${1:-}" = --preview ]; then
     sips -s format png "${fit[@]}" "$f" --out "$t" >/dev/null 2>&1 &&
       sips -p "$bh" "$bw" --padColor 1E1E2E "$t" >/dev/null 2>&1 || exit 0
   fi
+  # Delete every earlier picture first: one left from a previous box drew over the list (2026-11-29).
+  printf '\033_Ga=d,d=A\033\\'
   base64 < "$t" | tr -d '\n' | fold -w 4096 | awk -v size="c=$cols" '
     NR > 1 { printf "\033_G%sm=1;%s\033\\", (NR == 2 ? "f=100,a=T," size "," : ""), prev }
     { prev = $0 }
@@ -79,13 +81,15 @@ into() {
 printf '%s shot-pick %s\n' "$(date '+%F %T')" "$*" >>"$log"
 exec 2> >(tee -a "$log" >&2)
 
-# The split (or scratch) closing leaves tuios in window mode, where typed letters are window
-# commands. Once it is gone, focus the target and go back to terminal mode; setsid so the
-# closing pane does not take this along.
+# The scratch closing with the focus on it leaves no pane focused, so tuios drops to window
+# mode and typed letters become window commands. Focus the target while the picker still runs:
+# that hides the scratch in the mode it was opened from. A scratch command that ends within
+# 1.5 s shows as "stopped with exit code 0", so a quick Esc waits that out.
 back() {
-  perl -e 'use POSIX; setsid; exec @ARGV' -- sh -c 'sleep 0.4; tuios focus-window "$1"; tuios run-command TerminalMode' _ "$target" >/dev/null 2>&1 &
+  tuios focus-window "$target" >/dev/null || :
+  tuios run-command TerminalMode >/dev/null || :
+  [ "$SECONDS" -ge 2 ] || sleep 2
 }
-
 target=
 case ${1:-} in
   --here) into "${TUIOS_PANE_ID:?not in a tuios pane}" "${2:-}" ;;
@@ -130,7 +134,10 @@ picked=$(printf '%s\n' "$rows" | fzf --multi --reverse --delimiter '\t' --with-n
 paths=$(printf '%s\n' "$picked" | cut -f4 | while IFS= read -r r; do resolve "$r" || :; done)
 if [ -n "$target" ]; then
   # Quoted: CleanShot names carry spaces ("System Settings_…").
-  tuios send-text -w "$target" "$(printf '%s\n' "$paths" | sed 's/.*/"&"/' | tr '\n' ' ')" >/dev/null
+  quoted=$(printf '%s\n' "$paths" | sed 's/.*/"&"/' | tr '\n' ' ')
+  # Refused while that pane waits on a question (a Claude popup): the clipboard keeps the pick.
+  tuios send-text -w "$target" "$quoted" >/dev/null ||
+    { printf '%s' "$quoted" | pbcopy; echo "send-text refused, paths copied to the clipboard" >&2; }
 else
   printf '%s\n' "$paths"
 fi
