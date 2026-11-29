@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      2
+// @version      3
 // @description  Adds TikTok downloads (file name "v" + 31 chars + ".mp4") and Google search hits for "tiktok" and "meme" to the album "tiktoki-podglad". Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/*
 // @grant        unsafeWindow
@@ -16,8 +16,16 @@
 const ALBUM = 'tiktoki-podglad';
 const TIKTOK = /^v[0-9a-z]{31}\.mp4$/; // TikTok CDN video id, e.g. v26044gc0000d7stsg7og65v2ftve6jg.mp4
 const SEARCHES = ['tiktok', 'meme'];
-const EVERY_MS = 6 * 3600e3;
+const EVERY_MS = 7 * 86400e3; // once a week, on the first Google Photos visit after that
 const OVERLAP_MS = 2 * 86400e3; // look two days back: uploads from the phone land late
+
+// Greg has no console in Vimma: every run says what it did on the page for 8 s.
+const notice = (text) => {
+  const el = Object.assign(document.createElement('div'), { textContent: text });
+  el.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:99999;padding:10px 14px;border-radius:8px;background:#1E1E2E;color:#F0F0FF;font:14px system-ui';
+  document.body.append(el);
+  setTimeout(() => el.remove(), 8000);
+};
 
 (async () => {
   const last = GM_getValue('lastRun', 0);
@@ -27,7 +35,7 @@ const OVERLAP_MS = 2 * 86400e3; // look two days back: uploads from the phone la
   let api;
   for (let i = 0; i < 60 && !(api = unsafeWindow.gptkApi); i++) await new Promise((r) => setTimeout(r, 1000));
   const utils = unsafeWindow.gptkApiUtils;
-  if (!api || !utils) return console.warn('[tiktok-album] GPTK not loaded, skipped');
+  if (!api || !utils) return notice('TikToki → album: brak GPTK, pominięte');
 
   // newest uploads first; the first run scans the whole library
   const since = last ? last - OVERLAP_MS : 0;
@@ -62,5 +70,5 @@ const OVERLAP_MS = 2 * 86400e3; // look two days back: uploads from the phone la
   }
   GM_setValue('lastRun', Date.now());
   GM_setValue('version', GM_info.script.version);
-  console.log(`[tiktok-album] ${videos.length} new videos checked, ${hits.length} items added to "${ALBUM}"`);
-})().catch((e) => console.error('[tiktok-album]', e));
+  notice(`TikToki → album: ${videos.length} nowych filmów sprawdzonych, ${hits.length} dodanych do „${ALBUM}”`);
+})().catch((e) => notice(`TikToki → album: błąd, ${e.message ?? e}`));
