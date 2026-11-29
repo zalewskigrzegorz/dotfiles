@@ -98,6 +98,8 @@ Also include, all in Polish: per-slide timing, a cut order for when he's running
 
 Start from `templates/narration-template.md`.
 
+The phone remote shows only the current slide's English speech, short, through greg-voice, no Polish stage directions. The font auto-fits the largest size without scrolling, A-/A+ with a saved setting, recomputed on rotation. Check an iPhone-size viewport on the longest slide (`agent-browser`) before "refresh phone" (d5343036: tiny text, complained twice).
+
 **The same file gets pushed to `deck.mrglaszki.com` as `notes.md`**, which is what puts the notes on
 his phone during the talk. Write it once, use it twice — no separate speaker-notes format.
 

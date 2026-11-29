@@ -8,7 +8,7 @@ Monthly, or when Greg says the inbox is loud. Find noise senders, decide unsubsc
 
 ## Hard rules
 
-1. Never archive, delete or move a message: only unsubscribe, block, mark priority (all reversible).
+1. Never archive, delete or move a message on your own; only when Greg names it ("wywal", "skasuj maile od X"), count first (c7069206). Otherwise only unsubscribe, block, mark priority (all reversible).
 2. Never click an unsubscribe link in spam (confirms the address); spam gets blocked.
 3. Never enter a password, create an account or solve a captcha: login wall → BLOCKED for that sender.
 4. Nothing executes before the plan popup.
@@ -57,13 +57,13 @@ Verdict as text, grouped, with volume and last-seen; then one `AskUserQuestion` 
 
 ## 4. Execute, cheapest rung first
 
-a. **Spark header unsubscribe:** `spark action unsubscribe <id> …`, batched; `Skipped` = no `List-Unsubscribe`, not an error.
+a. **Spark header unsubscribe:** `spark action unsubscribe <id> --json` per id; read each `status`: `done` ok, `failed` once then rung b/c, `action not applicable` = no header. A batch's `Failed:` list is unreliable.
 
 b. **bulc.club relay** (`relay@bulcclub.com`; Spark's blocklist fails on it): `spark thread <id> | grep -oE "https://www.bulc.club/(ba|bd)/[^)]*"`. Links need his session (curl gets the login page): `browsentic` `page_openTab` on the first, then `page_navigate` + `page_extractText` (~300 chars) per link, `page_closeTab` at the end. The page text (`YOU'VE (ALREADY) BLOCKED THIS DOMAIN`, rating, counters) is the confirmation to record. `/ba/` and `/bd/` share a token; prefer `/ba/`.
    - Member console `members.bulc.club`: its Block buttons never fire under automation (JS click, CDP click, bulk menu; 2026-08-31) and a row's `disabled` state verifies nothing. Read it only: `#/forwarders/N` (100 rows/page) and a forwarder's Statistics view find leaked aliases; scrape with `page_extractText`, act via footer links.
    - Gmail filters: not via XML import (the file picker never appears). One at a time: `#create-filter/has=<query>`, toggle checkboxes with `Space` (JS `.click()` is ignored).
 
-c. **Direct senders:** `spark contact-action blockDomain|blockContact <addr>` → Gmail `Blocked` label, reversible with `acceptDomain`/`acceptContact`.
+c. **Direct senders:** `moveToTrash` before `blockContact` (after a block the mail sits in `Blocked` and trash fails with `action not applicable`); then `spark contact-action blockDomain|blockContact <addr>` → Gmail `Blocked` label, reversible with `acceptDomain`/`acceptContact`.
 
 d. **Body-link unsubscribe** (~90%): a subagent with the `agent-browser` skill, only the approved URLs, safety rules restated, one screenshot and one-line result per target, no HTML or snapshots back. Shapes: Klaviyo → `manage.kmail-lists.com`, one click; TrustMate confirm gate then YES (idempotent); Insta360 button inside an iframe; some are a plain GET.
 

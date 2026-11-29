@@ -89,7 +89,10 @@ merges, CI is waited out). Per row:
    → a `workctl --branch <branch>` tree, brief queued as in Spawn. `bump` is a
    Slack nudge (0) → a Sonnet agent here.
 3. Review feedback: count unresolved `reviewThreads` (`isResolved`) first.
-   Zero → no spawn, one line "#N: 0 open threads".
+   Zero → no spawn, one line "#N: 0 open threads". This holds for any loose
+   request to look at PR comments, not only `pr-brief`: check unresolved
+   `reviewThreads` and the newest commit first, then one line "#N: 0 open
+   threads, suggestions already in (<sha>)" (797b1466).
 
 ## 2. Brief
 
@@ -114,7 +117,10 @@ The brief is the child's whole world. Always:
   branches and worktrees other agents own, "present a plan and wait for ok"
   when Greg should gate it, `g-commit` + `g-pr` (ready + auto-merge; draft
   only when Greg asked), "commit types: see `commitlint.config.js`" (the
-  worker may not load `g-commit`);
+  worker may not load `g-commit`); never "rename the branch if you want": the
+  tuios PR panel finds the PR by the session's branch. The name is set at
+  `workctl --branch`; a worker that must rename goes through `workctl`, and you
+  tell Greg "PR jest na branchu X, sesja Y" (a55b5116);
 - **a fix starts with "is the bug still there"**: before the first edit
   `git log origin/main --since='14 days ago' --oneline -- <paths>` and `gh pr
   list --state merged --search '<symptom>' --limit 5`, symptom checked
@@ -212,6 +218,7 @@ tuios read-agent-messages -w "$TUIOS_PANE_ID" --unread               # bodies fe
   then one browsentic read or screenshot.
 - Greg hears from you when a result needs his decision, an agent is blocked on
   what only he knows, or all is done. Not per window.
+- **Any sentence about an agent's state, in any turn, rests on a `crew ls` read in that turn.** "Pracuje" only for `busy`; `needs-you` = "czeka na Ciebie"; `unpushed` = "skończył, nic nie wypchnięte, N plików" (4770e180: "pracuje dalej" said while `needs-you`; a `done` agent with 14 dirty files called working).
 - Every wake-up and "co z agentami": one line per agent from `crew ls`, state
   and what it waits on. When all wait on Greg, that is the first sentence
   ("Stoisz na czymś, nic się nie dzieje" came twice). Pushed with nothing left
@@ -222,7 +229,7 @@ tuios read-agent-messages -w "$TUIOS_PANE_ID" --unread               # bodies fe
 
 ## 5. Hand back
 
-Per item 1–3 lines: result, file path, what's missing. A Slack reply or a
+Per item 1–3 lines: result, file path, what's missing. A PR item also carries `reviewDecision`, `mergeStateStatus` and the names of non-green checks from one `gh pr view` + `gh pr checks` in the hand-back turn; "CI nie sprawdzone" is not allowed where one call answers it (797b1466). A Slack reply or a
 GitHub comment never leaves from a child: it drafts, you send via `g-slack` /
 `gh api` after Greg's popup. A result duplicating recent work (a PR another
 already fixed) is closed, not "left for review". After each hand-back

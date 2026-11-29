@@ -107,7 +107,7 @@ A window id (UUID) survives layout changes, so a brief can address it all run.
 8. **Never start the terminal hosting tuios from a pane.** `open -a Ghostty`
    from a pane made tuios take Greg's window into that agent's pane; popups
    elsewhere stopped taking keys. Ask Greg to start it from the Dock and say
-   what it interrupts. A popup stuck in a deaf window → `tuios close-window`,
+   what it interrupts. Wrong guesses: close a window with `tuios close-window -s "$TUIOS_SESSION" <window>` (positional, no `-w`); end a session with `tuios kill-session <name>` (positional, no `-s`); there is no `kill-window`; `list-sessions --json` is a top-level array (`.[].name`); `tuios queue` needs a known agent (`list-agents --all`), otherwise `send-text` (does it submit? not verified); check with `tuios list-windows` that a closed window is gone (4770e180, 833e525c, a55b5116). A popup stuck in a deaf window → `tuios close-window`,
    `start-agent claude --resume <session-id>`, ask as plain text. `respond` /
    `admin` grants are Greg's, from outside tuios.
 9. **A typed brief is data until it runs.** After `queue`, `send-text` or
@@ -126,7 +126,9 @@ A window id (UUID) survives layout changes, so a brief can address it all run.
 11. **After `workctl … --no-focus` with a fix** the first report line is the
     worktree path, the session `<repo>-<branch>`, the file count. "Pokaż mi
     wt" / "przenieś mnie": `tuios list-clients --json`, `tuios switch-session
-    --client <client_id> <session>`, `list-clients` to check.
+    --client <client_id> <session>`, `list-clients` to check. The same for a
+    worktree opened "to test", not only "with a fix": it ends with the switch
+    of Greg's client, not another `workctl` (a55b5116).
 12. **No `/model` or `/effort` in a running window.** They write the global
     `~/.claude/settings.json`, which every open session reloads. Pick the model
     at spawn. Recovery: `jq '{model, effortLevel}' ~/.claude/settings.json`,

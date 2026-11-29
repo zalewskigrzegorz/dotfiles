@@ -58,6 +58,7 @@ changeset, label `no-changeset-needed` (if the label exists).
    gh pr create --title "<type>(<scope>): <subject>" --body-file <tmp>/pr-body.md [--label no-changeset-needed]
    gh pr merge <number> --auto --squash
    ```
+   - The last line of `gh pr create` output is a `hint:` block, not the URL: take the number with `gh pr view --json number,url`.
    - `--squash` when allowed, else `gh repo view --json viewerDefaultMergeMethod`.
    - `auto merge is not allowed` → one line, PR stays ready, no retry.
    - **Draft, no auto-merge only when Greg (or the brief) says so** ("draft",

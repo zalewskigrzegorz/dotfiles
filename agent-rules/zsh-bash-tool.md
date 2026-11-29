@@ -15,6 +15,14 @@ When a bash one-liner fails with `not found`, "no files" or `no matches found`, 
 6. **macOS userland is BSD**: `sed` doesn't expand `\t`/`\n` in the replacement, `awk` has no `match(s, re, arr)` or `gensub` (use `perl -pe`, `$'\t'`, `python3 -I`, `rg -o -r`; `git apply --check` a generated patch). `stat` takes `-f`, not `-c`; `ps etime` is `[[dd-]hh:]mm:ss`. `git rev-parse --short` takes one rev: two give exit 128 after a good push.
 7. **`$var:x` is a zsh modifier** (`:t :a :h :r :e …`): write `${B}:path` (guard denies the bare form). Guard also denies `echo ===`, `echo "$x" | jq` and a `cat` with no input, each with its fix.
 
+## `REPL` tool traps
+
+- **`process` is undefined in `REPL`**: `process.env.X` throws a ReferenceError and aborts the script. Expand variables in the shell template instead: ``$`tuios send-agent-message … --from "$TUIOS_PANE_ID" …` ``. Never `${'$VAR'}` (passes the literal string).
+- **One guard deny or throw kills the whole `Promise.all` batch** ("N tool calls had not started"). Use `Promise.allSettled` or `.nothrow().text()` on every call in a batch, and check the output before `JSON.parse`.
+- **`.nothrow().text()` folds stderr into the value**, so an empty-path guard (`p.trim() ? …`) passes on an error string. Check `.exitCode` before reusing the value as a path or ref.
+- **`tools.Skill` inside `REPL` returns `{success: true}` without the skill body.** Load skills with the real `Skill` tool call.
+- **A pipeline with nested quotes or a `jq` program** goes into a `.sh` file in the scratchpad and runs as `bash <file>`.
+
 ## cwd: the next call may not run where you think
 
 The cwd persists only inside the session's project directory; a `cd` outside it is undone after the call.

@@ -28,5 +28,6 @@ Sessions on a stale local view opened a PR into a conflict, asked about "no PR" 
 
 - **Squash/amend and push in separate calls.** `old=$(git rev-parse HEAD)` as backup; before the push `git rev-list --count origin/main..HEAD` ≥1 and `git diff --stat <old> HEAD`; no `;` between `reset --soft` and the push (a HEAD equal to the merge-base once closed the PR, 255f38c7).
 - **Before `gh pr create --base <b>`:** `git ls-remote --heads origin <b>`. Empty = base merged and deleted: `git rebase --onto origin/main <last base commit>`, never the same create again.
+- **Before `gh pr edit --base <non-main>` on a PR with auto-merge:** `gh pr merge <n> --disable-auto`. A base without branch protection merges the PR at once (a PR landed in someone else's draft branch). After the restack, `gh pr merge --auto` if the base has required checks (bc1106ab).
 - **A brief says "the file lands on main now"**: before the "gotowe" mail, fetch, `git log HEAD..origin/main -- <file>`, rebase, sha in the mail.
 - **"Mail me before polishing" is a gate**: after the mail only the independent part, and one line "czekam na go/no-go".

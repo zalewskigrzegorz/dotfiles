@@ -815,9 +815,11 @@ Do not check on every session or before every command - this skill is the source
   re-append this section, `bin/sync`. Before saying Spark can't do something,
   compare `spark --version` with `metadata.version` (a 1.1.0 file once said
   "Spark doesn't send mail" next to a 1.3.1 CLI).
-- **`Spark CLI can't access your Spark Desktop application` → stop after one
-  try**: one line "otwórz Spark Desktop i włącz CLI w ustawieniach", no retry,
-  no guessing `open -a` names. Resume after "gotowe".
+- **`Spark CLI can't access your Spark Desktop application` → one read-only
+  check, one retry**: `pgrep -x 'Spark Desktop'`, retry once after ~10 s; only
+  if it is absent say "otwórz Spark Desktop i włącz CLI w ustawieniach". Never
+  "not running" unchecked, no guessing `open -a` names. Resume after "gotowe"
+  (8907e880).
 - **`spark` not found ≠ Setapp** (66c7125f): `ls -ld /usr/local/bin`, `ls
   /Applications | rg -i spark`. Under `/Applications/Setapp/` → no CLI, one
   line. `Spark Desktop.app` with `/usr/local/bin` at `drwx------` → `sudo

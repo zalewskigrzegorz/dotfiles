@@ -16,7 +16,8 @@ Totals, brutto/netto, source labels, conversion rate, "bez wysyłki, nie sprawdz
 
 Allegro (filter "Nowe" unless used is fine) → eBay (shipping shown at checkout) → AliExpress, Temu, Banggood (generic items, parts) → Amazon.de/.pl → OLX (used). A shop behind a captcha gets "captcha" in the table.
 
-- From outside the EU: check whether the cart includes VAT (IOSS up to €150); if not, add 23% VAT + the carrier's customs fee, marked `szacunek`.
+- From outside the EU: add to cart and take the Poland checkout total (dummy address, no Greg data, stop before payment), labelled `oferta`; fall back to `szacunek` (23% VAT + the carrier's customs fee) only when blocked. Check the 1/2/3-unit steps: the duty threshold (EUR 150) and free-shipping thresholds change per-unit totals (cb43fc0b).
+- Size: use the vendor's calculator first (needs height/weight: ask once); a generic-table guess is `szacunek`, never the recommendation.
 - Sort by total only.
 - Substitutes only with confirmed compatibility (listing names the exact model/part, or the maker's list); otherwise leave out or mark "zgodność niepotwierdzona". DIY only when he asks.
 

@@ -5,7 +5,7 @@ description: Manage Greg's Karakeep bookmarks (self-hosted on the lab, formerly 
 
 # karakeep
 
-`https://karakeep.mrglaszki.com/api/v1`, plain `curl` + `$KARAKEEP_API_KEY` (`ak2_…`, also `$env.l` in nushell `private.nu`; rotating it in the UI means updating both). Never print it or put it in a URL.
+`https://karakeep.mrglaszki.com/api/v1`, plain `curl` + `$KARAKEEP_API_KEY` (`ak2_…`, also `$env.l` in nushell `private.nu`; rotating it in the UI means updating both). Never print it or put it in a URL. In Bash use `-H "$H"` as in the snippet; in REPL read `process.env.KARAKEEP_API_KEY`. If a hook redacts it, do not `printenv` it or copy the value into a command: report the error (9852292c).
 
 ```bash
 B="https://karakeep.mrglaszki.com/api/v1"; H="Authorization: Bearer $KARAKEEP_API_KEY"

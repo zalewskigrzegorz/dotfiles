@@ -6,7 +6,8 @@ description: |
   user token (no footer), never the claude.ai Slack MCP (it stamps "*Sent
   using* @Claude"). Trigger on "odpowiedz na slacku", "napisz na slacka",
   "wyślij na slacka", "odpisz w wątku", "napisz do <person> na slacku", "reply
-  on slack", "send this to <channel>", "post in the thread", or any Slack
+  on slack", "send this to <channel>", "post in the thread", "co odpisać", "co odpowiedzieć", "co mam napisać", a
+  pasted Slack thread link, or any Slack
   message about to leave the machine. NOT for bot-style automation (PR bumps
   via g-pr-bump, scheduled notifications, daily briefs): those keep the footer.
 license: MIT

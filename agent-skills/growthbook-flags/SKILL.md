@@ -1,6 +1,6 @@
 ---
 name: growthbook-flags
-description: Create, inspect, tag and target GrowthBook feature flags on the work stage and prod instances through the REST API, no browser. Use for any feature flag in the work monorepo — "załóż flagę", "dodaj feature flag", "zrób flagę na stage/prodzie", "włącz flagę dla orgi", "sprawdź czy flaga istnieje", "otarguj to po organizationId", "growthbook", "GrowthBook API" — and when apps/api adds a key to the FeatureFlagKey union (a key without a GrowthBook flag silently returns its default forever). Use before the web UI: the API is faster and avoids the wrong-host and dropped-tags traps.
+description: Create, inspect, tag and target GrowthBook feature flags on the work stage and prod instances through the REST API, no browser. Use for any feature flag in the work monorepo — "załóż flagę", "dodaj feature flag", "zrób flagę na stage/prodzie", "włącz flagę dla orgi", "sprawdź czy flaga istnieje", "otarguj to po organizationId", "growthbook", "GrowthBook API" — and when apps/api adds a key to the FeatureFlagKey union (a key without a GrowthBook flag silently returns its default forever). Also on "usuń flagę", "GA", "remove feature flag" (see "Removing a flag at GA"). Use before the web UI: the API is faster and avoids the wrong-host and dropped-tags traps.
 ---
 
 # GrowthBook flags at work
@@ -136,6 +136,16 @@ that environment's client key, not the admin `rules`.
 **Local UI**: a rule on `local-dev` in stage. It shows for everyone running a
 local stack, so remove it only after Greg's test. After a change wait ~60 s
 for the SDK cache and hard-refresh; no stack restart.
+
+## Removing a flag at GA
+
+Start with `rg` on the key and the `FEATURE_FLAGS.<Name>` constant across `apps/api`, `apps/ui` and `local-services/lde` (7e16bca8: 14 files). Touch points seen:
+
+- API controller guards, `feature-flag-registry.ts`, API `types.ts`
+- UI `feature-flags/constants.ts`, `local-services/lde/feature-flags-base.json`
+- tests (one borrowed the flag as a generic example), ADR mentions, `apps/.changeset`
+
+Entitlement and plan gates stay. Archive the flag via the API after the deploy and say so in the PR body.
 
 ## Done means
 

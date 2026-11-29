@@ -64,6 +64,7 @@
       "Bash(gh api*)",
       "Bash(work *)",
       "Bash(work)",
+      "Bash(tuios list-agents*)",
       "Bash(mise current*)",
       "Bash(mise ls*)",
       "Bash(mise list*)",

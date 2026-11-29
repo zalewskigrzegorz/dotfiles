@@ -1,6 +1,6 @@
 ---
 name: babysit-prs
-description: Autonomously keep Greg's open PRs green, one pass, no confirmations. Use for "babysit my PRs", "pilnuj prek", "ogarnij moje prki w tle", /babysit-prs, or under /loop. Retries flaky e2e, fixes lint/type/unit and pushes, rebases conflicting PRs, nudges stale reviewers on Slack, notifies on new comments. NOT for interactive single-PR work (g-pr-fix-checks / g-pr-respond).
+description: Autonomously keep Greg's open PRs green, one pass, no confirmations. Use for "babysit my PRs", "pilnuj prek", "czy moje prki czekają na moją akcję", "status moich prków", "mamy wszystko ogarnięte", "ogarnij moje prki w tle", /babysit-prs, or under /loop. Retries flaky e2e, fixes lint/type/unit and pushes, rebases conflicting PRs, nudges stale reviewers on Slack, notifies on new comments. NOT for interactive single-PR work (g-pr-fix-checks / g-pr-respond).
 ---
 
 # babysit-prs
@@ -37,6 +37,12 @@ reset `e2e_retries` and `fixed_checks`, keep `slack_bump`. Drop closed PRs.
 number,title,isDraft,mergeable,statusCheckRollup,headRefName,baseRefName,url,headRefOid`.
 Needs `gh auth status` and a repo with a GitHub remote, else report and stop.
 Drafts: skip (only their comments count, step 5).
+
+Per PR, the failing and required checks: `gh pr checks <n> --json name,state,bucket,link,workflow` plus `gh pr checks <n> --required --json name,bucket`. A REPL fan-out uses `Promise.allSettled` and checks `gh` output before `JSON.parse` (one reject orphaned 15 calls and doubled the sweep; db3b4d1d).
+
+### Status on request
+
+"Czy wszystko ogarnięte" is answered from one GraphQL query for all open PRs (`reviewThreads`, `latestReviews`, `reviewRequests`, `mergeStateStatus`, `updatedAt`, head checks), never from `reviewDecision` / `statusCheckRollup` alone (stale: missed an unresolved blocking thread, 03a66382). State the fetch timestamp.
 
 ### 2. Classify (first match wins)
 

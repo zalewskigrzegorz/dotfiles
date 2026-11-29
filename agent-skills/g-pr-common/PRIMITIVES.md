@@ -70,7 +70,7 @@ No PR for HEAD and no number/URL given → stop and ask.
 
 **Load `work-people` here, before the first line to Greg**, and resolve
 `AUTHOR` and every login the run will name (reviewers, thread authors,
-competing PR authors) in one `rg -i 'a|b|c'`. Chat, popups and the closing
+competing PR authors) in one `rg -i -F -- '<login>' ~/Code/personal/bazgroly/$WORK_GITHUB_ORG_LOWER/people.md` (the matrix is there, not in the skill dir; no hit = the Miss path of `work-people`). Chat, popups and the closing
 mail use full names. `Autor: @login` in a brief is not resolved (da31126c).
 
 ## P3. `AskUserQuestion` conventions

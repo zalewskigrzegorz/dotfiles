@@ -8,6 +8,7 @@ alwaysApply: true
 Atomic facts go to **Hindsight** (shared memory on home-lab). This overrides Claude Code's built-in auto memory: **never write under `~/.claude/projects/.../memory/`** (deprecated; the old copy in `memory.legacy-*/` is a read-only audit trail).
 
 - **Save**: `mcp__hindsight__retain(content="…", context="<topic>")`, one call per claim in one or two complete sentences; Hindsight splits and classifies it. `metadata.project` is injected by a hook, don't set it. In scope: preferences, project facts, corrections, decisions with rationale, pointers to external resources. Out: plans/specs/analyses (→ bazgroly), in-progress state (→ TodoWrite / plan), anything in a CLAUDE.md or git history, product docs.
+- **`mcp__hindsight__*` tools absent or failing to connect**: say once "`/mcp` → reconnect hindsight", then retain the pending facts. Never skip the save, never write to the deprecated memory dir (4c753594).
 - **Recall**: `recall(query, max_tokens=512)` for raw records (guard denies it without `max_tokens`; `budget` is not the lever), `reflect(query)` for a narrative answer. The `memory` skill triggers on "remember", "recall", "co wiem o X", "zapisz", "sprawdź pamięć".
 
 ## MemPalace: what happened, next to Hindsight's what is true

@@ -111,6 +111,8 @@ will break…", "Hi! Do you have a moment?"), idioms ("second pair of eyes",
 - Point-first question: "Still debugging why the Raycast cache access isn't
   working. I think I'll add a command to temporarily install the MCP in
   Claude — WDYT?"
+- Floating an idea to a channel: a draft that ends with no question gets a closing ask ("WDYT? …, drop your thoughts in the thread"), marked `propozycja`; show the full merged text ready for "wyślij" with additions marked, not a list of suggested additions beside his original (4770e180).
+- Every draft shown to Greg, sent or not, gets its own pass and opens with the conclusion (a55b5116).
 - Status plus ask, no proof (the rejected draft had timings and md5s):
   "migration → down → migration again on the copy, all green :) you can kill
   `<instance>`, thx :pray:"

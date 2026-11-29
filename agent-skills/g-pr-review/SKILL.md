@@ -11,6 +11,11 @@ already left. The author side is `g-pr-respond`.
 Read `../g-pr-common/PRIMITIVES.md` now, once, with `Read` (language, P0–P12).
 Everything below assumes it.
 
+Before the first text to Greg, load `work-people` with the `Skill` tool (not
+inside a REPL script) and resolve the author and every reviewer/thread login.
+Names from the brief are already resolved, no second lookup. Never a bare first
+name.
+
 ## P2. Guard + pick the flow
 
 Only `author.login == me` makes a PR yours (co-authoring or pushing doesn't).
@@ -18,7 +23,7 @@ Only `author.login == me` makes a PR yours (co-authoring or pushing doesn't).
 
 ```bash
 [[ "$ME" == "$AUTHOR" ]] && MINE=true || MINE=false
-MY_REVIEWS="$(gh api "repos/$OWNER/$REPO/pulls/$NUMBER/reviews" --jq "[.[] | select(.user.login == \"$ME\")] | length")"
+MY_REVIEWS="$(gh api "repos/$OWNER/$REPO/pulls/$NUMBER/reviews?per_page=100" --paginate --slurp | jq --arg me "$ME" '[.[][] | select(.user.login == $me)] | length')"
 [[ "$MY_REVIEWS" -gt 0 ]] && MODE=followup || MODE=fresh
 ```
 
@@ -109,6 +114,8 @@ over-mocking).
 - A finding hinging on a dependency: `ls <worktree>/node_modules/<pkg>`;
   missing → `cd <scratch> && npm pack <pkg>@<lockfile version> && tar -xzf
   <pkg>-*.tgz`, read `package/dist` (no `realpath` loop).
+- **Background subagents: after the spawn do not poll** with `Read` or `sleep`. End the turn and read `findings-*.json` once per task-notification. The brief gives a literal absolute scratchpad path to write at the end.
+- **A new endpoint that consumes a limited resource** (seats, quota, unique slot) gets its own race check: two concurrent calls must not both pass the limit, even when the pattern exists elsewhere. Unchecked → say so under "Nie sprawdzałem".
 - **Check every finding against the code and the body before voicing it**,
   subagent findings included; "checked / not checked" in the `description`.
 - Per finding: severity (Critical / Suggestion / Nit), `path`, `line`, title,
@@ -137,6 +144,11 @@ Sessions are per PR: a second PR needs its own `tuicr-split`, and check
 Greg's Inbox the number. No `TUIOS_PANE_ID` or `tuicr-split` fails → one line,
 popup flow from the tag.
 
+If `wait-for 'PR Mode'` times out, or `tuicr review list` shows no `.active`
+for the slug, treat the split as failed: one line "tuicr nie wstał", straight
+to the `g-pr-review-popups` flow. No second `tuicr-split`, no "reopen" popup.
+With 0 drafts the verdict goes through the API on Greg's word.
+
 ## B4. Drop the drafts in
 
 Voice every `comment_body` in one batch (P5.5), then per finding (Critical →
@@ -161,7 +173,12 @@ duplicates → one comment.
   review-level.
 - Zero findings → no drafts, the split still opens for Greg to approve.
 
-End the turn in ≤3 lines, no popup:
+End the turn in ≤3 lines, no popup. Zero findings: verdict + one-line reason +
+the tuicr line, no Cel/Co robi/Sprawdzone recap (B1.5 already printed it), no
+unrelated status. If the first message has a `Raport:` line (unattended), send
+the P10 mail now (verdict + number of drafts, ≤5 lines, subject
+`PR #<n>: <verdict>`); chat stays ≤3 lines. B6 keeps the APPROVE exception
+(close worktree, no mail).
 
 - the verdict you'd pick and why: **Request changes** with any `issue`,
   **Approve** with only nits or nothing, **Comment** with real suggestions.
@@ -181,8 +198,8 @@ stays empty unless he writes one.
 When `tuicr-split` returns:
 
 ```bash
-tuicr review comments --session "$SLUG" 2>/dev/null | jq -c '.[] | {author, lifecycle_state, location, content}'
-gh api "repos/$OWNER/$REPO/pulls/$NUMBER/reviews" --jq "[.[] | select(.user.login == \"$ME\")] | last | {state, html_url, submitted_at}"
+tuicr review comments --session "$SLUG" | jq -c '.[] | {author, lifecycle_state, location, content}'
+gh api "repos/$OWNER/$REPO/pulls/$NUMBER/reviews?per_page=100" --paginate --slurp | jq --arg me "$ME" '[.[][] | select(.user.login == $me)] | last | {state, html_url, submitted_at}'
 ```
 
 - New review of mine → one line: state + `html_url`, then B6 (`APPROVED`
@@ -190,6 +207,7 @@ gh api "repos/$OWNER/$REPO/pulls/$NUMBER/reviews" --jq "[.[] | select(.user.logi
 - No review, drafts still `local_draft` → "nic nie poszło, szkice zostały w
   sesji `$SLUG`"; `tuicr-split` again on his word.
 - Session gone, no review → he deleted everything: one line, then B6.
+- The tuicr session disappears after a successful `:submit`: "no PR session found" plus a new review in `reviews` is the normal case, not "nothing went out". Read the posted comments in one call: `gh api repos/$OWNER/$REPO/pulls/$NUMBER/reviews/<id>/comments --jq '.[]|{path,line,original_line,subject_type,html_url}'`. An empty reviews list: paginate and compare `submitted_at` with the `tuicr-split` start time before saying "nothing went out".
 
 Never `:submit` for him, never send drafts via the API instead. A 5xx on
 `:submit`: read `reviews`, "nic nie poszło, `<code>`", he repeats `:submit`.
@@ -211,6 +229,8 @@ author-away override keeps its tree). Any check fails → say nothing.
 Never `--force`; "has uncommitted changes" → one line, tree stays.
 
 # Flow C — follow-up (I already reviewed, author replied)
+
+**"update?" on a PR that already has my review**: run `fetch-reviews.sh` + `fetch-comments.sh`, keep only entries newer than my review's `submitted_at`, plus one `gh pr view --json headRefOid,reviewDecision,statusCheckRollup`. Answer in 3 lines (new commits, replies, checks), no time-based re-check offer (67e30e5c).
 
 ## C1. Threads that follow up on me
 
@@ -249,7 +269,11 @@ One popup, recommended first: **APPROVE** (all my Criticals resolved, nits
 left) · **REQUEST_CHANGES** (Criticals remain) · **COMMENT** (mixed, and at
 least one new inline comment; otherwise not offered) · **Skip** (no material
 change, or only thread replies this round). "Robimy approve" after reading the
-author's answer = bare `APPROVE`, empty body. Submit via C6, then B6.
+author's answer = bare `APPROVE`, empty body. Submit via C6, then B6. When the
+C2 summary named a verdict and Greg answered "kk", submit that verdict via C6
+(empty body for APPROVE) with no popup; the popup is only for no proposed
+verdict or one he changed (e01981c4). Popup questions never carry PR titles,
+versions or numbers ("ten PR", details in `description`).
 
 ## C6. Submit via the API (Flow C only)
 

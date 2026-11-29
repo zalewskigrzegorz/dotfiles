@@ -17,6 +17,9 @@ an `UPDATE` aimed at US for an EU row, nine errors from guessed names.
    `query_get_results` (`Share results is disabled` too). Ask once for the
    connection open in a Jam SQL window. `ECONNREFUSED` from `ToolSearch
    +jamsql` = app closed: he opens it, then `/mcp` → jamsql → Reconnect.
+   `No browser window available` from `ui_list_tabs` = Jam SQL has no window
+   open: ask Greg once to open it with the connection, no retry, and check the
+   tunnel region with the `ps` one-liner in the same turn (67e30e5c).
 2. After his "kk": region check below, one `select inet_server_addr()` on his
    `connectionId`, then read-only queries there. A step he ran in a tab is
    read back with `query_execute` on the same connection.

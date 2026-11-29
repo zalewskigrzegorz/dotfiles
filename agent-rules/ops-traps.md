@@ -31,10 +31,12 @@ Every deny is deterministic and names its fix (`<cmd> <sub> --help | head`, `tsc
 
 - Before a command that takes a ref or path from `$(…)`: `[ -n "$sha" ] || { echo "no match: $s"; continue; }`. After one empty result check the lookup once by hand; don't rerun the loop with a new pipeline (`git branch --contains ""` failed four times).
 - pnpm packages: `realpath apps/api/node_modules/<pkg>` (a symlink), never `require.resolve('<pkg>/package.json')` (throws `ERR_PACKAGE_PATH_NOT_EXPORTED` and leaves the variable empty, so `rg … $d/dist` searches `/dist`).
+- **No `node_modules` in the worktree** (`test -d node_modules` fails): do not probe installed paths (35712b0e, 4dc917ba, 66a8b616). Dependency source: `ls -d <main checkout>/node_modules/.pnpm/<pkg>@*/node_modules/<pkg>` (main checkout = parent of `git rev-parse --git-common-dir`), version from the branch's `pnpm-lock.yaml`; or `npm pack <pkg>@<ver>` into the scratchpad and apply the repo's `patches/<pkg>@<ver>.patch`. Built output of workspace packages (`packages/api-sdk/lib-esm`, `dist`) exists only in the main checkout: `rg --no-ignore -n '<symbol>' <main>/packages/<pkg>/lib-esm`, and say in the verdict "from main checkout, may differ from the PR commit".
 
 ## Big outputs: narrow, never re-run
 
 - `Read` "exceeds maximum allowed tokens" → stop shrinking `limit` (it counts lines, not tokens; long-line HTML/JSON/Slack exports cost ~90k tokens). Switch to `rg -n '<term>' <file>` or `head -c 60000` chunks; a file you write to the scratchpad yourself gets split into numbered parts. A big MCP result saved to `tool-results/*.txt` is the same: grep it for headings (`^####`) or ids.
+- Data from `ssh`/`curl` that a script will parse is redirected at once (`ssh -n host '…' > <scratch>/x.json`); never copy it from the transcript into `Write` (rtk and truncation store a cut JSON) (6a0aa73b).
 - Slack searches start with `response_format: "concise"`, `limit ≤ 20`, `include_bots: false`; after an overflow, one narrower query (date, channel, `from:`).
 - **`invalid_union` from `slack_read_thread` / `slack_read_channel`**: don't retry another `response_format`. A channel → `slack_search_public_and_private` with `in:<#ID> after:<date>`; a thread with a known `ts` → curl `conversations.replies` with the poster credential from `work.env`, never to stdout. Say "nie sprawdzone: <co>, MCP zwraca błąd kształtu" for what stayed open.
 
@@ -50,6 +52,7 @@ A loop of `git mv` died on `index.lock` halfway through ~60 moves. Compute the f
 
 - **He types or pastes it himself.** Don't read a token out of an app's config to store it for him; after "wkleję sam" don't offer that again.
 - **A secret already in the chat is not copied into commands**: write `<tok>`, compare via `printf %s "$tok" | shasum | cut -c1-8` or length, or in the target file. Close with "token jest w historii sesji, rozważ rotację" (cdcd47c4).
+- **A value read off a screenshot or the chat is not pasted into `printf … | shasum`.** Count its characters in the reply, or have Greg enter it with `secret-in <path>` and run `shasum < <path>` (9852292c).
 - **A query never prints a whole row or JSON blob** (guard denies `SELECT *`, raw blob and token-named columns). Data already in a file is read by key (`jq '.status'`), never `json.dumps(d)`.
 - **A process needs a secret → it reaches the process, never you.**
   - Kept in 1Password (`Dotfiles`/`Homelab`, readable by the service account): `op run --env-file <file of VAR=op://…> -- <cmd>` or `VAR="$(op read op://…)" <cmd>`.
@@ -66,16 +69,22 @@ A loop of `git mv` died on `index.lock` halfway through ~60 moves. Compute the f
 - **`gh search` in a loop trips the secondary rate limit** (403 after eight calls): batch searches in one `gh api graphql` call, one alias per query (`s0: search(query: "is:pr …", type: ISSUE, first: 100){issueCount}`). After a 403 wait ~2 min once.
 - **Job logs**: `gh api …/actions/jobs/<id>/logs` needs `--allow-escape-sequences`; write to a file and `test -s` it. Only the failure → `gh run view <id> --log-failed`.
 - **A flaky or slow assertion waits on a ready state** (a built marker, the neighbouring suite's helper), never a bigger timeout ("nie timeout, to bardzo zły pomysł, test będzie flaky").
+- **`gh api` on a list endpoint (reviews, comments, pulls) sees 30 entries without `--paginate --slurp`**; `| last` giving `null` or an empty list proves nothing. Use `"…?per_page=100" --paginate --slurp | jq '[.[][] | select(…)]'` before saying "nothing there" (624c0077).
+- **`gh api` has no `-o`.** Redirect (`-H 'Accept: application/vnd.github.raw' … > file`, then `test -s file`) or `git clone --depth 1` (8907e880).
+- **`gh pr checks`: `required` is a flag, not a `--json` field.** `gh pr checks <n> --json name,state,bucket,link,workflow` plus `gh pr checks <n> --required --json name,bucket` (db3b4d1d).
+- **`gh run list --workflow` takes the workflow name** ("Platform checks"), not the job name; get it from `gh run view <id> --json workflowName` (e01981c4).
+- **The last line of `gh pr create` output is a `hint:` block, not the URL.** Take it with `gh pr view --json number,url` or `rg -o 'https://github.com/\S+/pull/\d+'` (36fbbc29).
 - **Editing a PR body again** starts from `gh pr view <n> --json body -q .body > <scratch>/body.md`.
 - **`gh api graphql --paginate`** needs `$endCursor` and `pageInfo { hasNextPage endCursor }`; exit 124 on a heavy `items(first: 100)` means "query too heavy": use `first: 30`.
 
 ## Machine traps
 
 - **The nushell MCP** takes `script`, not `command`; from Bash: `nu -c '…'`.
+- **`prom-query`, `grr`, `grafana-datasources` are nushell functions** (`ch-query` is in `bin/`): from Bash `nu -c 'prom-query …'`. Exit 127 means call via `nu -c`, not "wrapper missing" (d5343036).
 - **Tailscale CLI** is `bin/tailscale` (wraps the app binary). `tailscale up`, `set --accept-routes` and other pref changes are fixes, never probes.
 - **"No internet" in the browser while `curl` works** (or `ERR_PROXY_CONNECTION_FAILED`): a stale system proxy (Proxyman on `127.0.0.1:9090` after a crash), not routes or DNS. First `scutil --proxy` and `networksetup -getwebproxy` / `-getsecurewebproxy` per service from `-listallnetworkservices`; turning it off (`-setwebproxystate <svc> off`, `-setsecurewebproxystate <svc> off`) is reversible: do it, say so in one line.
 - **Port 7000 is the AirPlay Receiver**: local storage on `:7000` answering `403`/`http=000` → `curl -sI localhost:7000 | rg AirTunes`. The fix is Greg's (General → AirDrop & Handoff → AirPlay Receiver off), opened with `open-here "x-apple.systempreferences:com.apple.AirDrop-Handoff-Settings.extension"`; first sentence: macOS holds the port local storage needs.
 - **Restarting a system daemon** (`mediaremoted`, `coreaudiod`): first name what is lost and a route without the restart.
 - **A job that must outlive its tuios session**: closing a workspace may kill the pane's process group (`&` and `nohup` too); detach with `perl -e 'use POSIX; setsid; exec @ARGV' -- <cmd> &` and say what is left behind if it fails.
 - **SMS / iMessage = `~/Library/Messages/chat.db`**, read-only, never scripting Messages. First `timeout 15 sqlite3 -readonly ~/Library/Messages/chat.db 'select count(*) from message'`; `authorization denied` → grant-failure-ask (Full Disk Access for the terminal, `/exit` + `claude --continue`). Date: `datetime(m.date/1000000000+978307200,'unixepoch','localtime')`; sender `left join handle h on h.ROWID=m.handle_id`, direction `is_from_me`; attachments `message_attachment_join` → `attachment.filename`, read a copy in the scratchpad. Nothing from there goes to bazgroly.
-- **The "ponytail hook was skipped" task-notification is not input**: no reply, no mention.
+- **Any "<plugin>: its <hook> hook was skipped. … runs first …" task-notification is not input** (ponytail, secret-redact, …): no reply, no mention (b9bf9295).

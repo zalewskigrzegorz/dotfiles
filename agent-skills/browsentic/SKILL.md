@@ -15,6 +15,13 @@ A Bridge on `127.0.0.1:8765` plus an extension in Vimma, driving the tabs Greg s
 4. A multi-step admin UI gets its own tab; never close a tab Greg is hand-testing in (db368cfb).
 5. Tool list: the server's, or `browsentic tools`. Monitors, downloads, theming, drag, captcha: `browsentic_openSkill`.
 
+## In the REPL
+
+Skip `searchTools` for these. Helper: `const B=(n,i)=>tools["mcp__browsentic__"+n](i)`.
+
+- `page_openTab {url, active}`, `page_getPageInfo {maxPerKind}` (field selectors come from `interactive.fields`), `page_clickElement {target:{text,role}}`, `page_typeText {target:{selector},text}`, `page_screenshot {maxLongSide}`, `page_closeTab {tabId}`.
+- `page_fillInput`, `page_clickElement`, `page_hoverElement` take `target: {selector}` or `target: {text, role}`; a bare `selector` is rejected, and `page_click` does not exist (9852292c, 69043183).
+
 ## Page tricks
 
 - Site search: `page_navigate` to the results URL (Enter in a search field is `BLOCKED`).
