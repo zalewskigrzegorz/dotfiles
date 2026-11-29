@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      7
+// @version      8
 // @description  Every photo or video that no camera took (downloaded TikToks, memes, screenshots) goes to the album "do-usuniecia" for review, plus Google search hits for "tiktok" and "meme". Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/*
 // @grant        unsafeWindow
@@ -68,17 +68,17 @@ const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.
   };
 
   if (!scanDone) {
-    // the whole library by taken date, newest first, page by page
+    // the whole library by taken date, newest first, 500 a page; paged by the last item's
+    // time minus 1 ms, as GPTK's own filter does, so a cursor saved now works on the next visit
     let at = GM_getValue('scanAt', null);
-    let page = null;
-    do {
-      const p = await api.getItemsByTakenDate(page ? null : at, null, page);
-      const items = p.items ?? [];
+    for (;;) {
+      const p = await api.getItemsByTakenDate(at, null, null);
+      const items = p?.items ?? [];
+      if (!items.length || !p.lastItemTimestamp) break;
       await flag(items);
-      if (items.length) GM_setValue('scanAt', (at = items[items.length - 1].timestamp));
-      page = p.nextPageId;
-      notice(`Do usunięcia: przejrzane do ${at ? day(at) : 'dziś'}, dodano w tej wizycie ${total}. Zapisuje postęp, możesz zamknąć kartę.`);
-    } while (page);
+      GM_setValue('scanAt', (at = p.lastItemTimestamp - 1));
+      notice(`Do usunięcia: przejrzane do ${day(at)}, dodano w tej wizycie ${total}. Postęp zapisany, możesz zamknąć kartę.`);
+    }
     for (const q of SEARCHES) await flag(await utils.getAllSearchItems(q));
     GM_setValue('scanDone', true);
   } else {
