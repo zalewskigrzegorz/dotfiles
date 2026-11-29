@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      3
+// @version      4
 // @description  Adds TikTok downloads (file name "v" + 31 chars + ".mp4") and Google search hits for "tiktok" and "meme" to the album "tiktoki-podglad". Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/*
 // @grant        unsafeWindow
@@ -16,7 +16,7 @@
 const ALBUM = 'tiktoki-podglad';
 const TIKTOK = /^v[0-9a-z]{31}\.mp4$/; // TikTok CDN video id, e.g. v26044gc0000d7stsg7og65v2ftve6jg.mp4
 const SEARCHES = ['tiktok', 'meme'];
-const EVERY_MS = 7 * 86400e3; // once a week, on the first Google Photos visit after that
+const EVERY_MS = 6 * 3600e3;
 const OVERLAP_MS = 2 * 86400e3; // look two days back: uploads from the phone land late
 
 // Greg has no console in Vimma: every run says what it did on the page for 8 s.
