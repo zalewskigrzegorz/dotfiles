@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      14
+// @version      15
 // @description  Photos and videos no camera took (downloads, memes, screenshots) that the local AI judge (bin/photos-judge on the Mac) calls junk go to the album "do-usuniecia" for review. Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/u/1/*
 // @grant        unsafeWindow
@@ -21,7 +21,7 @@ const ALBUM = 'do-usuniecia';
 const SEARCHES = ['tiktok', 'meme'];
 const EVERY_MS = 6 * 3600e3;
 const OVERLAP_MS = 2 * 86400e3; // look two days back: uploads from the phone land late
-const SCAN = 4; // bump to rescan the whole library once
+const SCAN = 5; // bump to rescan the whole library once
 const PARALLEL = 8;
 
 // Greg has no console in Vimma: the run reports on the page and the note stays until clicked.
