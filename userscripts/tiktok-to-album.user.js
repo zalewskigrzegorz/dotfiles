@@ -1,13 +1,17 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      10
-// @description  Every photo or video that no camera took (downloaded TikToks, memes, screenshots) goes to the album "do-usuniecia" for review, plus Google search hits for "tiktok" and "meme". Never deletes anything. Needs Google Photos Toolkit (GPTK).
+// @version      12
+// @description  Photos and videos no camera took (downloads, memes, screenshots) that the local AI judge (bin/photos-judge on the Mac) calls junk go to the album "do-usuniecia" for review. Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/*
 // @grant        unsafeWindow
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_info
+// @grant        GM_xmlhttpRequest
+// @connect      127.0.0.1
+// @connect      lh3.googleusercontent.com
+// @connect      googleusercontent.com
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/zalewskigrzegorz/dotfiles/master/userscripts/tiktok-to-album.user.js
 // @downloadURL  https://raw.githubusercontent.com/zalewskigrzegorz/dotfiles/master/userscripts/tiktok-to-album.user.js
@@ -22,13 +26,37 @@ const PARALLEL = 8;
 
 // Greg has no console in Vimma: the run reports on the page and the note stays until clicked.
 let box;
+// Status for the agent debugging this: a local listener on the Mac (not running = ignored).
+const diag = (data) => {
+  try {
+    GM_xmlhttpRequest({ method: 'POST', url: 'http://127.0.0.1:47811/', data: JSON.stringify({ tab: TAB, ...data }), onerror() {}, ontimeout() {} });
+  } catch {}
+};
+const TAB = Math.random().toString(36).slice(2, 6);
 const notice = (text) => {
+  diag({ note: text });
   box ??= Object.assign(document.createElement('div'), { title: 'kliknij, żeby zamknąć', onclick: () => box.remove() });
   box.textContent = text;
   box.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:99999;padding:10px 14px;border-radius:8px;background:#1E1E2E;color:#F0F0FF;font:14px system-ui;cursor:pointer';
   document.body.append(box);
 };
 const day = (ms) => new Date(ms).toLocaleDateString('pl-PL');
+
+// GM_xmlhttpRequest as a promise: arraybuffer in, the response out.
+const gm = (opts) => new Promise((ok, fail) => GM_xmlhttpRequest({ timeout: 150e3, ...opts, onload: ok, onerror: fail, ontimeout: fail }));
+
+// The local AI judge (bin/photos-judge): a thumbnail in, trash or keep out. Unreachable = stop,
+// so nothing is flagged on the camera rule alone.
+const isJunk = async (it) => {
+  const img = await gm({ method: 'GET', url: `${it.thumb}=w512-h512`, responseType: 'arraybuffer' });
+  let res;
+  try {
+    res = await gm({ method: 'POST', url: 'http://127.0.0.1:47812/judge', data: img.response, headers: { 'X-Key': it.mediaKey } });
+  } catch {
+    throw new Error('sędzia AI na Macu nie odpowiada (photos-judge)');
+  }
+  return JSON.parse(res.responseText).action === 'trash';
+};
 
 // A camera writes its make and model; a download, a meme or a screenshot has none.
 const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.some((v) => v != null && v !== ''));
@@ -40,6 +68,13 @@ const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.
   const scanDone = GM_getValue('scanDone', false);
   const last = GM_getValue('lastRun', 0);
   if (scanDone && Date.now() - last < EVERY_MS) return;
+  // one tab at a time: every open Photos tab runs this, and two scans would fight over scanAt
+  const lock = GM_getValue('lock', { tab: '', at: 0 });
+  if (lock.tab && Date.now() - lock.at < 60e3) return notice('Do usunięcia: działa już w innej karcie Zdjęć');
+  const beat = () => GM_setValue('lock', { tab: TAB, at: Date.now() });
+  beat();
+  const beating = setInterval(beat, 20e3);
+  window.addEventListener('pagehide', () => GM_setValue('lock', { tab: '', at: 0 }));
 
   notice('Do usunięcia: start, czekam na GPTK');
   let api;
@@ -50,20 +85,32 @@ const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.
 
   // remembered, so anything you took out of the album to keep is never added again
   const added = new Set(GM_getValue('added', []));
+  const kept = new Set(GM_getValue('kept', [])); // the judge said keep: never asked again
   let album = null;
   let total = 0;
-  const flag = async (items) => {
-    const todo = items.filter((it) => !added.has(it.mediaKey));
+  const flag = async (items, skipCamera) => {
+    const todo = items.filter((it) => !added.has(it.mediaKey) && !kept.has(it.mediaKey));
     const found = [];
     for (let i = 0; i < todo.length; i += PARALLEL) {
       const chunk = todo.slice(i, i + PARALLEL);
-      const infos = await Promise.all(chunk.map((it) => api.getItemInfoExt(it.mediaKey).catch(() => null)));
-      chunk.forEach((it, j) => infos[j] && noCamera(infos[j]) && found.push(it));
+      const infos = skipCamera ? chunk.map(() => ({})) : await Promise.all(chunk.map((it) => api.getItemInfoExt(it.mediaKey).catch(() => null)));
+      for (const [j, it] of chunk.entries()) {
+        if (!infos[j] || !noCamera(infos[j])) continue;
+        if (await isJunk(it)) found.push(it);
+        else kept.add(it.mediaKey);
+      }
+      GM_setValue('kept', [...kept]);
       if (i % 80 === 0) notice(`Do usunięcia: sprawdzam porcję, ${i} z ${todo.length}, bez aparatu ${found.length}`);
     }
     if (!found.length) return;
-    album ??= (await utils.getAllAlbums()).find((a) => a.title === ALBUM) ?? { title: ALBUM, isShared: false, itemCount: 0, mediaKey: await api.createAlbum(ALBUM) };
-    await utils.addToExistingAlbum(found, album);
+    album ??= (await utils.getAllAlbums()).find((a) => a.title === ALBUM)?.mediaKey ?? (await api.createAlbum(ALBUM));
+    // Arrays made here live in Tampermonkey's sandbox; the page cannot read them and GPTK swallows
+    // that error, so the album stayed empty. Build the key list in the page's own realm instead.
+    for (let i = 0; i < found.length; i += 200) {
+      const keys = unsafeWindow.JSON.parse(JSON.stringify(found.slice(i, i + 200).map((f) => f.mediaKey)));
+      const res = await api.addItemsToAlbum(keys, album);
+      diag({ add: keys.length, album, ok: res != null });
+    }
     found.forEach((f) => added.add(f.mediaKey));
     GM_setValue('added', [...added]);
     total += found.length;
@@ -81,7 +128,7 @@ const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.
       GM_setValue('scanAt', (at = p.lastItemTimestamp - 1));
       notice(`Do usunięcia: przejrzane do ${day(at)}, dodano w tej wizycie ${total}. Postęp zapisany, możesz zamknąć kartę.`);
     }
-    for (const q of SEARCHES) await flag(await utils.getAllSearchItems(q));
+    for (const q of SEARCHES) await flag(await utils.getAllSearchItems(q), true);
     GM_setValue('scanDone', true);
   } else {
     // later runs: only uploads since the last run
@@ -94,8 +141,14 @@ const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.
       if (items.length && items[items.length - 1].creationTimestamp < since) break;
       page = p.nextPageId;
     } while (page);
-    for (const q of SEARCHES) await flag(await utils.getAllSearchItems(q));
+    for (const q of SEARCHES) await flag(await utils.getAllSearchItems(q), true);
   }
+  clearInterval(beating);
+  GM_setValue('lock', { tab: '', at: 0 });
   GM_setValue('lastRun', Date.now());
   notice(`Do usunięcia: gotowe, dodano ${total} do albumu „${ALBUM}”`);
-})().catch((e) => notice(`Do usunięcia: błąd, ${e.message ?? e}`));
+})().catch((e) => {
+  GM_setValue('lock', { tab: '', at: 0 });
+  diag({ error: String(e?.stack ?? e) });
+  notice(`Do usunięcia: błąd, ${e.message ?? e}`);
+});

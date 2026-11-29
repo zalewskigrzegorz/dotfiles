@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""photos-judge: the local judge the Google Photos userscript (userscripts/tiktok-to-album.user.js) asks.
+
+POST /judge with an image's bytes (a Photos thumbnail) -> {"action": "trash"|"keep", "reason": ...}.
+Apple's on-device model (`fm`) looks at it; anything it is not sure of stays ("keep"), so the
+review album gets no false positives. Listens on 127.0.0.1:47812 only. Started by launchd
+(com.greg.photos-judge, stage 51). Log: ~/.local/state/photos-judge/log.csv.
+"""
+import csv, http.server, json, subprocess, tempfile, time
+from pathlib import Path
+
+STATE = Path.home() / ".local/state/photos-judge"
+SCHEMA = {
+    "type": "object", "title": "Verdict", "additionalProperties": False,
+    "required": ["action", "reason"],
+    "properties": {
+        "action": {"type": "string", "description": "trash, keep or unsure"},
+        "reason": {"type": "string", "description": "max 8 words"},
+    },
+}
+PROMPT = (
+    "You sort a family's Google Photos library. trash: memes, jokes and image macros, screenshots "
+    "of phones or apps or chats, frames of TikTok, Instagram or YouTube videos (watermarks, app "
+    "buttons, captions over video), viral or stock pictures forwarded from the internet. keep: "
+    "photos of people, children, pets, places, homes, trips, events, food, objects someone "
+    "photographed, documents, receipts, tickets, even when blurry or sent by someone else. "
+    "unsure when you cannot tell. Answer JSON only."
+)
+
+
+def judge(data: bytes):
+    with tempfile.NamedTemporaryFile(suffix=".jpg") as tmp:
+        tmp.write(data)
+        tmp.flush()
+        try:
+            r = subprocess.run(
+                ["fm", "respond", "--no-stream", "--schema", str(STATE / "schema.json"),
+                 "--image", tmp.name, "-i", PROMPT, "Classify this picture."],
+                capture_output=True, text=True, timeout=120,
+            )
+            v = json.loads(r.stdout)
+            action = v["action"].strip().lower()
+            return ("trash" if action == "trash" else "keep"), v["reason"]
+        except Exception as e:  # a model that cannot answer flags nothing
+            return "keep", f"error: {e}"[:80]
+
+
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        data = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        action, reason = judge(data)
+        with (STATE / "log.csv").open("a", newline="") as f:
+            csv.writer(f).writerow([time.strftime("%F %T"), self.headers.get("X-Key", ""), action, reason])
+        body = json.dumps({"action": action, "reason": reason}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+if __name__ == "__main__":
+    STATE.mkdir(parents=True, exist_ok=True)
+    (STATE / "schema.json").write_text(json.dumps(SCHEMA))
+    http.server.ThreadingHTTPServer(("127.0.0.1", 47812), H).serve_forever()

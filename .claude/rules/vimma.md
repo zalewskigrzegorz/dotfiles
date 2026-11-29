@@ -39,7 +39,11 @@ paths:
 - **Userscripts** live in `dot_config/private_vimma/userscripts/`, installed
   through Tampermonkey; YouTube's space is off via `youtube-space-no-play.user.js`.
   The Google Photos ones (`photos-vim`, `tiktok-to-album`, the second needs GPTK)
-  sit in top-level `userscripts/`. Vimma eats `h l d u` in normal mode and its
+  sit in top-level `userscripts/`. `tiktok-to-album` scans the library page by page
+  (cursor in GM storage), asks the AI judge `bin/photos-judge` (stage 51 LaunchAgent,
+  127.0.0.1:47812) about every item no camera took, and posts its status to
+  127.0.0.1:47811 when a listener runs there (a scratch `diag.py`): read that, not his tabs.
+  Arrays handed to GPTK must be built with `unsafeWindow.JSON.parse` (sandbox arrays fail silently). Vimma eats `h l d u` in normal mode and its
   `[sites]` insert rule is per host, not per path, so `photos-vim` focuses a
   hidden `role=textbox` in the photo preview (Vimma goes to insert there) and
   blurs it in the grid (Vimma's hjkl again). Photos ignores synthetic keys,

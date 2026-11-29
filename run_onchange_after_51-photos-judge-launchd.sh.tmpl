@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Install + (re)load the com.greg.photos-judge LaunchAgent: bin/photos-judge, the local AI judge the
+# Google Photos userscript asks (127.0.0.1:47812), always running. Mac-only. Bump the version to re-run.
+# Version: 2026-11-29.1
+set -euo pipefail
+
+{{ if eq .chezmoi.os "darwin" -}}
+plist_file="$HOME/Library/LaunchAgents/com.greg.photos-judge.plist"
+mkdir -p "$(dirname "$plist_file")"
+
+cat > "$plist_file" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.greg.photos-judge</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin/photos-judge</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>/tmp/com.greg.photos-judge.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/com.greg.photos-judge.err</string>
+</dict>
+</plist>
+PLIST
+
+launchctl bootout "gui/$(id -u)/com.greg.photos-judge" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$plist_file"
+echo "[ok] com.greg.photos-judge loaded (always on, 127.0.0.1:47812)"
+{{ else -}}
+exit 0
+{{ end -}}
