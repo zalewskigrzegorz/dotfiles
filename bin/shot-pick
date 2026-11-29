@@ -5,7 +5,7 @@
 # (sent from the phone or another machine) join the list as "drop", newest first with the rest;
 # a picked one is downloaded to the cache (HEIC turned into PNG) and its local path typed.
 #   --here      (/shot in Claude) the picker in a split under this pane, the pick typed into it
-#   --float     (prefix+Y scratch) the picker right here, the pick typed into the window the
+#   --float     (prefix+` scratch) the picker right here, the pick typed into the window the
 #               scratch floats over
 #   --pick-for  the picker for that window, run inside the split; types the quoted paths, no Enter
 # kitty images draw in a tiled pane and in a scratch, not in a popup (tuios 0.11.1, 2026-10-30):
