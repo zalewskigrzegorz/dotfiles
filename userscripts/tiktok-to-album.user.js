@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      17
+// @version      18
 // @description  Every photo and video the local AI judge (bin/photos-judge on the Mac) calls junk (memes, TikToks, screenshots) goes to the album "do-usuniecia" for review. Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/u/1/*
 // @grant        unsafeWindow
@@ -44,17 +44,24 @@ const notice = (text) => {
 const day = (ms) => new Date(ms).toLocaleDateString('pl-PL');
 
 // GM_xmlhttpRequest as a promise: arraybuffer in, the response out.
-const gm = (opts) => new Promise((ok, fail) => GM_xmlhttpRequest({ timeout: 150e3, ...opts, onload: ok, onerror: fail, ontimeout: fail }));
+// Tampermonkey rejects with a response object, not an Error: turn it into words.
+const gm = (opts) => new Promise((ok, fail) => {
+  const why = (kind) => (r) => fail(new Error(`${opts.method} ${String(opts.url).slice(0, 80)}: ${kind} ${r?.status ?? ''} ${r?.error ?? r?.statusText ?? ''}`));
+  GM_xmlhttpRequest({ timeout: 150e3, ...opts, onload: (r) => (r.status >= 400 ? why('http')(r) : ok(r)), onerror: why('error'), ontimeout: why('timeout') });
+});
 
 // The local AI judge (bin/photos-judge): a thumbnail in, trash or keep out. Unreachable = stop,
 // so nothing is flagged on the camera rule alone.
 const isJunk = async (it) => {
-  const img = await gm({ method: 'GET', url: `${it.thumb}=w512-h512`, responseType: 'arraybuffer' });
+  const img = await gm({ method: 'GET', url: `${it.thumb}=w512-h512`, responseType: 'arraybuffer' }).catch((e) => {
+    diag({ thumb: String(it.thumb).slice(0, 120) });
+    throw e;
+  });
   let res;
   try {
     res = await gm({ method: 'POST', url: 'http://127.0.0.1:47812/judge', data: img.response, headers: { 'X-Key': it.mediaKey } });
-  } catch {
-    throw new Error('sędzia AI na Macu nie odpowiada (photos-judge)');
+  } catch (e) {
+    throw new Error(`sędzia AI na Macu nie odpowiada (photos-judge): ${e.message}`);
   }
   return JSON.parse(res.responseText).action === 'trash';
 };
