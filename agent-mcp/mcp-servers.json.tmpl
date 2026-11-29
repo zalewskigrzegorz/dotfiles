@@ -95,6 +95,18 @@
       "command": "{{ .chezmoi.homeDir }}/.local/bin/vimma-ctl",
       "args": ["mcp"]
     },
+    {{/* mobile-mcp (mobile-next) — taps, swipes, screenshots, UI tree on Greg's
+         iPhone over USB through mobilecli's on-device agent (DeviceKit runner).
+         iPhone Mirroring is blocked in the EU, so this is the only route. Agent
+         installed once with `npx mobilecli agent install --device <udid>
+         --provisioning-profile ~/.config/mobilecli-ios/mobilecli_agent_Dev.mobileprovision`
+         (App ID com.mrglaszki.com.mobilenext.devicekit-iosUITests.xctrunner,
+         team AM4DX85G8P, profile expires 2027-11-29). Telemetry (PostHog) off. */}}
+    "mobile-mcp": {
+      "command": "npx",
+      "args": ["-y", "@mobilenext/mobile-mcp@latest"],
+      "env": { "MOBILEMCP_DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1" }
+    },
     {{/* Browsentic (npm global, run_onchange_after_12) — drives the paired browser
          (Vimma) through its Bridge on 127.0.0.1:8765. Submits, uploads, captchas
          and tab switches are refused for MCP callers by design. */}}
