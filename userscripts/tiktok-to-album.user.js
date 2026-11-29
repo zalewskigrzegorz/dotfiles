@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      12
+// @version      13
 // @description  Photos and videos no camera took (downloads, memes, screenshots) that the local AI judge (bin/photos-judge on the Mac) calls junk go to the album "do-usuniecia" for review. Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/*
 // @grant        unsafeWindow
@@ -21,7 +21,7 @@ const ALBUM = 'do-usuniecia';
 const SEARCHES = ['tiktok', 'meme'];
 const EVERY_MS = 6 * 3600e3;
 const OVERLAP_MS = 2 * 86400e3; // look two days back: uploads from the phone land late
-const SCAN = 3; // bump to rescan the whole library once
+const SCAN = 4; // bump to rescan the whole library once
 const PARALLEL = 8;
 
 // Greg has no console in Vimma: the run reports on the page and the note stays until clicked.
@@ -120,12 +120,17 @@ const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.
     // the whole library by taken date, newest first, 500 a page; paged by the last item's
     // time minus 1 ms, as GPTK's own filter does, so a cursor saved now works on the next visit
     let at = GM_getValue('scanAt', null);
+    let page = null;
     for (;;) {
-      const p = await api.getItemsByTakenDate(at, null, null);
+      const p = await api.getItemsByTakenDate(at, null, page);
       const items = p?.items ?? [];
-      if (!items.length || !p.lastItemTimestamp) break;
+      const lastTs = Number.isFinite(p?.lastItemTimestamp) ? p.lastItemTimestamp : items.at(-1)?.timestamp;
+      diag({ page: items.length, at, lastTs, next: !!p?.nextPageId });
+      if (!items.length && !p?.nextPageId) break;
       await flag(items);
-      GM_setValue('scanAt', (at = p.lastItemTimestamp - 1));
+      page = p?.nextPageId ?? null;
+      if (!lastTs) { if (!page) break; continue; }
+      GM_setValue('scanAt', (at = lastTs - 1));
       notice(`Do usunięcia: przejrzane do ${day(at)}, dodano w tej wizycie ${total}. Postęp zapisany, możesz zamknąć kartę.`);
     }
     for (const q of SEARCHES) await flag(await utils.getAllSearchItems(q), true);
