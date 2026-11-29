@@ -21,9 +21,9 @@ export function popupProblems(questions: Question[]): string[] {
     const opts = q.options ?? []
     if (opts.length < 2 || opts.length > 4) out.push(`"${q.header}": 2-4 options, got ${opts.length}`)
     if ([...(q.header ?? '')].length > 12) out.push(`header "${q.header}" is over 12 chars`)
-    const nums = q.question.match(/\S*\d\S*/g)
-    if (nums)
-      out.push(`\`question\` has a number (${nums.slice(0, 3).map(n => `"${n}"`).join(', ')}): acronyms, names, versions, hours, key chords and PR numbers count too. Spell them out or move them to description/preview`)
+    // Digits in names (1Password, e2e, a PR number) pass; a list of choices inside the question does not.
+    const list = q.question.match(/(?:^|\s)(\d+[.)]|[A-D]\))(?=\s)/)
+    if (list) out.push(`\`question\` lists choices ("${list[1]}"): ask one sentence, the choices are the options`)
     if (/^\s*(otwórz|wejdź\s+na|przejdź\s+do|open|go\s+to)\b[\s\S]*https?:\/\//iu.test(q.question))
       out.push('a step that opens a URL is yours: open the page yourself with browsentic in this turn, then ask about what Greg does there (browser-stacks.md)')
     opts.forEach((o, i) => {

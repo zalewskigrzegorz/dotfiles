@@ -16,7 +16,7 @@ Greg has ADHD: options listed in prose cost him reading the wall and holding eve
 
 ## Writing the options
 
-- **The `guard` mod (`agent-mods/guard`) denies the mechanical breaks** and names the fix: >2 questions, options outside 2–4, `header` >12 chars, a digit in `question` (`2FA`, `e2e`, versions, hours, key chords, PR numbers, chip or interface names like `wlan0` count), a listed "Other", a bare "1)"/"Q1" label, empty `description`, `(Recommended)` off the first option, `preview` with multi-select or over 15 lines. Apply the fix, don't resend or argue.
+- **The `guard` mod (`agent-mods/guard`) denies the mechanical breaks** and names the fix: >2 questions, options outside 2–4, `header` >12 chars, a list of choices inside `question` (`1)`, `A)`; digits in names like `1Password` or `e2e` pass), a listed "Other", a bare "1)"/"Q1" label, empty `description`, `(Recommended)` off the first option, `preview` with multi-select or over 15 lines. Apply the fix, don't resend or argue.
 - **Smart default first**, label suffixed `(Recommended)`.
 - **Labels are actions**, pickable from the label alone ("Fork obcego skilla pod ADHD", not "Skill option 3").
 - **`description` carries the trade-off** in 1–2 sentences: what changes, what it costs. Each option stands on its own, since the popup covers the prose above (72ff3ae5).

@@ -18,7 +18,7 @@ test('a clean popup passes', () => {
 
 test('each popup rule fires', () => {
   const bad = {
-    question: 'Kupujemy 60 sztuk?',
+    question: 'Bierzemy 1) tańszy czy 2) droższy?',
     header: 'Bardzo długi nagłówek',
     multiSelect: true,
     options: [
@@ -28,7 +28,7 @@ test('each popup rule fires', () => {
     ],
   }
   const p = popupProblems([bad]).join('\n')
-  for (const part of ['over 12 chars', 'has a number', 'only makes sense', 'no description', 'first option only', 'single-select', 'Other is added'])
+  for (const part of ['over 12 chars', 'lists choices', 'only makes sense', 'no description', 'first option only', 'single-select', 'Other is added'])
     expect(p).toContain(part)
   expect(popupProblems([good, good, good]).join()).toContain('at most 2 questions')
   expect(popupProblems([{ ...good, options: [good.options[0]!] }]).join()).toContain('2-4 options')
@@ -36,9 +36,11 @@ test('each popup rule fires', () => {
   expect(popupProblems([long]).join()).toContain('over 15 lines')
 })
 
-test('the number deny names the token that tripped it', () => {
-  for (const [q, tok] of <[string, string][]>[['Wpisać hasło z 1Password?', '"1Password?"'], ['Odpalamy e2e teraz?', '"e2e"'], ['Mergujemy PR #31204?', '"#31204?"']])
-    expect(popupProblems([{ ...good, question: q }]).join()).toContain(tok)
+test('digits in names pass, a list of choices in the question does not', () => {
+  for (const q of ['Wpisać hasło z 1Password?', 'Odpalamy e2e teraz?', 'Mergujemy PR #31204?', 'Kupujemy 60 sztuk?'])
+    expect(popupProblems([{ ...good, question: q }])).toEqual([])
+  for (const q of ['Co wolisz: 1) szybko 2) dokładnie?', 'A) teraz czy B) jutro?'])
+    expect(popupProblems([{ ...good, question: q }]).join()).toContain('lists choices')
 })
 
 test('a popup asking Greg to open a URL is denied', () => {
