@@ -7,4 +7,4 @@ export PATH="/opt/homebrew/bin:$PATH"
 s=screens-sweep
 tuios ls --json | jq -e --arg s "$s" 'any(.[]; .name == $s)' >/dev/null || tuios new "$s" --detach >/dev/null
 tuios new-window sweep -s "$s" --no-focus -- \
-  sh -c 'exec "$0" "$@" >>/tmp/com.greg.screens-sweep.log 2>&1' "$HOME/Code/dotfiles/bin/screens-sweep" "$@"
+  sh -c 'PYTHONUNBUFFERED=1 exec "$0" "$@" >>/tmp/com.greg.screens-sweep.log 2>&1' "$HOME/Code/dotfiles/bin/screens-sweep" "$@"
