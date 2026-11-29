@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      15
+// @version      16
 // @description  Photos and videos no camera took (downloads, memes, screenshots) that the local AI judge (bin/photos-judge on the Mac) calls junk go to the album "do-usuniecia" for review. Never deletes anything. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/u/1/*
 // @grant        unsafeWindow
@@ -9,6 +9,7 @@
 // @grant        GM_setValue
 // @grant        GM_info
 // @grant        GM_xmlhttpRequest
+// @grant        GM_registerMenuCommand
 // @connect      127.0.0.1
 // @connect      lh3.googleusercontent.com
 // @connect      googleusercontent.com
@@ -61,7 +62,7 @@ const isJunk = async (it) => {
 // A camera writes its make and model; a download, a meme or a screenshot has none.
 const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.some((v) => v != null && v !== ''));
 
-(async () => {
+const run = async (force) => {
   // Greg's personal library is account /u/1/; /u/0/ is the work account (the @match keeps it out too).
   if (!location.pathname.startsWith('/u/1/')) return;
   // A full scan takes longer than a visit lasts: it saves where it got to after every page
@@ -69,10 +70,10 @@ const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.
   if (GM_getValue('scan') !== SCAN) GM_setValue('scanAt', null), GM_setValue('scan', SCAN), GM_setValue('scanDone', false);
   const scanDone = GM_getValue('scanDone', false);
   const last = GM_getValue('lastRun', 0);
-  if (scanDone && Date.now() - last < EVERY_MS) return;
+  if (!force && scanDone && Date.now() - last < EVERY_MS) return;
   // one tab at a time: every open Photos tab runs this, and two scans would fight over scanAt
   const lock = GM_getValue('lock', { tab: '', at: 0 });
-  if (lock.tab && Date.now() - lock.at < 60e3) return notice('Do usunięcia: działa już w innej karcie Zdjęć');
+  if (lock.tab && Date.now() - lock.at < 60e3) return notice(lock.tab === TAB ? 'Do usunięcia: już działa w tej karcie' : 'Do usunięcia: działa już w innej karcie Zdjęć');
   const beat = () => GM_setValue('lock', { tab: TAB, at: Date.now() });
   beat();
   const beating = setInterval(beat, 20e3);
@@ -154,8 +155,12 @@ const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.
   GM_setValue('lock', { tab: '', at: 0 });
   GM_setValue('lastRun', Date.now());
   notice(`Do usunięcia: gotowe, dodano ${total} do albumu „${ALBUM}”`);
-})().catch((e) => {
+};
+const start = (force) => run(force).catch((e) => {
   GM_setValue('lock', { tab: '', at: 0 });
   diag({ error: String(e?.stack ?? e) });
   notice(`Do usunięcia: błąd, ${e.message ?? e}`);
 });
+// Tampermonkey menu: run now, past the six hour wait
+GM_registerMenuCommand('Do usunięcia: skanuj teraz', () => start(true));
+start(false);
