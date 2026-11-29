@@ -2,7 +2,7 @@
 """screens-sweep: keep the CleanShot Screenshots folder on Drive small, without Claude.
 
 Run daily by launchd (com.greg.screens-sweep). Each file older than AGE days goes through
-the on-device Apple model (`fm`, model `system`): trash -> deleted with `trash` (Drive keeps
+the on-device Apple model (`fm`, model `system`): trash -> deleted (Drive keeps
 it in its bin for 30 days), keep/unsure -> stays and is remembered, so it is asked once.
 Videos and GIFs are never touched. Log: ~/.local/state/screens-sweep/log.csv.
 
@@ -77,9 +77,12 @@ def main():
             if p.suffix.lower() not in IMAGES:  # last gate: only an fm verdict on an image may trash
                 print(f"error  {p.name}: trash refused, not an image")
                 return
-            r = subprocess.run(["trash", str(p)], capture_output=True, text=True)
-            if r.returncode:  # Drive refuses some files now and then: retry next run
-                print(f"error  {p.name}: trash failed ({r.returncode}), retry next run")
+            # Drive refuses `trash` (moving to the macOS Trash, "no permission") but takes a plain
+            # delete, which lands in the Drive bin for 30 days.
+            try:
+                p.unlink()
+            except OSError as e:
+                print(f"error  {p.name}: delete failed ({e.strerror}), retry next run")
                 return
         else:
             kept.add(p.name)
