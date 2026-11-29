@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      13
+// @version      14
 // @description  Photos and videos no camera took (downloads, memes, screenshots) that the local AI judge (bin/photos-judge on the Mac) calls junk go to the album "do-usuniecia" for review. Never deletes anything. Needs Google Photos Toolkit (GPTK).
-// @match        https://photos.google.com/*
+// @match        https://photos.google.com/u/1/*
 // @grant        unsafeWindow
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -29,7 +29,7 @@ let box;
 // Status for the agent debugging this: a local listener on the Mac (not running = ignored).
 const diag = (data) => {
   try {
-    GM_xmlhttpRequest({ method: 'POST', url: 'http://127.0.0.1:47811/', data: JSON.stringify({ tab: TAB, ...data }), onerror() {}, ontimeout() {} });
+    GM_xmlhttpRequest({ method: 'POST', url: 'http://127.0.0.1:47811/', data: JSON.stringify({ tab: TAB, path: location.pathname, ...data }), onerror() {}, ontimeout() {} });
   } catch {}
 };
 const TAB = Math.random().toString(36).slice(2, 6);
@@ -62,6 +62,8 @@ const isJunk = async (it) => {
 const noCamera = (info) => !(Array.isArray(info?.cameraInfo) && info.cameraInfo.some((v) => v != null && v !== ''));
 
 (async () => {
+  // Greg's personal library is account /u/1/; /u/0/ is the work account (the @match keeps it out too).
+  if (!location.pathname.startsWith('/u/1/')) return;
   // A full scan takes longer than a visit lasts: it saves where it got to after every page
   // (scanAt, a taken-date cursor) and the next visit goes on from there.
   if (GM_getValue('scan') !== SCAN) GM_setValue('scanAt', null), GM_setValue('scan', SCAN), GM_setValue('scanDone', false);
