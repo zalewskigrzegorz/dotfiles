@@ -233,7 +233,7 @@ Never `--force`; "has uncommitted changes" → one line, tree stays.
 
 ## C1. Threads that follow up on me
 
-`bash "$SCRIPTS/fetch-comments.sh" "$OWNER" "$REPO" "$NUMBER"`. Live:
+`bash "$SCRIPTS/fetch-comments.sh" "$OWNER" "$REPO" "$NUMBER"` (`comments[].author` is an object, use `.author.login`; `last_comment_author` and `pr_author` are strings). Live:
 
 - `last_comment_author == PR_AUTHOR` and I was earlier in the thread, or
 - `reviewer_followed_up == true`, latest reviewer comment mine, author silent

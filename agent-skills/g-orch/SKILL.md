@@ -156,6 +156,10 @@ The brief is the child's whole world. Always:
   changes are a line to you, not a popup to Greg;
 - Greg at the Mac: "do not ask 'are you at the Mac', name the dialog he must
   click in the final mail" until he says "nie ma mnie";
+- a worker driving a GUI through synthetic input (phone, desktop): name the
+  one primitive the plan needs (drag, a long-press menu); the worker tests it
+  first and mails the verdict, you redo the plan before it builds. A "kk" you
+  forward covers only a plan Greg read;
 - an argument (a review, a reply): Greg's stance verbatim; the agent argues it
   with evidence from the repo, never invents one.
 

@@ -77,6 +77,11 @@ A loop of `git mv` died on `index.lock` halfway through ~60 moves. Compute the f
 - **Editing a PR body again** starts from `gh pr view <n> --json body -q .body > <scratch>/body.md`.
 - **`gh api graphql --paginate`** needs `$endCursor` and `pageInfo { hasNextPage endCursor }`; exit 124 on a heavy `items(first: 100)` means "query too heavy": use `first: 30`.
 
+## Automation and shared stores
+
+- **A scheduled or triggered job works only once a run its own trigger started has logged** (launchd, page load, hook). A manual run is a smoke test and is reported as one. A new automation ships with a state or log file you read, so "does it fire" is one `tail`, not a question to Greg (5874a054).
+- **A purge of a shared store** (the drop, a Drive folder, an album) moves to a dated quarantine path first, or says "permanent, no bin" before it runs. Search consumers by filename across his automation (Homey flows, Tina, n8n, lab services), not only the host; the last line names the recovery source, checked (5874a054).
+
 ## Machine traps
 
 - **The nushell MCP** takes `script`, not `command`; from Bash: `nu -c '…'`.

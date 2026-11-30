@@ -11,7 +11,7 @@ Every text that leaves Greg's machine for other people (PR titles and bodies, PR
 
 1. **One pass, `greg-voice`.** It strips AI tells and puts his tone in at once. **No `humanizer` before or after**: it flattens the live verbs, dashes and uneven rhythm the voice then rebuilds. **One register everywhere, code review included**: casual, point-first; exact paths, line numbers and versions stay, the stiff wrapper goes, a terse nit stays terse.
 2. **Leave template scaffolding untouched**: changesets, `Reference` / `Fixes #` / `Closes #` links, checklists, templated headings, tables, code blocks. Voice the prose around them.
-3. A skill that drafts the text itself (`g-pr-review`) still gets `greg-voice` over the draft before it leaves.
+3. A skill that drafts the text itself (`g-pr-review`) still gets `greg-voice` over the draft before it leaves. `Unknown skill g-pr` outside a work repo: read `~/Code/dotfiles/agent-skills/g-pr/SKILL.md` and still run `greg-voice`; a skill that didn't load never waives the voice pass (52aae6e7).
 4. **The first draft Greg sees is already voiced**, in prose and in a popup `preview` (68513abd). **Every new draft and every edit after his remark gets its own full pass** over the whole text: a skill loaded for an earlier comment doesn't voice the next, and "puszczałeś przez greg voice?" came twice after hand edits. A comment with measurements: the conclusion first, one line per fix with one number, no mechanism.
 5. **His own pasted draft is not rewritten.** "Popraw / uzupełnij" keeps his wording: fix typos, mark added points as `propozycja` and an unchecked one "nie weryfikowałem"; `greg-voice` only on request (e4228afc).
 

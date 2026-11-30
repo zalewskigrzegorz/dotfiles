@@ -43,6 +43,12 @@ L0 Main · L1 Arrows+numpad · L2 Media+fn · L3 Mouse+win; L4–L9 stay empty (
 
 AI prompts live in Raycast AI commands (cheap fast model for grammar/light).
 
+## Timing (2026-11-30)
+
+- Any tap/hold (superkey, autoshift) on a letter delays that letter until release: keep letters plain, holds go on thumb keys.
+- Autoshift breaks held `hjkl` repeat.
+- Ghostty is excluded from kindaVim: a leader that must work there goes through Ghostty's own config.
+
 ## Colors — Mocha Neon (W=0; true OFF = `0 0 0 0`; high W washes colors)
 
 red `#FF0044` · green `#00FF66` · cyan `#00E5FF` · gold `#FFCC00` · orange `#FF5500` · mauve `#B300FF` · blue `#0033CC` · pink `#FF00AA`. ESC white · superkeys mauve · letters blue · symbols cyan · modifiers gold · Control/Space/Tab/Enter green · DEL/X/Bksp red · screenshot pink · layer buttons orange · NoKey black · Transparent red · numpad his. Check ΔE between neighbouring groups before showing a new palette (0b5f17ca).

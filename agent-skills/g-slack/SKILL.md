@@ -88,6 +88,10 @@ Ambiguous → ask.
 What Greg would say, point first, then `greg-voice` in the same pass
 (mandatory, no `humanizer`).
 
+A post about a topic (announcement, link drop) first lists his PRs of that
+stream: `gh pr list --author @me --state all --search '<topic> in:title'`.
+Mention all of them, or say in one line which you left out.
+
 ## 4. Confirm
 
 Per the popup rules in `adhd-actions-not-walls.md`: a fresh draft, or one

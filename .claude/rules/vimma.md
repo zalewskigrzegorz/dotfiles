@@ -58,7 +58,11 @@ paths:
   GitHub can serve the old version for ~5 min. A change to a script that shares
   a key with another bumps the version of both, and the report says which
   scripts need the update. Never announce a fix "independent of the update" while
-  an older script still holds that key.
+  an older script still holds that key. After the push open
+  `raw.githubusercontent.com/<owner>/<repo>/<commit-sha>/userscripts/<file>`
+  yourself with `browsentic` (`page_openTab`), never the branch URL or `?v=`
+  (cached); Greg's step is one click on Update (Reinstall when the version is
+  unchanged), never Tampermonkey's menus (5874a054).
 - **Greg has no usable console in Vimma.** No DevTools steps and no `copy()`.
   A probe is a userscript with `GM_registerMenuCommand` that writes its result
   to a file in `~/Downloads`, or a ready panel on the page. A locally served
@@ -66,7 +70,7 @@ paths:
   push, with Update.
 - **"Key X does not work in Vimma"** → first the mode on a screenshot (bottom
   left corner). Single-letter keys work only in NORMAL, `Esc` returns. Reload is
-  `Ctrl+R` / `F5`, hard reload `Ctrl+Shift+R` / `Ctrl+F5`.
+  `Esc`, then `Shift+R` (`"R" = "page.reload_hard"`); his keyboard has no F5.
 - **An add-on options page (`moz-extension://`) is unreachable for `browsentic`**
   (`TAB_UNREACHABLE`). The source is
   `~/Library/Application Support/Vimma/Profiles/<profile>/extensions/<id>.xpi`:
