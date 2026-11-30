@@ -20,7 +20,10 @@ When a bash one-liner fails with `not found`, "no files" or `no matches found`, 
 - **`process` is undefined in `REPL`**: `process.env.X` throws a ReferenceError and aborts the script. Expand variables in the shell template instead: ``$`tuios send-agent-message … --from "$TUIOS_PANE_ID" …` ``. Never `${'$VAR'}` (passes the literal string).
 - **One guard deny or throw kills the whole `Promise.all` batch** ("N tool calls had not started"). Use `Promise.allSettled` or `.nothrow().text()` on every call in a batch, and check the output before `JSON.parse`.
 - **`.nothrow().text()` folds stderr into the value**, so an empty-path guard (`p.trim() ? …`) passes on an error string. Check `.exitCode` before reusing the value as a path or ref.
-- **`tools.Skill` inside `REPL` returns `{success: true}` without the skill body.** Load skills with the real `Skill` tool call.
+- **`tools.Skill` inside `REPL` does load the skill**: the result shows only `{success: true}`, the body arrives as the next message (2.1.332 transcript). Read it there; never load it twice or skip a skill because "the script didn't load it".
+- **Helper names never shadow a global** (`edit`, `file`, `write`, `$`): `const edit = …` aborts the script. Prefix them (`hEdit`, `tapLabel`). No `eval` / `new Function` (code from strings is disallowed).
+- **A script stops after 30 s, tool time excluded**: a long loop (device driving, polling) passes the REPL `timeout` parameter or splits into several scripts. Check a `.match()` before `[1]`: a miss throws and kills the script.
+- **Paths from `git status --short` never go through `.trim()` + `slice(3)`**: the leading space of ` M path` is part of the format. Use `git diff --name-only` or `git status --porcelain -z`.
 - **A pipeline with nested quotes or a `jq` program** goes into a `.sh` file in the scratchpad and runs as `bash <file>`.
 
 ## cwd: the next call may not run where you think

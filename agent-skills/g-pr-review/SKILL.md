@@ -11,8 +11,7 @@ already left. The author side is `g-pr-respond`.
 Read `../g-pr-common/PRIMITIVES.md` now, once, with `Read` (language, P0–P12).
 Everything below assumes it.
 
-Before the first text to Greg, load `work-people` with the `Skill` tool (not
-inside a REPL script) and resolve the author and every reviewer/thread login.
+Before the first text to Greg, load `work-people` with the `Skill` tool and resolve the author and every reviewer/thread login.
 Names from the brief are already resolved, no second lookup. Never a bare first
 name.
 
