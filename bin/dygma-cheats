@@ -314,6 +314,8 @@ VIMMA_ACTIONS = [
     ("Vimma · historia wstecz / naprzód", "Ctrl O / Ctrl I", "Vimma (normal)"),
     ("Vimma · zamknij kartę", "x", "Vimma (normal)"),
     ("Vimma · przywróć zamkniętą kartę", "X", "Vimma (normal)"),
+    ("Vimma · nowe okno", "Cmd N / Ctrl Space Shift C", "Vimma (każdy tryb)"),
+    ("Vimma · zamknij okno", "Cmd Shift W / Ctrl Space Q", "Vimma (każdy tryb)"),
     ("Vimma · pisanie w polu / powrót do nawigacji", "i / Esc", "Vimma"),
     ("Vimma · panel Browsentic", "Alt Shift B", "Vimma (każdy tryb)"),
 ]
