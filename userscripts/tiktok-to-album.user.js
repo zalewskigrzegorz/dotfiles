@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      19
-// @description  Every photo and video the local AI judge (bin/photos-judge on the Mac) calls junk (memes, TikToks, screenshots) goes to the album "do-usuniecia" for review. Never deletes anything. Needs Google Photos Toolkit (GPTK).
+// @version      20
+// @description  Every photo and video the local AI judge (bin/photos-judge on the Mac) calls junk goes to the album "do-usuniecia"; after 30 days there it moves to the Photos bin (60 more days to restore). Take a photo out of the album to keep it. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/u/1/*
 // @grant        unsafeWindow
 // @grant        GM_getValue
@@ -25,6 +25,7 @@ const EVERY_MS = 6 * 3600e3;
 const OVERLAP_MS = 2 * 86400e3; // look two days back: uploads from the phone land late
 const SCAN = 6; // bump to rescan the whole library once
 const PARALLEL = 3; // judge calls at once
+const WAIT_MS = 30 * 86400e3; // days a photo waits in the album before it goes to the bin
 
 // Greg has no console in Vimma: the run reports on the page and the note stays until clicked.
 let box;
@@ -67,6 +68,35 @@ const isJunk = async (it) => {
   return JSON.parse(res.responseText).action === 'trash';
 };
 
+// The album is a waiting room: an item in it for WAIT_MS goes to the Photos bin. Album items
+// carry their own mediaKey, so items are matched by dedupKey, first seen = when the clock starts.
+// One that left the album early was kept by Greg (or deleted by hand): logged for the judge.
+const purge = async (api, utils) => {
+  const albumKey = (await utils.getAllAlbums()).find((a) => a.title === ALBUM)?.mediaKey;
+  if (!albumKey) return;
+  const items = await utils.getAllMediaInAlbum(albumKey);
+  const since = GM_getValue('since', {});
+  const now = Date.now();
+  const inAlbum = new Set();
+  const due = [];
+  for (const it of items) {
+    inAlbum.add(it.dedupKey);
+    since[it.dedupKey] ??= now;
+    if (now - since[it.dedupKey] >= WAIT_MS) due.push(it.dedupKey);
+  }
+  const left = Object.keys(since).filter((k) => !inAlbum.has(k));
+  if (left.length) diag({ leftAlbum: left });
+  left.forEach((k) => delete since[k]);
+  for (let i = 0; i < due.length; i += 200) {
+    const keys = unsafeWindow.JSON.parse(JSON.stringify(due.slice(i, i + 200)));
+    await api.moveItemsToTrash(keys);
+    keys.forEach((k) => delete since[k]);
+  }
+  GM_setValue('since', since);
+  diag({ purge: { inAlbum: items.length, toBin: due.length, left: left.length } });
+  if (due.length) notice(`Do usunięcia: ${due.length} po trzydziestu dniach w albumie poszło do kosza`);
+};
+
 const run = async (force) => {
   // Greg's personal library is account /u/1/; /u/0/ is the work account (the @match keeps it out too).
   if (!location.pathname.startsWith('/u/1/')) return;
@@ -89,6 +119,7 @@ const run = async (force) => {
   for (let i = 0; i < 60 && !(api = unsafeWindow.gptkApi); i++) await new Promise((r) => setTimeout(r, 1000));
   const utils = unsafeWindow.gptkApiUtils;
   if (!api || !utils) return notice('Do usunięcia: brak GPTK, pominięte');
+  await purge(api, utils);
   notice('Do usunięcia: GPTK gotowe, pobieram pierwszą porcję');
 
   // remembered, so anything you took out of the album to keep is never added again
