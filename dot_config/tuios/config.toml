@@ -57,7 +57,7 @@ show_key_events = true
 enabled = false
 
 [appearance.sidebar]
-enabled = false
+enabled = true
 
 [appearance.sidebar.right]
 enabled = true
