@@ -49,7 +49,9 @@ scripts/crew keep <window-id>    # Greg said "zostawiamy": reap skips it, the ca
   its result is with Greg, `crew reap` in the same turn. A clean pushed tree
   goes with `workctl rm` (`--keep-branch` while its PR is open), a read-only
   worker's window is closed. Dirty or unpushed stays, `reap` says why: one
-  line to Greg. It refuses while your inbox has unread mail.
+  line to Greg. A review worker on someone else's open PR stays
+  (`awaits-greg`) until Greg's review lands on GitHub after its worktree was
+  made: his tuicr draft dies with the worktree. It refuses while your inbox has unread mail.
 - **A worker stays only when Greg says so** ("zostaw go", "jeszcze z nim
   pogadam"): `crew keep <id>`. Never on your own judgement.
 - **Only crew rows are ever closed.** Not Greg's panes, not `workctl` PR tabs,

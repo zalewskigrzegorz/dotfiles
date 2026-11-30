@@ -29,9 +29,20 @@ judge() { # $1 = window id -> sess state cwd ctx branch note verdict
   dirty=$(git -C "$cwd" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
   ahead=$(git -C "$cwd" rev-list --count '@{u}..HEAD' 2>/dev/null || echo no-upstream)
   if [ "$dirty" != 0 ] || [ "$ahead" != 0 ]; then verdict=unpushed; note="dirty=$dirty unpushed=$ahead"; return; fi
-  pr=$(cd "$cwd" && timeout 15 gh pr view "$branch" --json state -q .state 2>/dev/null)
-  verdict=remove; note="PR ${pr:-none}"
-  case "$pr" in MERGED|CLOSED) rmflag="" ;; *) rmflag="--keep-branch" ;; esac
+  pr=$(cd "$cwd" && timeout 15 gh pr view "$branch" --json state,author,reviews 2>/dev/null)
+  prstate=$(printf '%s' "$pr" | jq -r '.state // empty' 2>/dev/null)
+  if [ "$prstate" = OPEN ]; then
+    # Someone else's PR = a review worker: its draft waits for Greg's :submit, so it stays
+    # until his review lands on GitHub after the worktree was made (or crew keep).
+    [ -n "${me:-}" ] || me=$(timeout 15 gh api user -q .login 2>/dev/null)
+    since=$(date -u -r "$(stat -f %B "$cwd")" +%Y-%m-%dT%H:%M:%SZ)
+    if printf '%s' "$pr" | jq -e --arg me "${me:-}" --arg t "$since" \
+      '.author.login != $me and ([.reviews[] | select(.author.login == $me and .submittedAt >= $t)] | length == 0)' >/dev/null; then
+      verdict=awaits-greg; note="review not submitted"; return
+    fi
+  fi
+  verdict=remove; note="PR ${prstate:-none}"
+  case "$prstate" in MERGED|CLOSED) rmflag="" ;; *) rmflag="--keep-branch" ;; esac
 }
 
 live() { grep -vc $'\t\\[keep\\] ' "$f"; }
