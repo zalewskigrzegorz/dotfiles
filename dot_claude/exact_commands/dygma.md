@@ -36,8 +36,8 @@ L0 Main · L1 Arrows+numpad · L2 Media+fn · L3 Mouse+win; L4–L9 stay empty (
 | 3 | Copy | copy | AI translate | free |
 | 4 | vs autocomplete | autocomplete | AI hard-rewrite (⌃⌘G) | read selection (⌥Esc) |
 | 5 | Read reset talk | reset layers | free | Slack search |
-| 6 | Windows | overview (⌃⌘L, ⌃⌥Space) | Wooshy (⌃⌘/) | kindaVim Normal (⌃[) |
-| 7 | leaders | kindaVim Normal (⌃[) | free | free |
+| 6 | Windows | Gzyms (⌃⌘L) | Wooshy (⌃⌘/) | macro 2 „Gzyms + spacja” |
+| 7 | leaders | unused: the key under Esc is now a plain ⌃[ (kindaVim, set in kindaVim to ⌃[ instead of Esc) | – | – |
 | 8–16 | a e l z x o s c n | the letter | ą ę ł ż ź ó ś ć ń (⌥+letter) | – |
 | 17 | prefix opt (right thumb, was one-shot ⌥) | tuios prefix (⌃Space) | ⌥ (Option, the only one) | – |
 
