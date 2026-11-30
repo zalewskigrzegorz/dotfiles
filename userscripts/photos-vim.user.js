@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Photos vim keys
 // @namespace    zalewskigrzegorz
-// @version      6
-// @description  Vim keys in the Google Photos preview: h/l previous/next, dd trash without the confirm dialog, u undo. The grid keeps Vimma's own keys.
+// @version      7
+// @description  Vim keys in the Google Photos preview: h/l previous/next, dd trash without the confirm dialog, zz keep (take it out of the album, no dialog), u undo. The grid keeps Vimma's own keys.
 // @match        https://photos.google.com/*
 // @match        https://youtube.googleapis.com/embed/*
 // @grant        none
@@ -18,6 +18,8 @@ const LABEL = {
   trash: ['Przenieś do kosza', 'Move to trash'],
   undo: ['Cofnij', 'Undo'],
   more: ['Więcej opcji', 'More options'],
+  keep: ['Usuń z albumu', 'Remove from album'],
+  keepOk: ['Usuń', 'Remove'],
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const visible = (el) => {
@@ -85,13 +87,32 @@ async function trash() {
   toast('dd: kliknięty kosz, ale nie było okna potwierdzenia');
 }
 
-const KEYS = 'hldu';
+// zz: keep. Out of the album (the photo stays in the library), confirmed in Photos' dialog; the
+// review script (tiktok-to-album) then never bins it and logs it as the judge's mistake.
+async function keep() {
+  if (!press(byLabel(LABEL.more))) return toast('zz: nie widzę menu');
+  const item = await waitFor(() =>
+    [...document.querySelectorAll('[role=menuitem]')].find((el) => onScreen(el) && LABEL.keep.some((l) => el.textContent.includes(l)))
+  );
+  if (!item) return toast('zz: w menu nie ma „Usuń z albumu” (to nie album?)');
+  press(item);
+  for (let i = 0; i < 20; i++) {
+    await sleep(100);
+    const dialog = [...document.querySelectorAll('[role=dialog], [role=alertdialog]')].find(visible);
+    const ok = dialog && byLabel(LABEL.keepOk, dialog);
+    if (ok) return press(ok), toast('zz: zostaje');
+  }
+  toast('zz: kliknięte, ale nie było okna potwierdzenia');
+}
+
+const KEYS = 'hlduz';
 const plain = (e) =>
   !(e.metaKey || e.ctrlKey || e.altKey || e.isComposing) &&
   KEYS.includes(e.key) &&
   !e.target.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"]');
 
 let lastD = 0;
+let lastZ = 0;
 function handle(key) {
   switch (key) {
     case 'h': return press(byLabel(LABEL.prev));
@@ -102,6 +123,12 @@ function handle(key) {
         lastD = 0;
         trash();
       } else lastD = Date.now();
+      return true;
+    case 'z':
+      if (Date.now() - lastZ < 500) {
+        lastZ = 0;
+        keep();
+      } else lastZ = Date.now();
       return true;
   }
   return false;
