@@ -49,6 +49,29 @@
                 "to": [{ "shell_command": "pgrep -xq OmniWM && /opt/homebrew/bin/omniwmctl rule apply" }]
               }
             ]
+          },
+          {
+            "description": "Laptop keyboard chords, same as the Dygma combos: d+f = screenshot picker (tuios prefix + backtick), j+k = tuios agents inbox (prefix + i), f+j = escape. Built-in keyboard only: the Dygma does these in firmware",
+            "manipulators": [
+              {
+                "type": "basic",
+                "from": { "simultaneous": [{ "key_code": "d" }, { "key_code": "f" }] },
+                "to": [{ "key_code": "spacebar", "modifiers": ["left_control"] }, { "key_code": "grave_accent_and_tilde" }],
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              },
+              {
+                "type": "basic",
+                "from": { "simultaneous": [{ "key_code": "j" }, { "key_code": "k" }] },
+                "to": [{ "key_code": "spacebar", "modifiers": ["left_control"] }, { "key_code": "i" }],
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              },
+              {
+                "type": "basic",
+                "from": { "simultaneous": [{ "key_code": "f" }, { "key_code": "j" }] },
+                "to": [{ "key_code": "escape" }],
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              }
+            ]
           }
         ]
       }
