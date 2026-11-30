@@ -83,6 +83,7 @@ function loadWorkSkills(): string[] {
     "g-github-issue",
     "g-epic-sync",
     "g-pr-common",
+    "work-board-priority",
   ];
 
   const secretDir = process.env.DOTFILES_SECRET_DIR || join(home(), ".local/state/dotfiles/secrets");
