@@ -73,6 +73,29 @@ sound = true
 [agents.permissions]
 mode = "open"
 
+# One standing orchestrator per repo group, started by prefix+a (bin/tuios-orch, bin/orch-group).
+# respond cannot ride here: a preset never gives more than the starting pane holds, and a
+# key popup holds admin. bin/orch-grant-respond, run from Ghostty outside tuios, adds it.
+[agents.presets.orch-work]
+agent = "claude"
+grants = ["admin"]
+env = { ORCH_GROUP = "work" }
+after_ready = ["/g-orch", "Enter"]
+
+[agents.presets.orch-gzyms]
+agent = "claude"
+grants = ["admin"]
+add_dirs = ["{{ .chezmoi.homeDir }}/Code/personal/gzyms-site", "{{ .chezmoi.homeDir }}/Code/personal/gzyms-claude-plugin", "{{ .chezmoi.homeDir }}/Code/personal/homebrew-tap", "{{ .chezmoi.homeDir }}/Code/personal/HyprMac", "{{ .chezmoi.homeDir }}/Code/personal/zalewskigrzegorz"]
+env = { ORCH_GROUP = "gzyms" }
+after_ready = ["/g-orch", "Enter"]
+
+[agents.presets.orch-home]
+agent = "claude"
+grants = ["admin"]
+add_dirs = ["{{ .chezmoi.homeDir }}/Code/home-lab", "{{ .chezmoi.homeDir }}/Code/Labs/homeassistant-config"]
+env = { ORCH_GROUP = "home" }
+after_ready = ["/g-orch", "Enter"]
+
 [appearance.sidebar.agent_row]
 # Shipped list with herdr's rows kept: $num (workspace number, from the
 # statusline) first, $pr (the branch's PR, reported per pane with
