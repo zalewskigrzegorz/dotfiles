@@ -18,10 +18,13 @@ if [ "${1:-}" = migrate ]; then
   [ -f "$old" ] || { echo "nothing to migrate"; exit 0; }
   while IFS=$'\t' read -r id model task; do
     sess=$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id==$id) | .session')
-    g=$([ -n "$sess" ] && orch-group --session "$sess")
-    [ -n "$g" ] || { echo "dropped ${id:0:8} $task (${sess:-gone})"; continue; }
-    mkdir -p "$root/$g" && printf '%s\t%s\t%s\n' "$id" "$model" "$task" >> "$root/$g/crew.tsv"
-    echo "${id:0:8} -> $g"
+    [ -n "$sess" ] || { echo "dropped ${id:0:8} $task (window gone)"; continue; }
+    g=$(orch-group --session "$sess")
+    # A live worker in no group stays listed, so someone closes it by hand.
+    if [ -n "$g" ]; then dest="$root/$g/crew.tsv"; else dest="$root/orphans.tsv"; fi
+    mkdir -p "$(dirname "$dest")" && touch "$dest"
+    grep -q "^$id"$'\t' "$dest" || printf '%s\t%s\t%s\n' "$id" "$model" "$task" >> "$dest"
+    if [ -n "$g" ]; then echo "${id:0:8} -> $g"; else echo "orphan ${id:0:8} $task (session $sess, no group): close by hand"; fi
   done < "$old"
   mv "$old" "$old.migrated"
   exit 0

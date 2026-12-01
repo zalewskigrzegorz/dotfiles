@@ -15,7 +15,8 @@ cat > "$TMP/bin/tuios" <<EOF
 case "\$1" in
   list-agents) cat <<'J'
 {"agents":[{"session":"mono-feat","window_id":"aaaa1111","state":"working","cwd":"$TMP/Org/mono"},
-           {"session":"dotfiles","window_id":"bbbb2222","state":"working","cwd":"$TMP/dot"}]}
+           {"session":"dotfiles","window_id":"bbbb2222","state":"working","cwd":"$TMP/dot"},
+           {"session":"apps","window_id":"cccc3333","state":"idle","cwd":"/"}]}
 J
   ;;
   ls) echo '[{"name":"mono-feat","worktree":{"repo_root":"$TMP/Org/mono"}},{"name":"dotfiles","worktree":{"repo_root":"$TMP/dot"}}]' ;;
@@ -40,11 +41,20 @@ grep -q "^aaaa1111" "$CREW_ROOT/work/crew.tsv" || fail "#3 row not in work"
 
 # 4: migrate splits the old global file by the worker's session, drops gone windows
 rm -rf "$CREW_ROOT"; mkdir -p "$CREW_ROOT"
-printf 'aaaa1111\topus\tfix\nbbbb2222\tsonnet\tdocs\ngone9999\tsonnet\told\n' > "$CREW_ROOT/crew.tsv"
-"$CREW" migrate >/dev/null || fail "#4 migrate"
+printf 'aaaa1111\topus\tfix\nbbbb2222\tsonnet\tdocs\ngone9999\tsonnet\told\ncccc3333\tsonnet\tside\n' > "$CREW_ROOT/crew.tsv"
+out=$("$CREW" migrate) || fail "#4 migrate"
 [ "$(cut -f1 "$CREW_ROOT/work/crew.tsv")" = aaaa1111 ] || fail "#4 work file"
 [ "$(cut -f1 "$CREW_ROOT/home/crew.tsv")" = bbbb2222 ] || fail "#4 home file"
 grep -rq gone9999 "$CREW_ROOT"/*/crew.tsv && fail "#4 gone row kept"
 [ -e "$CREW_ROOT/crew.tsv.migrated" ] && [ ! -e "$CREW_ROOT/crew.tsv" ] || fail "#4 old file not renamed"
+
+# 5: a live worker in no group is kept as an orphan and named, not silently dropped
+grep -q "^cccc3333" "$CREW_ROOT/orphans.tsv" || fail "#5 orphan not kept"
+case "$out" in *"orphan cccc3333"*) ;; *) fail "#5 orphan not reported: $out" ;; esac
+
+# 6: a re-run after an interrupted migrate adds no duplicates
+cp "$CREW_ROOT/crew.tsv.migrated" "$CREW_ROOT/crew.tsv"
+"$CREW" migrate >/dev/null || fail "#6 rerun"
+[ "$(wc -l < "$CREW_ROOT/work/crew.tsv" | tr -d ' ')" = 1 ] || fail "#6 duplicate rows"
 
 echo PASS
