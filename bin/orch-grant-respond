@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Give the running orchestrators (windows "ORCH <name>" of a known group, bin/orch-group) the
+# respond grant, so they can answer their workers' prompts. respond comes only from the person:
+# run this in a terminal outside tuios (Ghostty, cmd+N). It lists the panes and asks first,
+# because any agent can name its window "ORCH …". --yes skips the question.
+set -u
+[ -z "${TUIOS_PANE_ID:-}" ] || { echo "run me outside tuios: Ghostty, cmd+N" >&2; exit 2; }
+og="$(dirname "$0")/orch-group"
+rows=$(tuios list-agents --all --all-sessions --json | jq -r '.agents[] | select(.name | startswith("ORCH ")) | [.session, .window_id, .name] | @tsv' |
+  while IFS=$'\t' read -r s id name; do [ -n "$("$og" --from-name "$name")" ] && printf '%s\t%s\t%s\n' "$s" "$id" "$name"; done)
+[ -n "$rows" ] || { echo "no orchestrator running (prefix+a starts one)"; exit 0; }
+printf '%s\n' "$rows" | awk -F'\t' '{printf "  %s  (session %s, %s)\n", $3, $1, substr($2,1,8)}'
+if [ "${1:-}" != --yes ]; then
+  printf 'respond for these? [y/N] '; read -r a; [ "$a" = y ] || { echo "nothing changed"; exit 0; }
+fi
+printf '%s\n' "$rows" | while IFS=$'\t' read -r s id name; do
+  tuios set-pane-grants -s "$s" -w "$id" --grants admin,respond >/dev/null && echo "ok  $name" || echo "FAILED  $name"
+done
