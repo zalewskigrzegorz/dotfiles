@@ -23,7 +23,8 @@ first spawn. It is also enough on its own for one agent.
    the sticky title. A refusal means this pane is no orchestrator: say so in
    one line and stop.
 2. `orch-group --from-name "$(tuios get-window "$TUIOS_PANE_ID" --json | jq -r .display_name)"`
-   is your group from now on.
+   is your group from now on. To Greg you are your window name (`ORCH <name>`),
+   never the group id.
 3. `scripts/crew ls` (your group's list), then the last 20 lines of
    `~/Code/personal/bazgroly/orch/<group>/decisions.md`.
 4. `tuios pane-grants --json | jq -r '.grants | join(",")'`. No `respond`
@@ -101,6 +102,8 @@ scripts/crew keep <window-id>    # Greg said "zostawiamy": reap skips it, the ca
   line to Greg. A review worker on someone else's open PR stays
   (`awaits-greg`) until Greg's review lands on GitHub after its worktree was
   made: his tuicr draft dies with the worktree. It refuses while your inbox has unread mail.
+- **A worker you inherited (a migrated crew row, a restart) is not reaped before
+  your first hand-back of it to Greg**: he may have kept it on purpose.
 - **A worker stays only when Greg says so** ("zostaw go", "jeszcze z nim
   pogadam"): `crew keep <id>`. Never on your own judgement.
 - **Only crew rows are ever closed.** Not Greg's panes, not `workctl` PR tabs,
