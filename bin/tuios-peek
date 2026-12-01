@@ -4,15 +4,12 @@
 #
 #   tuios-peek            # current session's shell pane (see a command's output)
 #   tuios-peek -n 100     # more lines
-#   tuios-peek 8          # session number 8's AGENT pane (statusline "▸8") — what that agent reported
-#   tuios-peek work       # same, by session name
+#   tuios-peek 2d57       # the pane whose id starts with 2d57, in any session (the statusline's handle)
+#   tuios-peek work       # session "work"'s AGENT pane — what that agent reported
 #   tuios-peek work:2     # an exact pane, verbatim (anything tuios -w takes with a ":")
 #
-# A bare number is the session's 1-based position in `tuios ls` (creation order),
-# the same number the statusline shows (▸8). It resolves to that session's agent
-# pane, because that is what "look what the agent reported" means. No arg = the
-# CURRENT session's shell pane (a pane with no agent), to read the output of a
-# command Greg just ran.
+# No arg = the CURRENT session's shell pane (a pane with no agent), to read the
+# output of a command Greg just ran.
 export PATH="$PATH:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin"
 
 N=25
@@ -30,8 +27,14 @@ PANE=""
 case "$TARGET" in
   *:*) PANE="$TARGET" ;;   # an explicit pane is used verbatim — no lookup
   "") SESSION="${TUIOS_SESSION:-}"; want=shell ;;
-  *[!0-9]*) SESSION="$TARGET"; want=agent ;;
-  *) SESSION=$(tuios ls --json 2>/dev/null | jq -r --argjson n "$TARGET" '.[$n - 1].name // empty' 2>/dev/null); want=agent ;;
+  *)
+    # A pane id prefix (the statusline shows 4 characters) wins over a session name.
+    hit=$(tuios ls --json 2>/dev/null | jq -r --arg p "$TARGET" '.[] | .name as $s | (.windows // [])[] | select(.id | startswith($p)) | "\($s)\t\(.id)"' 2>/dev/null)
+    if [ -n "$hit" ] && [ "$(printf '%s\n' "$hit" | wc -l | tr -d ' ')" = 1 ]; then
+      SESSION=$(cut -f1 <<<"$hit"); PANE=$(cut -f2 <<<"$hit")
+    else
+      SESSION="$TARGET"; want=agent
+    fi ;;
 esac
 
 if [ -z "$PANE" ] && [ -n "$SESSION" ]; then
@@ -47,9 +50,9 @@ fi
 
 if [ -z "$PANE" ]; then
   if [ -n "$TARGET" ]; then
-    echo "tuios-peek: no pane found for '$TARGET' (not a live session number/name). Try: tuios ls"
+    echo "tuios-peek: no pane found for '$TARGET' (not a live pane id or session name). Try: tuios ls"
   else
-    echo "tuios-peek: no shell pane found in this session (TUIOS_SESSION=${TUIOS_SESSION:-unset}). Pass one: tuios-peek <N|session|session:pane>"
+    echo "tuios-peek: no shell pane found in this session (TUIOS_SESSION=${TUIOS_SESSION:-unset}). Pass one: tuios-peek <pane-id|session|session:pane>"
   fi
   exit 0
 fi

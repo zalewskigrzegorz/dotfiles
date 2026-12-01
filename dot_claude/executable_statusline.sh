@@ -204,27 +204,12 @@ if [ -n "$sid" ]; then
   sess_c="${sess_palette[$slot]}"
 fi
 
-# tuios session number — the quick "which session is this" handle: the 1-based
-# position of this pane's session (TUIOS_SESSION) in `tuios ls`, which lists by
-# creation time, the rail's order until a session is dragged. tuios-peek <N>
-# reads the same list. So Greg can say "sesja 2" and mean this one.
-# Cached ~30s per session so we don't shell out to tuios on every render;
-# absent outside tuios (plain terminal) → segment omitted. Coloured with
-# the per-session colour so the number and title share one identity.
+# Pane handle: the first 4 characters of this tuios window's id (tuios takes a unique id
+# prefix wherever it takes a pane: -w 2d57, tuios-peek 2d57). Native and short, unlike the
+# old 1-based session position. Ctrl+click copies the full id: an OSC 8 copy:// link that
+# bin/link-open (tuios appearance.link_opener) puts on the clipboard. Absent outside tuios.
 num_seg=""
 if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
-  num_cache="$cache_dir/sessnum-${TUIOS_SESSION//[^A-Za-z0-9]/_}"
-  if [ -f "$num_cache" ]; then
-    nmtime=$(stat -f %m "$num_cache" 2>/dev/null || stat -c %Y "$num_cache" 2>/dev/null || echo 0)
-    [ $(( now_ts - nmtime )) -gt 30 ] && rm -f "$num_cache"
-  fi
-  if [ -f "$num_cache" ]; then
-    sess_num=$(cat "$num_cache" 2>/dev/null)
-  else
-    sess_num=$(tuios ls --json 2>/dev/null \
-      | jq -r --arg s "$TUIOS_SESSION" 'map(.name) | index($s) // empty | . + 1' 2>/dev/null)
-    [ -n "$sess_num" ] && printf '%s' "$sess_num" > "$num_cache" 2>/dev/null
-  fi
   # The orchestrator pane shows its name in place of the number. Which pane that is comes
   # from the registry bin/tuios-orch writes at start (or the preset's ORCH_GROUP env), never
   # from the window name, which an agent can change.
@@ -233,8 +218,8 @@ if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
   [ -n "$og_g" ] && { orch_seg=$(orch-group --name "$og_g" 2>/dev/null) || orch_seg="ORCH $og_g"; }
   if [ -n "$orch_seg" ]; then
     num_seg=$'\033[38;2;255;215;0m'"${B}${orch_seg}${N} "
-  elif [ -n "$sess_num" ]; then
-    num_seg="${sess_c}${B}▸${sess_num}${N} "
+  elif [ -n "${TUIOS_PANE_ID:-}" ]; then
+    num_seg=$'\e]8;;copy://'"$TUIOS_PANE_ID"$'\e\\'"${sess_c}${B}${TUIOS_PANE_ID:0:4}${N}"$'\e]8;;\e\\'" "
   fi
 fi
 

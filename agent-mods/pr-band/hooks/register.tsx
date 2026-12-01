@@ -23,7 +23,7 @@ let pinned = false
 // Last `$pr` rail value sent; undefined until the first poll that knows.
 let railSent: string | undefined
 
-// The tuios rail tokens `$num` / `$pr` ([appearance.sidebar.agent_row]); "pr=" removes the key.
+// The tuios rail token `$pr` ([appearance.sidebar.agent_row]); "pr=" removes the key.
 // No pane or no tuios daemon: nothing happens. Repeated values change nothing in tuios.
 async function railMeta($: EngineInterface, pairs: string[]) {
   const pane = await $.env.get('TUIOS_PANE_ID')
@@ -31,20 +31,8 @@ async function railMeta($: EngineInterface, pairs: string[]) {
   await $.process.run(['tuios', 'set-agent-meta', '-w', pane, '--source', 'greg', ...pairs], { timeoutMs: 5_000 })
 }
 
-// 1-based position of this pane's session in `tuios ls` (creation order, the rail's), what "sesja N" means.
-async function sessionNum($: EngineInterface): Promise<string | undefined> {
-  const name = await $.env.get('TUIOS_SESSION')
-  if (!name) return undefined
-  const ran = await $.process.run(['tuios', 'ls', '--json'], { timeoutMs: 5_000 })
-  if (ran.exitCode !== 0) return undefined
-  const i = (JSON.parse(ran.stdout) as { name?: string }[]).findIndex(s => s.name === name)
-  return i < 0 ? undefined : String(i + 1)
-}
-
-// shortcut: no tuios event for a session added or dragged, so num is re-read on session start and each prompt.
 async function sendRail($: EngineInterface) {
-  const num = await sessionNum($).catch(() => undefined)
-  await railMeta($, [...(num ? [`num=${num}`] : []), ...(railSent === undefined ? [] : [`pr=${railSent}`])])
+  await railMeta($, railSent === undefined ? [] : [`pr=${railSent}`])
 }
 
 // Failure screenshots sit in blob-report-* → report.zip → resources/*.png.
