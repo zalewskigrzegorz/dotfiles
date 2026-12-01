@@ -4,13 +4,36 @@
 #        crew ls                                         one line per worker with a verdict
 #        crew keep <window-id|prefix>                    Greg said to leave it: reap skips it, the cap ignores it
 #        crew reap [--dry-run]                           close finished workers, remove their clean, pushed worktrees
-# State: ~/.local/state/g-orch/crew.tsv (window_id, model, task). Only windows listed there are ever closed.
+#        crew migrate                                    one-time: split the old global crew.tsv into the group files
+# State: ~/.local/state/g-orch/<group>/crew.tsv (window_id, model, task), one per orchestrator group (bin/orch-group);
+# the group is the pane's window name "ORCH <name>", else ORCH_GROUP. Only windows listed there are ever closed.
 set -u
-f="${CREW_FILE:-$HOME/.local/state/g-orch/crew.tsv}"
+root="${CREW_ROOT:-$HOME/.local/state/g-orch}"
 cap="${CREW_CAP:-5}"
-mkdir -p "$(dirname "$f")" && touch "$f" || exit 2
 # --all: a resumed worker that has not reported yet reads `none`, and must not look gone.
 agents=$(tuios list-agents --all --all-sessions --json) || { echo "tuios list-agents failed" >&2; exit 2; }
+
+if [ "${1:-}" = migrate ]; then
+  old="$root/crew.tsv"
+  [ -f "$old" ] || { echo "nothing to migrate"; exit 0; }
+  while IFS=$'\t' read -r id model task; do
+    sess=$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id==$id) | .session')
+    g=$([ -n "$sess" ] && orch-group --session "$sess")
+    [ -n "$g" ] || { echo "dropped ${id:0:8} $task (${sess:-gone})"; continue; }
+    mkdir -p "$root/$g" && printf '%s\t%s\t%s\n' "$id" "$model" "$task" >> "$root/$g/crew.tsv"
+    echo "${id:0:8} -> $g"
+  done < "$old"
+  mv "$old" "$old.migrated"
+  exit 0
+fi
+
+group=$(orch-group --from-name "$(tuios get-window "${TUIOS_PANE_ID:-}" --json 2>/dev/null | jq -r '.display_name // empty')")
+[ -n "$group" ] || group="${ORCH_GROUP:-}"
+if [ -z "${CREW_FILE:-}" ] && [ -z "$group" ]; then
+  echo "crew runs only in an orchestrator pane (window 'ORCH <name>' or ORCH_GROUP)" >&2; exit 2
+fi
+f="${CREW_FILE:-$root/$group/crew.tsv}"
+mkdir -p "$(dirname "$f")" && touch "$f" || exit 2
 
 judge() { # $1 = window id -> sess state cwd ctx branch note verdict
   sess=""; branch=""; note=""
@@ -100,5 +123,5 @@ case "$cmd" in
       drop "$id"; echo "${act}d ${id:0:8} $task${note:+ ($note)}"
     done < <(cat "$f")
     ;;
-  *) sed -n '2,7p' "$0"; exit 2 ;;
+  *) sed -n '2,9p' "$0"; exit 2 ;;
 esac
