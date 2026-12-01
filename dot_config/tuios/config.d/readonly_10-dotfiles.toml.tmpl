@@ -279,16 +279,16 @@ description = "Done: close agent, worktree, branch and session"
 width = "90"
 height = "16"
 
-# Jump to an orchestrator: an agent that started another live agent, or g-orch's
-# meta role=orch (bin/tuios-orch). One → straight there, several → fzf.
+# The three standing orchestrators (work, gzyms, home), running or not: Enter focuses a
+# running one or starts a stopped one from its preset (bin/tuios-orch, bin/orch-group).
 # prefix+0 keeps "next item that needs you".
 [[keybindings.command]]
 key = "prefix+a"
 type = "popup"
 command = '"$HOME/bin/tuios-orch"'
-description = "Go to an orchestrator"
+description = "Orchestrators: focus or start"
 width = "90"
-height = "12"
+height = "9"
 
 # Same picker, plus the worktrees of every other repo.
 [[keybindings.command]]

@@ -1,42 +1,54 @@
 #!/bin/bash
-# prefix+a: jump to an orchestrator. An orchestrator is an agent pane that started
-# or parents another live agent, or one g-orch marked with meta role=orch.
-# One → straight there; several → fzf. --list prints the candidates and exits.
+# prefix+a: the three standing orchestrators (work, gzyms, home; bin/orch-group), running or not.
+# Enter on a running one focuses it; on a stopped one starts it from its preset
+# [agents.presets.orch-<group>] in the group's home session. The focused session's group is first.
+#   --list   TSV "group<TAB>state<TAB>window_id" (state off and no id when it is not running)
+#   --mark   run from the orchestrator's own pane: meta role=orch orch=<group>, gold accent,
+#            session on top, window named "ORCH <name>". The group comes from the window name
+#            (it survives /exit + claude --continue), else from ORCH_GROUP set by the preset.
 set -euo pipefail
+og="$(dirname "$0")/orch-group"
 
-# --mark: run from the orchestrator's own pane. Marks it role=orch, gives its session a loud
-# accent and the top of the session list, and retitles it so tab and rail row start with ORCH.
 if [ "${1:-}" = "--mark" ]; then
   : "${TUIOS_PANE_ID:?--mark runs inside the orchestrator pane}" "${TUIOS_SESSION:?}"
-  tuios set-agent-meta -w "$TUIOS_PANE_ID" --source greg role=orch >/dev/null
+  name=$(tuios get-window "$TUIOS_PANE_ID" --json | jq -r '.display_name // empty')
+  g=$("$og" --from-name "$name")
+  [ -n "$g" ] || g="${ORCH_GROUP:-}"
+  [ -n "$g" ] || { echo "not an orchestrator pane: name '$name', no ORCH_GROUP" >&2; exit 1; }
+  tuios set-agent-meta -w "$TUIOS_PANE_ID" --source greg role=orch "orch=$g" >/dev/null
   tuios set-session-accent -s "$TUIOS_SESSION" "${ORCH_ACCENT:-#FFD700}" >/dev/null
   order=("$TUIOS_SESSION")
   while IFS= read -r n; do order+=("$n"); done < <(tuios ls --json | jq -r --arg s "$TUIOS_SESSION" '.[].name | select(. != $s)')
   tuios set-session-order "${order[@]}" >/dev/null
-  title=$(tuios get-window "$TUIOS_PANE_ID" --json | jq -r '.display_name // empty')
-  [ -z "$title" ] || ORCH_MARK=1 "$(dirname "$0")/os-title" "$title"
+  # os-title puts "ORCH " in front itself when ORCH_MARK=1.
+  want=$("$og" --name "$g")
+  [ "$name" = "$want" ] || ORCH_MARK=1 os-title "${want#ORCH }"
   exit 0
 fi
 
-rows=$(tuios list-agents --all-sessions --json | jq -r '
-  .agents as $a
-  | $a[]
-  | . as $o
-  | ([$a[] | select(.parent.window == $o.window_id or .started_by.window == $o.window_id)] | length) as $kids
-  | select(.meta.role == "orch" or $kids > 0)
-  | [(if .meta.role == "orch" then 0 else 1 end), .session, .window_id, .name, .state, $kids]
-  | @tsv' | sort -t $'\t' -k1,1n -k6,6nr | cut -f2-)
+rows() {
+  local agents cur g
+  agents=$(tuios list-agents --all --all-sessions --json)
+  cur=$("$og" --session "${TUIOS_SESSION:-}")
+  { [ -n "$cur" ] && echo "$cur"; "$og" --all | grep -vx "${cur:-^$}"; } | while read -r g; do
+    # A dead leftover with the same name (state none) loses to a live one.
+    printf '%s\t%s\n' "$g" "$(printf '%s' "$agents" | jq -r --arg n "$("$og" --name "$g")" '
+      [.agents[] | select(.name == $n)] | (map(select(.state != "none")) + .) | first
+      | if . == null then "off\t" else "\(.state)\t\(.window_id)" end')"
+  done
+}
 
-if [ "${1:-}" = "--list" ]; then printf '%s\n' "$rows"; exit 0; fi
-if [ -z "$rows" ]; then echo "Brak orkiestratora (agent z dziećmi albo role=orch)."; sleep 2; exit 0; fi
+if [ "${1:-}" = "--list" ]; then rows; exit 0; fi
 
-if [ "$(printf '%s\n' "$rows" | wc -l)" -gt 1 ]; then
-  pick=$(printf '%s\n' "$rows" | fzf --delimiter=$'\t' --with-nth=1,3,4 --prompt='orch> ' \
-    --header='sesja · agent · stan' --no-sort) || exit 0
+pick=$(rows | while IFS=$'\t' read -r g st id; do printf '%s\t%s\t%s\t%s\n' "$g" "$id" "$("$og" --name "$g")" "$st"; done \
+  | fzf --delimiter=$'\t' --with-nth=3,4 --prompt='orch> ' --header='Enter: przejdź albo uruchom' --no-sort) || exit 0
+g=$(cut -f1 <<<"$pick"); id=$(cut -f2 <<<"$pick")
+IFS=$'\t' read -r s cwd <<<"$("$og" --home "$g")"
+if [ -z "$id" ]; then
+  id=$(tuios start-agent --preset "orch-$g" -s "$s" --name "$("$og" --name "$g")" --cwd "$cwd" --print-id) || {
+    echo "Nie wystartował orch-$g. Enter zamyka."; read -r _; exit 1; }
 else
-  pick=$rows
+  s=$(tuios list-agents --all --all-sessions --json | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | .session')
 fi
-
-s=$(cut -f1 <<<"$pick"); w=$(cut -f2 <<<"$pick")
 tuios switch-session "$s" >/dev/null
-tuios focus-window -s "$s" "$w" >/dev/null
+tuios focus-window -s "$s" "$id" >/dev/null
