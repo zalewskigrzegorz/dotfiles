@@ -225,19 +225,33 @@ if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
       | jq -r --arg s "$TUIOS_SESSION" 'map(.name) | index($s) // empty | . + 1' 2>/dev/null)
     [ -n "$sess_num" ] && printf '%s' "$sess_num" > "$num_cache" 2>/dev/null
   fi
-  # g-orch marks its pane with `tuios set-agent-meta role=orch`; cached like the number.
-  role_seg=""
+  # An orchestrator pane shows its name in place of the number. The window name
+  # ("ORCH <name>", bin/tuios-orch --mark) survives /exit + claude --continue,
+  # meta role=orch does not; both cached like the number.
+  orch_seg=""
   if [ -n "$TUIOS_PANE_ID" ]; then
-    role_cache="$cache_dir/role-${TUIOS_PANE_ID//[^A-Za-z0-9]/_}"
-    if [ -f "$role_cache" ]; then
-      rmtime=$(stat -f %m "$role_cache" 2>/dev/null || stat -c %Y "$role_cache" 2>/dev/null || echo 0)
-      [ $(( now_ts - rmtime )) -gt 30 ] && rm -f "$role_cache"
-    fi
-    [ -f "$role_cache" ] || tuios get-agent-state -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --json 2>/dev/null \
-      | jq -r '.meta.role // ""' > "$role_cache" 2>/dev/null
-    [ "$(cat "$role_cache" 2>/dev/null)" = "orch" ] && role_seg="orch"
+    pane_key="${TUIOS_PANE_ID//[^A-Za-z0-9]/_}"
+    role_cache="$cache_dir/role-$pane_key"; wname_cache="$cache_dir/wname-$pane_key"
+    for c in "$role_cache" "$wname_cache"; do
+      [ -f "$c" ] || continue
+      cm=$(stat -f %m "$c" 2>/dev/null || stat -c %Y "$c" 2>/dev/null || echo 0)
+      [ $(( now_ts - cm )) -gt 30 ] && rm -f "$c"
+    done
+    [ -f "$wname_cache" ] || tuios get-window "$TUIOS_PANE_ID" --json 2>/dev/null \
+      | jq -r '.display_name // ""' > "$wname_cache" 2>/dev/null
+    wname=$(cat "$wname_cache" 2>/dev/null)
+    case "$wname" in
+      "ORCH "*) orch_seg="$wname" ;;
+      *) [ -f "$role_cache" ] || tuios get-agent-state -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --json 2>/dev/null \
+           | jq -r '.meta.role // ""' > "$role_cache" 2>/dev/null
+         [ "$(cat "$role_cache" 2>/dev/null)" = "orch" ] && orch_seg="ORCH" ;;
+    esac
   fi
-  [ -n "$sess_num" ] && num_seg="${sess_c}${B}${role_seg}▸${sess_num}${N} "
+  if [ -n "$orch_seg" ]; then
+    num_seg=$'\033[38;2;255;215;0m'"${B}${orch_seg}${N} "
+  elif [ -n "$sess_num" ]; then
+    num_seg="${sess_c}${B}▸${sess_num}${N} "
+  fi
 fi
 
 model_seg="${ACCENT}${B}${model}${N}"

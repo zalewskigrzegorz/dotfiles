@@ -48,6 +48,8 @@ out=$(TUIOS_SESSION=bazgroly "$SCRIPT" --list | sed -n 1p)
 : > "$LOG"
 TUIOS_PANE_ID=p1 TUIOS_SESSION=dotfiles WINNAME="ORCH home" "$SCRIPT" --mark || fail "#d exit"
 grep -q "set-agent-meta -w p1 --source greg role=orch orch=home" "$LOG" || fail "#d meta: $(cat "$LOG")"
+# os-title even when the name is right: its store makes the title sticky against the Haiku title hook.
+grep -q "os-title home" "$LOG" || fail "#d sticky title: $(cat "$LOG")"
 
 # (e) --mark without an ORCH name falls back to ORCH_GROUP and renames
 : > "$LOG"

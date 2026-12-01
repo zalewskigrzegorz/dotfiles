@@ -20,9 +20,10 @@ if [ "${1:-}" = "--mark" ]; then
   order=("$TUIOS_SESSION")
   while IFS= read -r n; do order+=("$n"); done < <(tuios ls --json | jq -r --arg s "$TUIOS_SESSION" '.[].name | select(. != $s)')
   tuios set-session-order "${order[@]}" >/dev/null
-  # os-title puts "ORCH " in front itself when ORCH_MARK=1.
+  # os-title puts "ORCH " in front itself when ORCH_MARK=1, and its store keeps the Haiku
+  # title hook from renaming the pane (a title it did not write is never overwritten).
   want=$("$og" --name "$g")
-  [ "$name" = "$want" ] || ORCH_MARK=1 os-title "${want#ORCH }"
+  ORCH_MARK=1 os-title "${want#ORCH }"
   exit 0
 fi
 
