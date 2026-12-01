@@ -31,7 +31,7 @@ out=$(run 2d5794a3-d6e8 "fix login")
 case "$out" in "2d57 "*) ;; *) fail "#2 plain pane starts with its 4-char pane id: $out" ;; esac
 case "$out" in *"▸"*) fail "#2 no session number any more: $out" ;; esac
 raw=$(TMPDIR="$TMP/c-2d5794a3-d6e8" PATH="$TMP/bin:$PATH" TUIOS_SESSION=s2 TUIOS_PANE_ID=2d5794a3-d6e8 WINNAME=x bash "$SL" <<<'{"session_id":"t","model":{"display_name":"opus"},"workspace":{"current_dir":"/tmp"}}')
-case "$raw" in *$'\e]8;;copy://2d5794a3-d6e8\e\\'*) ;; *) fail "#2b the id is a copy:// link (OSC 8)" ;; esac
+case "$raw" in *$'\e]8;;2d5794a3-d6e8\e\\'*) ;; *) fail "#2b the id is an OSC 8 link whose target is the bare id" ;; esac
 out=$(run pane-c "ORCH home")
 case "$out" in *ORCH*) fail "#3 a name alone makes no orchestrator: $out" ;; esac
 out=$(ORCH_GROUP=home run pane-d "renamed by hand")

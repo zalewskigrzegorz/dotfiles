@@ -206,8 +206,8 @@ fi
 
 # Pane handle: the first 4 characters of this tuios window's id (tuios takes a unique id
 # prefix wherever it takes a pane: -w 2d57, tuios-peek 2d57). Native and short, unlike the
-# old 1-based session position. Ctrl+click copies the full id: an OSC 8 copy:// link that
-# bin/link-open (tuios appearance.link_opener) puts on the clipboard. Absent outside tuios.
+# old 1-based session position. Ctrl+click copies the full id: an OSC 8 link whose target is
+# the bare id, and tuios copies a link that is no web address. Absent outside tuios.
 num_seg=""
 if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
   # The orchestrator pane shows its name in place of the number. Which pane that is comes
@@ -219,7 +219,7 @@ if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
   if [ -n "$orch_seg" ]; then
     num_seg=$'\033[38;2;255;215;0m'"${B}${orch_seg}${N} "
   elif [ -n "${TUIOS_PANE_ID:-}" ]; then
-    num_seg=$'\e]8;;copy://'"$TUIOS_PANE_ID"$'\e\\'"${sess_c}${B}${TUIOS_PANE_ID:0:4}${N}"$'\e]8;;\e\\'" "
+    num_seg=$'\e]8;;'"$TUIOS_PANE_ID"$'\e\\'"${sess_c}${B}${TUIOS_PANE_ID:0:4}${N}"$'\e]8;;\e\\'" "
   fi
 fi
 

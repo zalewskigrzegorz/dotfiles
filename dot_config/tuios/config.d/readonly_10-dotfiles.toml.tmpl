@@ -18,9 +18,6 @@ layout = "bsp"
 open_default_window = true
 
 [appearance]
-# Ctrl+click on a link: copy:// links (the statusline's pane id) go to the clipboard,
-# the rest to the system opener (bin/link-open).
-link_opener = "{{ .chezmoi.homeDir }}/bin/link-open"
 # Per-OS: Mac uses the homebrew nu path; the lab has nu under linuxbrew.
 preferred_shell = "{{ if eq .chezmoi.os "darwin" }}/opt/homebrew/bin/nu{{ else }}/home/linuxbrew/.linuxbrew/bin/nu{{ end }}"
 # Mocha Neon as a named theme: dot_config/tuios/themes/mocha-neon.json, the
