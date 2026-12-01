@@ -28,4 +28,6 @@ WINNAME="something" ROLE="" ORCH_MARK=1 run "home"
 grep -q "set-window -w p --name ORCH home" "$LOG" || fail "#3 --mark must rename: $(cat "$LOG")"
 WINNAME="old title" ROLE="" run "new title"
 grep -q "set-window -w p --name new title" "$LOG" || fail "#4 plain pane: $(cat "$LOG")"
+WINNAME="Zamówienie" ROLE="" ORCH_GROUP=home run "Fix: food"
+grep -q "set-window" "$LOG" && fail "#5 an orchestrator process (ORCH_GROUP) must keep its name"
 echo PASS

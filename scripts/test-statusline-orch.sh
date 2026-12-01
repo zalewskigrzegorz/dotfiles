@@ -29,4 +29,7 @@ case "$out" in *"▸2"*) ;; *) fail "#2 plain pane keeps ▸2: $out" ;; esac
 case "$out" in *ORCH*) fail "#2 plain pane shows ORCH: $out" ;; esac
 out=$(run c "whatever" "orch")
 case "$out" in *"ORCH "*"▸"*|*"▸"*) fail "#3 role only must drop the number: $out" ;; *ORCH*) ;; *) fail "#3 role only: $out" ;; esac
+mkdir -p "$TMP/c-d"
+out=$(ORCH_GROUP=home WORK_GITHUB_ORG_LOWER=acme run d "renamed by hand" "")
+case "$out" in *"ORCH home"*) ;; *) fail "#4 ORCH_GROUP env must win: $out" ;; esac
 echo PASS

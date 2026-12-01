@@ -237,11 +237,15 @@ if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
       cm=$(stat -f %m "$c" 2>/dev/null || stat -c %Y "$c" 2>/dev/null || echo 0)
       [ $(( now_ts - cm )) -gt 30 ] && rm -f "$c"
     done
+    if [ -n "${ORCH_GROUP:-}" ]; then  # started from an orch-<group> preset: the env outlives any rename
+      orch_seg=$(orch-group --name "$ORCH_GROUP" 2>/dev/null) || orch_seg="ORCH $ORCH_GROUP"
+    fi
     [ -f "$wname_cache" ] || tuios get-window "$TUIOS_PANE_ID" --json 2>/dev/null \
       | jq -r '.display_name // ""' > "$wname_cache" 2>/dev/null
     wname=$(cat "$wname_cache" 2>/dev/null)
-    case "$wname" in
-      "ORCH "*) orch_seg="$wname" ;;
+    case "$orch_seg:$wname" in
+      ORCH*) ;;
+      :"ORCH "*) orch_seg="$wname" ;;
       *) [ -f "$role_cache" ] || tuios get-agent-state -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --json 2>/dev/null \
            | jq -r '.meta.role // ""' > "$role_cache" 2>/dev/null
          [ "$(cat "$role_cache" 2>/dev/null)" = "orch" ] && orch_seg="ORCH" ;;

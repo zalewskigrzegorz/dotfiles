@@ -34,6 +34,7 @@ if [ "${TUIOS_ENV:-}" = "1" ] && [ -n "${TUIOS_PANE_ID:-}" ]; then
     # An orchestrator's window name ("ORCH <group>") is its identity (bin/orch-group): /clear and
     # Haiku titles leave it alone; only tuios-orch --mark (ORCH_MARK=1) may set it.
     if [ "${ORCH_MARK:-}" != 1 ]; then
+      [ -n "${ORCH_GROUP:-}" ] && exit 0  # a preset-started orchestrator process
       cur=$(tuios get-window "$TUIOS_PANE_ID" --json 2>/dev/null | jq -r '.display_name // empty' 2>/dev/null)
       case "$cur" in "ORCH "*) [ -n "$("$(dirname "$0")/orch-group" --from-name "$cur" 2>/dev/null)" ] && exit 0 ;; esac
     fi

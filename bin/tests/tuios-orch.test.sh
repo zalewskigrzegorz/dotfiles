@@ -60,4 +60,10 @@ grep -q "os-title gzyms" "$LOG" || fail "#e rename: $(cat "$LOG")"
 # (f) --mark in a pane that is no orchestrator refuses
 TUIOS_PANE_ID=p3 TUIOS_SESSION=x WINNAME="fix login" "$SCRIPT" --mark 2>/dev/null && fail "#f must refuse"
 
+# (g) a renamed orchestrator is still found by its meta orch=<group>
+cat > "$AGENTS" <<'J'
+{"agents":[{"session":"dotfiles","window_id":"h1","name":"Food order","state":"done","meta":{"role":"orch","orch":"home"}}]}
+J
+out=$(TUIOS_SESSION=bazgroly "$SCRIPT" --list | grep '^home')
+[ "$out" = "home	done	h1" ] || fail "#g meta fallback: $out"
 echo PASS
