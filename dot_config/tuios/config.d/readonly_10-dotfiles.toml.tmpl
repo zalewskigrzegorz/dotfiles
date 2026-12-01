@@ -79,21 +79,21 @@ mode = "open"
 [agents.presets.orch-work]
 agent = "claude"
 grants = ["admin"]
-env = { ORCH_GROUP = "work" }
+env = ["ORCH_GROUP=work"]
 after_ready = ["/g-orch", "Enter"]
 
 [agents.presets.orch-gzyms]
 agent = "claude"
 grants = ["admin"]
 add_dirs = ["{{ .chezmoi.homeDir }}/Code/personal/gzyms-site", "{{ .chezmoi.homeDir }}/Code/personal/gzyms-claude-plugin", "{{ .chezmoi.homeDir }}/Code/personal/homebrew-tap", "{{ .chezmoi.homeDir }}/Code/personal/HyprMac", "{{ .chezmoi.homeDir }}/Code/personal/zalewskigrzegorz"]
-env = { ORCH_GROUP = "gzyms" }
+env = ["ORCH_GROUP=gzyms"]
 after_ready = ["/g-orch", "Enter"]
 
 [agents.presets.orch-home]
 agent = "claude"
 grants = ["admin"]
 add_dirs = ["{{ .chezmoi.homeDir }}/Code/home-lab", "{{ .chezmoi.homeDir }}/Code/Labs/homeassistant-config"]
-env = { ORCH_GROUP = "home" }
+env = ["ORCH_GROUP=home"]
 after_ready = ["/g-orch", "Enter"]
 
 [appearance.sidebar.agent_row]
