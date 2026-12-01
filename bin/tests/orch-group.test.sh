@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Tests for bin/orch-group: repo path -> orchestrator group, group -> home session and name.
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+SCRIPT="$HERE/../orch-group"
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+fail() { echo "FAIL $*"; exit 1; }
+
+# Fake repos so the test never depends on real checkouts or work names.
+mkdir -p "$TMP/Org/mono" "$TMP/Org/small" "$TMP/gz" "$TMP/dot" "$TMP/plain/sub" "$TMP/none" "$TMP/Orgx"
+git -C "$TMP/gz" init -q && git -C "$TMP/gz" commit -q --allow-empty -m init
+git -C "$TMP/gz" worktree add -q "$TMP/wt-gz" -b feat || fail "#0 worktree setup"
+export WORK_MONOREPO_DIR="$TMP/Org/mono" WORK_GITHUB_ORG_LOWER=acme
+export ORCH_GROUP_ROOTS="gzyms=$TMP/gz;home=$TMP/dot:$TMP/plain"
+
+[ "$("$SCRIPT" "$TMP/Org/mono")" = work ] || fail "#1 monorepo"
+[ "$("$SCRIPT" "$TMP/Org/small")" = work ] || fail "#1b sibling work repo"
+[ "$("$SCRIPT" "$TMP/plain/sub")" = home ] || fail "#2 non-git subdir by prefix"
+[ "$("$SCRIPT" "$TMP/wt-gz")" = gzyms ] || fail "#3 worktree maps through its main checkout"
+[ -z "$("$SCRIPT" "$TMP/none")" ] || fail "#4 unknown path prints nothing"
+"$SCRIPT" "$TMP/none" || fail "#4 unknown path exits 0"
+[ -z "$("$SCRIPT" /)" ] || fail "#5 root"
+[ -z "$("$SCRIPT" "$TMP/Orgx")" ] || fail "#6 prefix must stop at a path boundary"
+
+[ "$("$SCRIPT" --all | tr '\n' ' ')" = "work gzyms home " ] || fail "#7 --all order"
+[ "$("$SCRIPT" --home home)" = "dotfiles	$HOME/Code/dotfiles" ] || fail "#8 --home home"
+[ "$("$SCRIPT" --home work)" = "mono	$TMP/Org/mono" ] || fail "#8 --home work"
+"$SCRIPT" --home nope >/dev/null 2>&1 && fail "#9 unknown group must fail"
+
+[ "$("$SCRIPT" --name work)" = "ORCH acme" ] || fail "#10 work window name"
+[ "$("$SCRIPT" --name home)" = "ORCH home" ] || fail "#10 home window name"
+[ "$("$SCRIPT" --from-name "ORCH acme")" = work ] || fail "#11 name back to group"
+[ "$("$SCRIPT" --from-name "ORCH gzyms")" = gzyms ] || fail "#11 gzyms"
+[ -z "$("$SCRIPT" --from-name "fix login")" ] || fail "#12 not an ORCH name"
+
+# --session reads tuios ls; stub tuios on PATH.
+mkdir -p "$TMP/bin"
+cat > "$TMP/bin/tuios" <<EOF
+#!/bin/sh
+cat <<'J'
+[{"name":"mono-feat","worktree":{"repo_root":"$TMP/Org/mono","path":"$TMP/wt"}},
+ {"name":"Wintermute","worktree":{"repo_root":"$TMP/Org/mono"}},
+ {"name":"apps"}]
+J
+EOF
+chmod +x "$TMP/bin/tuios"
+export PATH="$TMP/bin:$PATH"
+[ "$("$SCRIPT" --session mono-feat)" = work ] || fail "#13 session via repo_root"
+[ "$("$SCRIPT" --session Wintermute)" = home ] || fail "#14 Wintermute override"
+[ -z "$("$SCRIPT" --session apps)" ] || fail "#15 session without worktree"
+[ -z "$("$SCRIPT" --session ghost)" ] || fail "#16 missing session"
+
+echo PASS
