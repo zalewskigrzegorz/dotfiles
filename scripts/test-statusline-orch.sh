@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Statusline: an orchestrator pane shows "ORCH <name>" in place of the session number.
+# Statusline: the registered orchestrator pane shows "ORCH <name>" in place of the session number.
 set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 SL="$HERE/dot_claude/executable_statusline.sh"
@@ -11,25 +11,26 @@ cat > "$TMP/bin/tuios" <<'EOF'
 case "$1" in
   ls) echo '[{"name":"s1"},{"name":"s2"}]' ;;
   get-window) printf '{"display_name":"%s"}' "$WINNAME" ;;
-  get-agent-state) printf '{"meta":{"role":"%s"}}' "$ROLE" ;;
 esac
 EOF
 chmod +x "$TMP/bin/tuios"
-run() { # $1 pane id, $2 window name, $3 role -> statusline text without colours
-  TMPDIR="$TMP/c-$1" PATH="$TMP/bin:$PATH" TUIOS_SESSION=s2 TUIOS_PANE_ID="$1" WINNAME="$2" ROLE="$3" \
+ln -s "$HERE/bin/orch-group" "$TMP/bin/orch-group"
+export ORCH_STATE="$TMP/state" WORK_MONOREPO_DIR=/x/Org/mono WORK_GITHUB_ORG_LOWER=acme
+unset ORCH_GROUP
+run() { # $1 pane id, $2 window name -> statusline text without colours
+  mkdir -p "$TMP/c-$1"
+  TMPDIR="$TMP/c-$1" PATH="$TMP/bin:$PATH" TUIOS_SESSION=s2 TUIOS_PANE_ID="$1" WINNAME="$2" \
     bash "$SL" <<<'{"session_id":"t","model":{"display_name":"opus"},"workspace":{"current_dir":"/tmp"}}' \
     | perl -pe 's/\e\[[0-9;]*m//g'
 }
-mkdir -p "$TMP/c-a" "$TMP/c-b" "$TMP/c-c"
-out=$(run a "ORCH gzyms" "")
-case "$out" in *"ORCH gzyms"*) ;; *) fail "#1 name missing: $out" ;; esac
+"$TMP/bin/orch-group" --register gzyms pane-a
+out=$(run pane-a "Food order")
+case "$out" in *"ORCH gzyms"*) ;; *) fail "#1 registered pane: $out" ;; esac
 case "$out" in *"▸"*) fail "#1 number still shown: $out" ;; esac
-out=$(run b "fix login" "")
+out=$(run pane-b "fix login")
 case "$out" in *"▸2"*) ;; *) fail "#2 plain pane keeps ▸2: $out" ;; esac
-case "$out" in *ORCH*) fail "#2 plain pane shows ORCH: $out" ;; esac
-out=$(run c "whatever" "orch")
-case "$out" in *"ORCH "*"▸"*|*"▸"*) fail "#3 role only must drop the number: $out" ;; *ORCH*) ;; *) fail "#3 role only: $out" ;; esac
-mkdir -p "$TMP/c-d"
-out=$(ORCH_GROUP=home WORK_GITHUB_ORG_LOWER=acme run d "renamed by hand" "")
-case "$out" in *"ORCH home"*) ;; *) fail "#4 ORCH_GROUP env must win: $out" ;; esac
+out=$(run pane-c "ORCH home")
+case "$out" in *ORCH*) fail "#3 a name alone makes no orchestrator: $out" ;; esac
+out=$(ORCH_GROUP=home run pane-d "renamed by hand")
+case "$out" in *"ORCH home"*) ;; *) fail "#4 ORCH_GROUP env: $out" ;; esac
 echo PASS

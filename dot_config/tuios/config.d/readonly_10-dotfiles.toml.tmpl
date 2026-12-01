@@ -80,21 +80,24 @@ mode = "open"
 agent = "claude"
 grants = ["admin"]
 env = ["ORCH_GROUP=work"]
-after_ready = ["/g-orch", "Enter"]
+# Identity from the first token: no typed /g-orch that Greg's first message can beat.
+args = ["--append-system-prompt", "You are the standing orchestrator of the work repo group (bin/orch-group). Before your first reply load the g-orch skill and run its section 0. Delegate and route every task as g-orch says; do not do a task yourself. Never rename your pane or session."]
 
 [agents.presets.orch-gzyms]
 agent = "claude"
 grants = ["admin"]
 add_dirs = ["{{ .chezmoi.homeDir }}/Code/personal/gzyms-site", "{{ .chezmoi.homeDir }}/Code/personal/gzyms-claude-plugin", "{{ .chezmoi.homeDir }}/Code/personal/homebrew-tap", "{{ .chezmoi.homeDir }}/Code/personal/HyprMac", "{{ .chezmoi.homeDir }}/Code/personal/zalewskigrzegorz"]
 env = ["ORCH_GROUP=gzyms"]
-after_ready = ["/g-orch", "Enter"]
+# Identity from the first token: no typed /g-orch that Greg's first message can beat.
+args = ["--append-system-prompt", "You are the standing orchestrator of the gzyms repo group (bin/orch-group). Before your first reply load the g-orch skill and run its section 0. Delegate and route every task as g-orch says; do not do a task yourself. Never rename your pane or session."]
 
 [agents.presets.orch-home]
 agent = "claude"
 grants = ["admin"]
 add_dirs = ["{{ .chezmoi.homeDir }}/Code/home-lab", "{{ .chezmoi.homeDir }}/Code/Labs/homeassistant-config"]
 env = ["ORCH_GROUP=home"]
-after_ready = ["/g-orch", "Enter"]
+# Identity from the first token: no typed /g-orch that Greg's first message can beat.
+args = ["--append-system-prompt", "You are the standing orchestrator of the home repo group (bin/orch-group). Before your first reply load the g-orch skill and run its section 0. Delegate and route every task as g-orch says; do not do a task yourself. Never rename your pane or session."]
 
 [appearance.sidebar.agent_row]
 # Shipped list with herdr's rows kept: $num (workspace number, from the

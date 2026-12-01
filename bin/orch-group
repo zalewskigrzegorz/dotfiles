@@ -6,6 +6,9 @@
 #        orch-group --home <group>       "<home session>\t<home cwd>"
 #        orch-group --name <group>       the window name, "ORCH <name>"
 #        orch-group --from-name <name>   window name back to its group, or nothing
+#        orch-group --register <g> <id>  record the one orchestrator window of a group (bin/tuios-orch)
+#        orch-group --window <group>     its recorded window id, or nothing
+#        orch-group --pane <id>          the group whose orchestrator is this window, or nothing
 # The work group's paths and name come from WORK_* (never written into this public repo).
 set -u
 ORCH_GROUPS=(work gzyms home)
@@ -16,6 +19,8 @@ if [ -z "${WORK_MONOREPO_DIR:-}" ] && [ -r "$HOME/.local/state/dotfiles/secrets/
     [ -n "$v" ] && export "$k=${v/#\~/$HOME}"
   done
 fi
+
+state="${ORCH_STATE:-$HOME/.local/state/g-orch}"
 
 real() { (cd -P "$1" 2>/dev/null && pwd -P) || printf '%s' "$1"; }
 
@@ -66,7 +71,15 @@ case "${1:-}" in
     case "${2:-}" in Wintermute) echo home; exit 0 ;; esac
     root=$(tuios ls --json 2>/dev/null | jq -r --arg s "${2:-}" '.[] | select(.name == $s) | .worktree.repo_root // .worktree.path // empty')
     [ -n "$root" ] && of_path "$root" ;;
-  -*|"") sed -n '3,9p' "$0" >&2; exit 2 ;;
+  --register)
+    case "${3:-}" in *[[:space:]]*) echo "window id with whitespace: refused" >&2; exit 2 ;; esac
+    printf '%s\n' "${ORCH_GROUPS[@]}" | grep -qx "${2:-}" && [ -n "${3:-}" ] || { echo "usage: --register <group> <window-id>" >&2; exit 2; }
+    mkdir -p "$state/$2" && printf '%s\n' "$3" > "$state/$2/window" ;;
+  --window) [ -n "${2:-}" ] && cat "$state/$2/window" 2>/dev/null ;;
+  --pane)
+    [ -n "${2:-}" ] || exit 0
+    for g in "${ORCH_GROUPS[@]}"; do [ "$(cat "$state/$g/window" 2>/dev/null)" = "$2" ] && { echo "$g"; exit 0; }; done ;;
+  -*|"") sed -n '3,12p' "$0" >&2; exit 2 ;;
   *) of_path "$1" ;;
 esac
 exit 0

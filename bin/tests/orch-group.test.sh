@@ -50,4 +50,15 @@ export PATH="$TMP/bin:$PATH"
 [ -z "$("$SCRIPT" --session apps)" ] || fail "#15 session without worktree"
 [ -z "$("$SCRIPT" --session ghost)" ] || fail "#16 missing session"
 
+# Registry: the picker records the one window per group; nothing the agent says changes it.
+export ORCH_STATE="$TMP/state"
+[ -z "$("$SCRIPT" --window home)" ] || fail "#17 empty registry"
+"$SCRIPT" --register home 3e02e21b-aaaa || fail "#18 register"
+[ "$("$SCRIPT" --window home)" = 3e02e21b-aaaa ] || fail "#18 window"
+[ "$("$SCRIPT" --pane 3e02e21b-aaaa)" = home ] || fail "#19 pane -> group"
+[ -z "$("$SCRIPT" --pane other)" ] || fail "#19 unknown pane"
+[ -z "$("$SCRIPT" --pane "")" ] || fail "#19 empty pane id"
+"$SCRIPT" --register home 9999 && [ -z "$("$SCRIPT" --pane 3e02e21b-aaaa)" ] || fail "#20 re-register replaces"
+"$SCRIPT" --register nope x 2>/dev/null && fail "#21 unknown group"
+"$SCRIPT" --register home "$(printf 'abc\nnot ready')" 2>/dev/null && fail "#22 a multi-line id must be refused"
 echo PASS

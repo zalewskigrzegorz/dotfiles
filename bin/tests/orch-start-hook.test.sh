@@ -10,4 +10,9 @@ case "$out" in *"ORCH home"*) ;; *) fail "#1 name: $out" ;; esac
 case "$out" in *"g-orch"*) ;; *) fail "#1 skill: $out" ;; esac
 case "$out" in *"Never rename"*) ;; *) fail "#1 rename ban: $out" ;; esac
 [ -z "$(env -u ORCH_GROUP bash "$HOOK" </dev/null)" ] || fail "#2 plain session must get nothing"
+# After /exit + claude --continue the env is gone, the registry is not.
+export ORCH_STATE=$(mktemp -d)
+orch-group --register gzyms pane-z
+out=$(env -u ORCH_GROUP TUIOS_PANE_ID=pane-z bash "$HOOK" </dev/null)
+case "$out" in *"ORCH gzyms"*) ;; *) fail "#3 registry: $out" ;; esac
 echo PASS

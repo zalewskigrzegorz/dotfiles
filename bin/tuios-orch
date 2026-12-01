@@ -1,5 +1,7 @@
 #!/bin/bash
 # prefix+a: the three standing orchestrators (work, gzyms, home; bin/orch-group), running or not.
+# Which window is a group's orchestrator lives in the registry (orch-group --register), written
+# here at start: a name or a task the agent takes on never changes it. One window per group.
 # Enter on a running one focuses it; on a stopped one starts it from its preset
 # [agents.presets.orch-<group>] in the group's home session. The focused session's group is first.
 #   --list   TSV "group<TAB>state<TAB>window_id" (state off and no id when it is not running)
@@ -9,33 +11,42 @@
 set -euo pipefail
 og="$(dirname "$0")/orch-group"
 
+alive() { # window id -> its state, or nothing when the window is gone
+  [ -n "$1" ] || return 0
+  tuios list-agents --all --all-sessions --json | jq -r --arg id "$1" '.agents[] | select(.window_id == $id) | .state' | head -1
+}
+
 if [ "${1:-}" = "--mark" ]; then
   : "${TUIOS_PANE_ID:?--mark runs inside the orchestrator pane}" "${TUIOS_SESSION:?}"
-  name=$(tuios get-window "$TUIOS_PANE_ID" --json | jq -r '.display_name // empty')
-  g=$("$og" --from-name "$name")
-  [ -n "$g" ] || g="${ORCH_GROUP:-}"
-  [ -n "$g" ] || { echo "not an orchestrator pane: name '$name', no ORCH_GROUP" >&2; exit 1; }
+  g=$("$og" --pane "$TUIOS_PANE_ID")
+  if [ -z "$g" ] && [ -n "${ORCH_GROUP:-}" ]; then
+    # Started from the preset but not recorded yet (or recorded window gone): this pane is it.
+    other=$("$og" --window "$ORCH_GROUP")
+    [ -n "$other" ] && [ -n "$(alive "$other")" ] && { echo "ORCH $ORCH_GROUP already runs in window ${other:0:8}" >&2; exit 1; }
+    g="$ORCH_GROUP"; "$og" --register "$g" "$TUIOS_PANE_ID"
+  fi
+  [ -n "$g" ] || { echo "not an orchestrator pane: not in the registry, no ORCH_GROUP" >&2; exit 1; }
   tuios set-agent-meta -w "$TUIOS_PANE_ID" --source greg role=orch "orch=$g" >/dev/null
   tuios set-session-accent -s "$TUIOS_SESSION" "${ORCH_ACCENT:-#FFD700}" >/dev/null
   order=("$TUIOS_SESSION")
   while IFS= read -r n; do order+=("$n"); done < <(tuios ls --json | jq -r --arg s "$TUIOS_SESSION" '.[].name | select(. != $s)')
   tuios set-session-order "${order[@]}" >/dev/null
-  # os-title puts "ORCH " in front itself when ORCH_MARK=1, and its store keeps the Haiku
-  # title hook from renaming the pane (a title it did not write is never overwritten).
+  # Canonical name back, sticky: os-title puts "ORCH " in front itself when ORCH_MARK=1.
   want=$("$og" --name "$g")
   ORCH_MARK=1 os-title "${want#ORCH }"
   exit 0
 fi
 
 rows() {
-  local agents cur g
+  local agents cur g id st
   agents=$(tuios list-agents --all --all-sessions --json)
   cur=$("$og" --session "${TUIOS_SESSION:-}")
   { [ -n "$cur" ] && echo "$cur"; "$og" --all | grep -vx "${cur:-^$}"; } | while read -r g; do
-    # A dead leftover with the same name (state none) loses to a live one.
-    printf '%s\t%s\n' "$g" "$(printf '%s' "$agents" | jq -r --arg g "$g" --arg n "$("$og" --name "$g")" '
-      [.agents[] | select(.name == $n or .meta.orch == $g)] | (map(select(.state != "none")) + .) | first
-      | if . == null then "off\t" else "\(.state)\t\(.window_id)" end')"
+    # The registry (written at start) says which window is the group's orchestrator, not its name.
+    id=$("$og" --window "$g")
+    st=""
+    [ -z "$id" ] || st=$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | .state' | head -1)
+    if [ -n "$st" ]; then printf '%s\t%s\t%s\n' "$g" "$st" "$id"; else printf '%s\toff\t\n' "$g"; fi
   done
 }
 
@@ -46,8 +57,12 @@ pick=$(rows | while IFS=$'\t' read -r g st id; do printf '%s\t%s\t%s\t%s\n' "$g"
 g=$(cut -f1 <<<"$pick"); id=$(cut -f2 <<<"$pick")
 IFS=$'\t' read -r s cwd <<<"$("$og" --home "$g")"
 if [ -z "$id" ]; then
-  id=$(tuios start-agent --preset "orch-$g" -s "$s" --name "$("$og" --name "$g")" --cwd "$cwd" --print-id) || {
-    echo "Nie wystartował orch-$g. Enter zamyka."; read -r _; exit 1; }
+  # Not ready (a folder-trust prompt of its own) still prints the id first and keeps the pane.
+  out=$(tuios start-agent --preset "orch-$g" -s "$s" --name "$("$og" --name "$g")" --cwd "$cwd" --print-id 2>&1) || true
+  id=$(printf '%s\n' "$out" | head -1)
+  [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { printf 'Nie wystartował orch-%s:\n%s\nEnter zamyka.' "$g" "$out"; read -r _; exit 1; }
+  "$og" --register "$g" "$id"
+  case "$out" in *"not ready"*) echo "ORCH czeka na twoją odpowiedź w swoim panelu (zaufanie do folderu)."; sleep 2 ;; esac
 else
   s=$(tuios list-agents --all --all-sessions --json | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | .session')
 fi

@@ -225,32 +225,12 @@ if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
       | jq -r --arg s "$TUIOS_SESSION" 'map(.name) | index($s) // empty | . + 1' 2>/dev/null)
     [ -n "$sess_num" ] && printf '%s' "$sess_num" > "$num_cache" 2>/dev/null
   fi
-  # An orchestrator pane shows its name in place of the number. The window name
-  # ("ORCH <name>", bin/tuios-orch --mark) survives /exit + claude --continue,
-  # meta role=orch does not; both cached like the number.
-  orch_seg=""
-  if [ -n "$TUIOS_PANE_ID" ]; then
-    pane_key="${TUIOS_PANE_ID//[^A-Za-z0-9]/_}"
-    role_cache="$cache_dir/role-$pane_key"; wname_cache="$cache_dir/wname-$pane_key"
-    for c in "$role_cache" "$wname_cache"; do
-      [ -f "$c" ] || continue
-      cm=$(stat -f %m "$c" 2>/dev/null || stat -c %Y "$c" 2>/dev/null || echo 0)
-      [ $(( now_ts - cm )) -gt 30 ] && rm -f "$c"
-    done
-    if [ -n "${ORCH_GROUP:-}" ]; then  # started from an orch-<group> preset: the env outlives any rename
-      orch_seg=$(orch-group --name "$ORCH_GROUP" 2>/dev/null) || orch_seg="ORCH $ORCH_GROUP"
-    fi
-    [ -f "$wname_cache" ] || tuios get-window "$TUIOS_PANE_ID" --json 2>/dev/null \
-      | jq -r '.display_name // ""' > "$wname_cache" 2>/dev/null
-    wname=$(cat "$wname_cache" 2>/dev/null)
-    case "$orch_seg:$wname" in
-      ORCH*) ;;
-      :"ORCH "*) orch_seg="$wname" ;;
-      *) [ -f "$role_cache" ] || tuios get-agent-state -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --json 2>/dev/null \
-           | jq -r '.meta.role // ""' > "$role_cache" 2>/dev/null
-         [ "$(cat "$role_cache" 2>/dev/null)" = "orch" ] && orch_seg="ORCH" ;;
-    esac
-  fi
+  # The orchestrator pane shows its name in place of the number. Which pane that is comes
+  # from the registry bin/tuios-orch writes at start (or the preset's ORCH_GROUP env), never
+  # from the window name, which an agent can change.
+  orch_seg="" og_g="${ORCH_GROUP:-}"
+  [ -n "$og_g" ] || og_g=$(orch-group --pane "${TUIOS_PANE_ID:-}" 2>/dev/null)
+  [ -n "$og_g" ] && { orch_seg=$(orch-group --name "$og_g" 2>/dev/null) || orch_seg="ORCH $og_g"; }
   if [ -n "$orch_seg" ]; then
     num_seg=$'\033[38;2;255;215;0m'"${B}${orch_seg}${N} "
   elif [ -n "$sess_num" ]; then

@@ -6,7 +6,7 @@
 #        crew reap [--dry-run]                           close finished workers, remove their clean, pushed worktrees
 #        crew migrate                                    one-time: split the old global crew.tsv into the group files
 # State: ~/.local/state/g-orch/<group>/crew.tsv (window_id, model, task), one per orchestrator group (bin/orch-group);
-# the group is the pane's window name "ORCH <name>", else ORCH_GROUP. Only windows listed there are ever closed.
+# the group is ORCH_GROUP, else the registry entry of this pane (orch-group --pane). Only windows listed there are ever closed.
 set -u
 root="${CREW_ROOT:-$HOME/.local/state/g-orch}"
 cap="${CREW_CAP:-5}"
@@ -30,10 +30,10 @@ if [ "${1:-}" = migrate ]; then
   exit 0
 fi
 
-group=$(orch-group --from-name "$(tuios get-window "${TUIOS_PANE_ID:-}" --json 2>/dev/null | jq -r '.display_name // empty')")
-[ -n "$group" ] || group="${ORCH_GROUP:-}"
+group="${ORCH_GROUP:-}"
+[ -n "$group" ] || group=$(orch-group --pane "${TUIOS_PANE_ID:-}")
 if [ -z "${CREW_FILE:-}" ] && [ -z "$group" ]; then
-  echo "crew runs only in an orchestrator pane (window 'ORCH <name>' or ORCH_GROUP)" >&2; exit 2
+  echo "crew runs only in an orchestrator pane (registered by prefix+a, or ORCH_GROUP)" >&2; exit 2
 fi
 f="${CREW_FILE:-$root/$group/crew.tsv}"
 mkdir -p "$(dirname "$f")" && touch "$f" || exit 2

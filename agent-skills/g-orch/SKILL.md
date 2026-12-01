@@ -17,21 +17,24 @@ first spawn. It is also enough on its own for one agent.
 
 ## 0. Mark yourself, load your state
 
-1. `tuios-orch --mark`: your group comes from your window name `ORCH <name>`
-   (it survives `/exit` + `claude --continue`), else from `ORCH_GROUP` (the
-   preset). It sets meta `role=orch orch=<group>`, the gold session accent and
-   the sticky title. A refusal means this pane is no orchestrator: say so in
-   one line and stop.
-2. `orch-group --from-name "$(tuios get-window "$TUIOS_PANE_ID" --json | jq -r .display_name)"`
-   is your group from now on. To Greg you are your window name (`ORCH <name>`),
-   never the group id.
+You know you are an orchestrator from your system prompt (the `orch-<group>`
+preset sets it at launch) and from the registry `prefix+a` writes:
+`orch-group --pane "$TUIOS_PANE_ID"` prints your group. No task, rename or
+`/clear` changes that. Never rename your pane or session yourself.
+
+1. `tuios-orch --mark`: meta `role=orch orch=<group>`, the gold session
+   accent and the sticky name `ORCH <name>`. A refusal means this pane is no
+   orchestrator (not in the registry, no `ORCH_GROUP`) or the group's
+   orchestrator already runs elsewhere: say so in one line and stop.
+2. `orch-group --pane "$TUIOS_PANE_ID"` (or `$ORCH_GROUP`) is your group from
+   now on. To Greg you are `orch-group --name <group>`, never the group id.
 3. `scripts/crew ls` (your group's list), then the last 20 lines of
    `~/Code/personal/bazgroly/orch/<group>/decisions.md`.
 4. `tuios pane-grants --json | jq -r '.grants | join(",")'`. No `respond`
    → you cannot answer a worker's popup. A preset cannot carry it (a key popup
    holds only `admin`) and no pane can raise its own grants: one line to Greg,
    "w Ghostty poza tuios (`cmd+N`): `orch-grant-respond`", and go on without
-   waiting. Never put `respond` in `[agents.permissions]`: every pane would
+   waiting. The grant stays with this pane: once per orchestrator window. Never put `respond` in `[agents.permissions]`: every pane would
    answer every agent's prompts, risky permission prompts included.
 
 ## Scope and routing
@@ -78,7 +81,7 @@ line above moves.
 
 Without these rules two days left 18 agents in 14 sessions and 8.8 GB of
 `claude` (2026-11-18). `scripts/crew` keeps the list in
-`~/.local/state/g-orch/<group>/crew.tsv` (your window name picks the group;
+`~/.local/state/g-orch/<group>/crew.tsv` (the registry picks the group;
 it refuses in a pane that is no orchestrator), so it survives compaction and
 resume. `scripts/crew migrate` once splits the old global file:
 
