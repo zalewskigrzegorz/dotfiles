@@ -36,7 +36,7 @@ poll() {
       up) color=green arrow=arrow.up;; down) color=red arrow=arrow.down;; esac
   fi
   # The popup: the rate with its change over 1, 7 and 30 days, the 30 rates as a chart, min, max and average.
-  # The chart takes one reference line: the fixed threshold when set, else the 30-day edge the rate is nearer to.
+  # The chart takes one reference line: the fixed threshold when set, else the 30-day max.
   "$JQ" -c --arg color "$color" --arg arrow "$arrow" --arg thr "$thr" --argjson e "$every" '
     def r4: . * 10000 | round / 10000;
     def day: strptime("%Y-%m-%d") | mktime | strftime("%e %b") | ltrimstr(" ");
@@ -50,7 +50,7 @@ poll() {
         {value: "\($r)", color: $color, unit: "PLN per USD · NBP, \($d[-1] | day)",
          deltas: [ch(1; "1 d"), ch(5; "7 d"), ch(($v | length) - 1; "30 d")]},
         {chart: {values: $v, labels: [$d[] | day], color: "sky",
-          line: (if $t then {value: $t, label: "threshold"} elif ($hi - $r) <= ($r - $lo) then {value: $hi, label: "30-day max"} else {value: $lo, label: "30-day min"} end)}},
+          line: (if $t then {value: $t, label: "threshold"} else {value: $hi, label: "30-day max"} end)}},
         {stats: [{label: "min", value: ($lo | tostring)}, {label: "max", value: ($hi | tostring)},
                  {label: "avg", value: ($v | add / length | r4 | tostring)}]}]}}' <<< "$res"
 }
