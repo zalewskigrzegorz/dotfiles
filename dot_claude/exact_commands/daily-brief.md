@@ -283,9 +283,12 @@ A `spark events` entry is a 1:1 when the title has `1:1`/`1on1`/`one-on-one`/`on
 ```bash
 VAULT="$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/Knowlage"
 FILE="$VAULT/10 - Projects/1:1/$PERSON/11 $PERSON.md"; TODAY="$(date +%Y-%m-%d)"
+# Newest on top: the agenda goes above the first dated section, under the H1.
 if ! grep -qF "## $TODAY — Agenda (daily-brief)" "$FILE" 2>/dev/null; then
   mkdir -p "$(dirname "$FILE")"
-  printf '\n## %s — Agenda (daily-brief)\n\n%s\n\n' "$TODAY" "<bullets>" >> "$FILE"
+  [ -f "$FILE" ] || printf '# %s — 1:1\n\n> Jedna notatka na osobę. Nowe rzeczy na górze, stare schodzą w dół.\n' "$PERSON" > "$FILE"
+  export SEC="$(printf '## %s — Agenda (daily-brief)\n\n%s\n' "$TODAY" "<bullets>")"
+  awk '!done && /^## /{print ENVIRON["SEC"]; print ""; done=1} {print} END{if(!done){print ""; print ENVIRON["SEC"]}}' "$FILE" > "$FILE.tmp" && mv "$FILE.tmp" "$FILE"
 fi
 ```
 

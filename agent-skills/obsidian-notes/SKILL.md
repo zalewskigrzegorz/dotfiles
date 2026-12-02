@@ -35,4 +35,5 @@ Filename = natural-language title in the note's language; work notes `Topic — 
 - Write files directly; iCloud syncs. Never commit (the vault has its own git backup).
 - Don't touch `@Templates/`, `.obsidian/`, `*_attachments/`.
 - Append to an existing note before creating a duplicate.
+- **1:1 notes**: one file per person, `10 - Projects/1:1/<Name>/11 <Name>.md`. A new dated section goes **on top**, right under the H1; older ones move down, an `## Archiwum` part sits at the bottom. No second file, folder or template per person.
 - Only when Greg asks: never dual-write here on your own when saving facts elsewhere.
