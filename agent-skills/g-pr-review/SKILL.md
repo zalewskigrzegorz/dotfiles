@@ -186,11 +186,34 @@ the P10 mail now (verdict + number of drafts, ≤5 lines, subject
   findings → Approve with one review-level sentence naming those checks;
 - `N szkiców w tuicr, workspace <k>. Szkic jest lokalny, na GitHubie dopiero po
   :submit, poleci pod Twoim kontem. W diffie m/M skok do szkicu, dd usuwa, c
-  dodaje. :summary to tylko lista, Enter skacze do kodu.` Keys:
-  `references/tuicr-keys.md`.
+  dodaje. :summary to tylko lista, Enter skacze do kodu. Niejasny hunk: c, zacznij
+  od ?, potem napisz tu pytania.` Keys: `references/tuicr-keys.md`.
 
 Greg's `:submit` picks Comment / Approve / Request changes / Draft. The summary
 stays empty unless he writes one.
+
+## B4.5 Greg's questions (optional)
+
+While tuicr is open Greg may mark hunks he doesn't get or finds suspicious: his
+own comment starting with `?` (`?!` = suspicious). Nothing changes when he
+doesn't. On "pytania" (or any message while such comments exist):
+
+```bash
+tuicr review comments --session "$SLUG" | jq -c '.[] | select(.author != "Wintermute" and (.content | test("^\\s*\\?"))) | {id, location, content}'
+```
+
+- Per question read the code around the anchor, its callers and `git log -L`
+  as needed; answer **in the chat**, never as a tuicr draft: one block per
+  question, `path:line` first, what the code does in 1–3 plain sentences, for
+  `?!` a verdict ("bug" / "OK, bo …").
+- A real bug → a voiced draft at the same anchor (B4 rules, `--type issue`),
+  said in one line.
+- Then delete every answered `?` comment (`tuicr review delete --comment-id`):
+  left in, `:submit` would post it. One line: "N pytań odpowiedzianych i
+  usuniętych z tuicr". Greg's other comments stay untouched.
+- tuicr may not show these changes until reloaded (unverified on 0.30): if a
+  deleted `?` still shows, tell him to leave and reopen the PR before
+  `:submit`.
 
 ## B5. Read what went out
 
