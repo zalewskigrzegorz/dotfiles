@@ -1,14 +1,14 @@
 name = "PLN/USD"
-description = "USD in PLN (NBP mid rate) on one pill, with trend colour and a 30-day chart. A notification when it crosses your threshold."
+description = "USD in PLN (NBP mid rate) on one pill, with trend colour and a 30-day chart. A notification when the rate leaves its 30-day range."
 command = "./plugin.sh"
 icon = "dollarsign.circle"
 
 [[option]]
 key = "threshold"
 title = "Threshold (PLN)"
-type = "number"
-default = 4.0
-note = "a notification each time the rate crosses it, up or down"
+type = "text"
+default = ""
+note = "optional: a notification each time the rate crosses it, up or down. Empty = off"
 
 [[option]]
 key = "every"
