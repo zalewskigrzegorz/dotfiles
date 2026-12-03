@@ -27,6 +27,7 @@ if [ "${1:-}" = "--mark" ]; then
   fi
   [ -n "$g" ] || { echo "not an orchestrator pane: not in the registry, no ORCH_GROUP" >&2; exit 1; }
   tuios set-agent-meta -w "$TUIOS_PANE_ID" --source greg role=orch "orch=$g" >/dev/null
+  [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || "$og" --set-session "$g" "$CLAUDE_CODE_SESSION_ID"
   tuios set-session-accent -s "$TUIOS_SESSION" "${ORCH_ACCENT:-#FFD700}" >/dev/null
   order=("$TUIOS_SESSION")
   while IFS= read -r n; do order+=("$n"); done < <(tuios ls --json | jq -r --arg s "$TUIOS_SESSION" '.[].name | select(. != $s)')

@@ -9,6 +9,8 @@
 #        orch-group --register <g> <id>  record the one orchestrator window of a group (bin/tuios-orch)
 #        orch-group --window <group>     its recorded window id, or nothing
 #        orch-group --pane <id>          the group whose orchestrator is this window, or nothing
+#        orch-group --set-session <g> <sid>  record the orchestrator's Claude session (orch-start hook)
+#        orch-group --by-session <sid>   the group whose orchestrator ran this Claude session, or nothing
 # The work group's paths and name come from WORK_* (never written into this public repo).
 set -u
 ORCH_GROUPS=(work gzyms home)
@@ -76,6 +78,12 @@ case "${1:-}" in
     printf '%s\n' "${ORCH_GROUPS[@]}" | grep -qx "${2:-}" && [ -n "${3:-}" ] || { echo "usage: --register <group> <window-id>" >&2; exit 2; }
     mkdir -p "$state/$2" && printf '%s\n' "$3" > "$state/$2/window" ;;
   --window) [ -n "${2:-}" ] && cat "$state/$2/window" 2>/dev/null ;;
+  --set-session)
+    printf '%s\n' "${ORCH_GROUPS[@]}" | grep -qx "${2:-}" && [ -n "${3:-}" ] || { echo "usage: --set-session <group> <session-id>" >&2; exit 2; }
+    mkdir -p "$state/$2" && printf '%s\n' "$3" > "$state/$2/session" ;;
+  --by-session)
+    [ -n "${2:-}" ] || exit 0
+    for g in "${ORCH_GROUPS[@]}"; do [ "$(cat "$state/$g/session" 2>/dev/null)" = "$2" ] && { echo "$g"; exit 0; }; done ;;
   --pane)
     [ -n "${2:-}" ] || exit 0
     for g in "${ORCH_GROUPS[@]}"; do [ "$(cat "$state/$g/window" 2>/dev/null)" = "$2" ] && { echo "$g"; exit 0; }; done ;;

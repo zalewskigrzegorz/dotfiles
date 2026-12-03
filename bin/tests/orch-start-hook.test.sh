@@ -9,10 +9,22 @@ out=$(ORCH_GROUP=home bash "$HOOK" </dev/null)
 case "$out" in *"ORCH home"*) ;; *) fail "#1 name: $out" ;; esac
 case "$out" in *"g-orch"*) ;; *) fail "#1 skill: $out" ;; esac
 case "$out" in *"Never rename"*) ;; *) fail "#1 rename ban: $out" ;; esac
-[ -z "$(env -u ORCH_GROUP bash "$HOOK" </dev/null)" ] || fail "#2 plain session must get nothing"
+[ -z "$(env -u ORCH_GROUP -u TUIOS_PANE_ID bash "$HOOK" </dev/null)" ] || fail "#2 plain session must get nothing"
 # After /exit + claude --continue the env is gone, the registry is not.
 export ORCH_STATE=$(mktemp -d)
 orch-group --register gzyms pane-z
 out=$(env -u ORCH_GROUP TUIOS_PANE_ID=pane-z bash "$HOOK" </dev/null)
 case "$out" in *"ORCH gzyms"*) ;; *) fail "#3 registry: $out" ;; esac
+# Pane closed, claude --resume in a new window: the session id finds the group, the new window takes over.
+mkdir -p "$ORCH_STATE/bin"; printf '#!/bin/sh\necho "{\\"agents\\":[]}"\n' > "$ORCH_STATE/bin/tuios"; chmod +x "$ORCH_STATE/bin/tuios"
+out=$(env -u ORCH_GROUP TUIOS_PANE_ID=pane-z bash "$HOOK" <<<'{"session_id":"sess-1"}')
+[ "$(orch-group --by-session sess-1)" = gzyms ] || fail "#4 session recorded"
+out=$(env -u ORCH_GROUP TUIOS_PANE_ID=pane-new PATH="$ORCH_STATE/bin:$PATH" bash "$HOOK" <<<'{"session_id":"sess-1"}')
+case "$out" in *"ORCH gzyms"*) ;; *) fail "#5 resumed in a new window: $out" ;; esac
+[ "$(orch-group --window gzyms)" = pane-new ] || fail "#5 new window registered"
+# The recorded window still runs: the resumed copy stays a plain session.
+printf '#!/bin/sh\necho "{\\"agents\\":[{\\"window_id\\":\\"pane-new\\"}]}"\n' > "$ORCH_STATE/bin/tuios"
+out=$(env -u ORCH_GROUP TUIOS_PANE_ID=pane-3 PATH="$ORCH_STATE/bin:$PATH" bash "$HOOK" <<<'{"session_id":"sess-1"}')
+[ -z "$out" ] || fail "#6 two orchestrators: $out"
+[ "$(orch-group --window gzyms)" = pane-new ] || fail "#6 registry untouched"
 echo PASS
