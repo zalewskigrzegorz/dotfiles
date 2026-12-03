@@ -8,7 +8,7 @@ description: Greg's plain-text Polish brief of what waits on him in Slack (DMs, 
 
 Triggers: "brief", "daily brief", "morning brief", "co dziś", "co na dziś", "co mam na slacku i w mailu", `/brief` (was `/daily-brief`).
 
-Arguments: none → text only. `tts` (or a follow-up "przeczytaj" / "czytaj na głos") → read it aloud, see TTS. `<N>d` → widen the Slack window (default 5 d) and the mail window (default 3 d).
+Arguments: none → text only, new items only (see No repeats). `all` → also what earlier briefs showed. `tts` (or a follow-up "przeczytaj" / "czytaj na głos") → read it aloud, see TTS. `<N>d` → widen the Slack window (default 5 d) and the mail window (default 3 d).
 
 ## Output contract
 
@@ -110,6 +110,16 @@ fi
 ```
 
 Bullets (Polish, one actionable line each, ≤ 12 words, no notes section), from what this run already read plus `gh search prs --involves <their GitHub login> --state open --owner "$WORK_GITHUB_ORG"` and Hindsight `recall` (`max_tokens=512`) on their name: PRs where they review or last commented on Greg's work, Slack threads where they pinged him or he owes a reply, mutual action items. Nothing → `- Brak konkretnych tematów, spytaj o blokery i co potrzebuje`. Write fails (iCloud, non-Mac) → skip silently.
+
+## No repeats (Greg, 2026-12-03: "tylko nowe, zero powtórek")
+
+A brief shows only what no earlier brief showed. State: `~/.local/state/brief/seen.txt`, one key per line with the date it was shown: `<YYYY-MM-DD>\t<key>`.
+
+- Keys: Slack message `slack:<channel or DM partner ID>:<message time "YYYY-MM-DD HH:MM:SS">`, mail `mail:<spark id>` (a thread: the id of its newest message), calendar `cal:<event id>`, home `home:<kind>:<date>` (waste, pollen, alarms: once per day).
+- Before writing the brief, drop every item whose key is in the file. A DM partner who wrote again after the seen message is new (the new message has a new key).
+- After the text is shown (TTS or not), append the keys of every line shown, then keep only the last 30 days: `awk -v d="$(date -v-30d +%F)" '$1 >= d' seen.txt > seen.tmp && mv seen.tmp seen.txt`.
+- Nothing new anywhere → `Cicho: nic nowego od ostatniego briefu.`
+- `/brief all` ignores the file for one run (and still appends).
 
 ## Anti-hallucination
 
