@@ -1,7 +1,7 @@
 # Daily-brief CLI — generate, list, or replay your morning briefings.
 #
 # `brief`         → fire a fresh text brief (alias of `brief new`)
-# `brief new`     → run the daily-brief command via `claude -p /daily-brief` (text only)
+# `brief new`     → run the daily-brief command via `claude -p /brief` (text only)
 # `brief tts`     → same, then read it aloud via ElevenLabs (mp3 + transcript saved)
 # `brief ls`      → Television picker over saved briefs (preview = transcript, Enter = afplay)
 # `brief help`    → print the cheat sheet
@@ -13,21 +13,21 @@
 # Television channel: ~/.config/television/cable/briefs.toml
 # (source: ~/Code/dotfiles/dot_config/television/cable/briefs.toml)
 
-# Fire a fresh daily brief. Wraps the Claude Code command `/daily-brief`,
+# Fire a fresh daily brief. Wraps the Claude Code command `/brief`,
 # which uses Greg's Max OAuth (no API tokens) and prints plain text only.
 def brief [] {
-  ^claude -p "/daily-brief"
+  ^claude -p "/brief"
 }
 
 # Explicit form of `brief` — fire a fresh daily brief.
 def "brief new" [] {
-  ^claude -p "/daily-brief"
+  ^claude -p "/brief"
 }
 
 # Fire a brief and read it aloud (ElevenLabs). Saves mp3 + transcript under
 # ~/Documents/briefings/.
 def "brief tts" [] {
-  ^claude -p "/daily-brief tts"
+  ^claude -p "/brief tts"
 }
 
 # Open a Television picker over saved briefs (channel: briefs). Preview shows
@@ -49,7 +49,7 @@ def "brief help" [] {
   print "brief — daily-brief CLI"
   print ""
   print "  brief          fire a fresh text brief (alias of `brief new`)"
-  print "  brief new      run /daily-brief (claude -p), text only"
+  print "  brief new      run /brief (claude -p), text only"
   print "  brief tts      same, then read it aloud via ElevenLabs"
   print "  brief ls       Television picker over saved briefs"
   print "  brief help     this message"

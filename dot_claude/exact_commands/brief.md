@@ -1,12 +1,12 @@
 ---
-description: Greg's plain-text Polish brief of what waits on him in Slack (DMs, mentions, threads, #dev and #general) and in mail (all Spark accounts), plus today's calendar and one line of home/weather. Audio via ElevenLabs only on request (`/daily-brief tts`). Explicit-invoke command.
+description: Greg's plain-text Polish brief of what waits on him in Slack (DMs, mentions, threads, #dev and #general) and in mail (all Spark accounts), plus today's calendar and one line of home/weather. Audio via ElevenLabs only on request (`/brief tts`). Explicit-invoke command.
 ---
 
-# daily-brief
+# brief
 
 > **Private work context — READ FIRST:** `~/.local/state/dotfiles/secrets/work-context.md` (*work-context*: Greg's Slack user ID, the `#dev` and `#general` channel IDs under "Slack — daily-brief per-channel filter", roster). Shell: `source ~/.local/state/dotfiles/secrets/work.env`.
 
-Triggers: "brief", "daily brief", "morning brief", "co dziś", "co na dziś", "co mam na slacku i w mailu", `/daily-brief`.
+Triggers: "brief", "daily brief", "morning brief", "co dziś", "co na dziś", "co mam na slacku i w mailu", `/brief` (was `/daily-brief`).
 
 Arguments: none → text only. `tts` (or a follow-up "przeczytaj" / "czytaj na głos") → read it aloud, see TTS. `<N>d` → widen the Slack window (default 5 d) and the mail window (default 3 d).
 
@@ -75,7 +75,7 @@ No walk-window planner, no USD, no air quality, no Tina, no git activity, no Hin
 
 ## TTS (on request only)
 
-Only for `/daily-brief tts` or a follow-up asking to read it. Never by default, never without the text first.
+Only for `/brief tts` or a follow-up asking to read it. Never by default, never without the text first.
 
 1. Show the text brief, then write a spoken version of it: natural, conversational Polish prose for a normal voice, 150–300 words, short sentences, no list markers, no URLs, no IDs, no `[bracket]` audio tags (v2 reads them aloud). Coworkers by full name. **No digits at all**: numbers, dates and clock times as words ("piętnastego grudnia o czternastej trzydzieści"), and anything a Polish voice would mangle spelled the way it is pronounced (a name with a digit, an acronym, a domain: "Łan Pasłord", "el de e", "Pyszne kropka pe el"). Check `[[ "$SPOKEN" =~ [0-9] ]]` is false before the call.
 2. Never `op read` (Touch ID mid-brief): the key is `$ELEVENLABS_API_KEY` from `chezmoi apply`; empty → "TTS pominięte: brak ELEVENLABS_API_KEY w env" and stop.
