@@ -82,7 +82,7 @@ Only for `/brief tts` or a follow-up asking to read it. Never by default, never 
 
 ```bash
 KEY="$ELEVENLABS_API_KEY"; [ -z "$KEY" ] && { echo "TTS pominięte: brak ELEVENLABS_API_KEY w env"; exit 0; }
-VOICE="DTZOFDiEo6RpVklQfFpj"     # "Bartlomiej v2 - Universal Polish Male" (picked by Greg 2026-12-03); other Polish voices: Joniu QgQMRjD48AWrvWghFC3J, Tomasz g8ZOdhoD9R6eYKPTjKbE
+VOICE="8EWWaNTDrqObI22Gvo1q"     # "Aleksandra - Urgent and Inviting", Polish female (picked by Greg 2026-12-03); before: Bartlomiej v2 DTZOFDiEo6RpVklQfFpj; others: Magdalena N0GCuK2B0qwWozQNTS8F, Julia 3U1eLgixPqHuRDH10Wyb
 MODEL="eleven_multilingual_v2"   # NOT eleven_v3: v3 drifts the voice between takes (2026-06-15)
 mkdir -p ~/Documents/briefings; OUT=~/Documents/briefings/$(date +%Y-%m-%d-%H%M%S)-daily-brief.mp3
 curl -sS -X POST "https://api.elevenlabs.io/v1/text-to-speech/$VOICE" -H "xi-api-key: $KEY" -H "Content-Type: application/json" \
