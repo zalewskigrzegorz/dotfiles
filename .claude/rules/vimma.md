@@ -54,6 +54,9 @@ paths:
   Enhancer for YouTube keeps its own copy of the rate and reapplies it.
   `opentubex-vim` is the same keymap for the self-hosted OpenTubeX
   (`opentubex.mrglaszki.com`, hash route `#/watch/…`), driving `<video>` directly.
+  `youtube-to-opentubex` sends every YouTube video, Short, live, playlist and `UC…`
+  channel there (`t=` → `?timestamp=`, `list=` → `playlistId`); home, `@handle`,
+  account and Studio stay on YouTube. Off Tailscale the redirect lands on a dead page.
 - **A userscript change works only after Update in Tampermonkey**, and raw
   GitHub can serve the old version for ~5 min. A change to a script that shares
   a key with another bumps the version of both, and the report says which
