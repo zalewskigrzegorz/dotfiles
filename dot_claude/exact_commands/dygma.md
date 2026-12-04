@@ -6,7 +6,7 @@ description: Edit or inspect Greg's Dygma Defy keyboard layout (Bazecor). Loads 
 
 ## Hardware & files
 
-- Dygma Defy wireless, configured in Bazecor. Working file: the newest `Untitled*.json` where Greg points the export (Bazecor › Preferences › Backups › Export, `~/Desktop/Untitled.json` since 2026-10; ask or take the newest, don't assume, 0b5f17ca). `~/Raise/Backups/` is stale; check where auto-backups go before relying on them.
+- Dygma Defy wireless, configured in Bazecor. Working file: Greg's newest export, `~/Downloads/Untitled.json` (2026-12); compare its mtime with the newest auto-backup in `~/Dygma/Backups/Defy/<id>/` and take the newer one (the auto-backups stopped on 2026-11-30, 0b5f17ca). Build every edit on that file, never on `dygma/defy-layout.json`: it may miss his manual changes.
 - Edit **surgically**: string-replace the `data` of `keymap.custom` / `colormap.map` / `palette`; superkeys = `superkeys.map` + matching `neuron.superkeys[].actions`. Everything else byte-identical.
 - Greg flashes himself (Load backup → the file); you can't from the CLI. Tell him to import BEFORE he re-exports, or his export clobbers your edits.
 - Decoder + format notes: `~/Code/personal/bazgroly/dotfiles/notes/dygma-decoder.py`. Cheat-sheet: `bin/dygma-cheats` (Mouse+win `?`).
@@ -34,12 +34,12 @@ L0 Main · L1 Arrows+numpad · L2 Media+fn · L3 Mouse+win; L4–L9 stay empty (
 | 1 | Paste | paste | Raycast clipboard | 1Password search |
 | 2 | Revert | undo | select-all | redo |
 | 3 | Copy | copy | AI translate | free |
-| 4 | vs autocomplete | autocomplete | AI hard-rewrite (⌃⌘G) | read selection (⌥Esc) |
+| 4 | vs autocomplete | autocomplete | AI hard-rewrite (⌃⌘G) | free |
 | 5 | Read reset talk | reset layers | free | Slack search |
-| 6 | Windows | Gzyms (⌃⌘L) | Wooshy (⌃⌘/) | macro 2 „Gzyms + spacja” |
-| 7 | leaders | unused: the key under Esc is now a plain ⌃[ (kindaVim, set in kindaVim to ⌃[ instead of Esc) | – | – |
+| 6 | Windows | Gzyms (⌃⌘L) | Wooshy (⌃⌘/) | free |
+| 7 | leaders (key under Esc) | ⌃[ (kindaVim) | F19 | ⌃⌥G (Gzyms keyboard mode) |
 | 8–16 | a e l z x o s c n | the letter | ą ę ł ż ź ó ś ć ń (⌥+letter) | – |
-| 17 | prefix opt (right thumb, was one-shot ⌥) | tuios prefix (⌃Space) | ⌥ (Option, the only one) | – |
+| 17 | prefix opt (right thumb) | tuios prefix (⌃Space) | ⌃⌥R → Raycast „Read Claude” (`bin/read-claude`, again = stop). No ⌥ on L0 since 2026-12-04; layers 1–3 keep a one-shot ⌥ there | – |
 
 AI prompts live in Raycast AI commands (cheap fast model for grammar/light).
 
