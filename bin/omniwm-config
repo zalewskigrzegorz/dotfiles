@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""omniwm-config — write Greg's HyprMac/AeroSpace layout into OmniWM's settings.toml.
+"""omniwm-config — write Greg's HyprMac/AeroSpace layout into OmniWM's settings.luau.
 
 OmniWM's schema is strict (a missing key rejects the whole file), so this never builds the file from
 scratch: it reads the one OmniWM wrote, changes our keys and writes it back. OmniWM live-reloads on
@@ -8,20 +8,24 @@ stop eating Polish letters; later runs keep chords set in OmniWM's Settings), wo
 border, defaultLayoutType, workspace bar off (Gzyms is the bar). Old file goes to
 ~/.local/state/omniwm/backups first.
 
-  omniwm-config            merge into ~/.config/omniwm/settings.toml
-  omniwm-config --dry-run  print the merged file, change nothing
+settings.luau is `--!strict` + `local settings: OmniWMSettings = { ... }` + `return settings`. OmniWM ships
+no JSON export/import, so this parses and emits only the table shapes it writes (strings, numbers,
+booleans, nested tables, keys sorted, 4-space indent); the header and trailer lines are kept verbatim.
+
+  omniwm-config              merge into ~/.config/omniwm/settings.luau
+  omniwm-config --dry-run    print the merged file, change nothing
+  omniwm-config --self-test  Luau read/write round-trip check
 """
 import importlib.machinery
 import importlib.util
-import json
 import os
+import re
 import shutil
 import sys
 import time
-import tomllib
 import uuid
 
-LIVE = os.path.expanduser("~/.config/omniwm/settings.toml")
+LIVE = os.path.expanduser("~/.config/omniwm/settings.luau")
 PORTED = os.path.expanduser("~/.local/state/omniwm/ported")  # set after the first write
 
 # Reuse hyprmac-config's pins, floats and workspace numbers so both WMs read one list.
@@ -105,7 +109,7 @@ def merge(cfg):
         else:
             print("zostawiam skrót z ustawień OmniWM:", h["id"], h["binding"], file=sys.stderr)
     for m in missing:
-        print("brak akcji w settings.toml (skrót pominięty):", m, file=sys.stderr)
+        print("brak akcji w settings.luau (skrót pominięty):", m, file=sys.stderr)
 
     g = cfg["general"]
     g["defaultLayoutType"] = "dwindle"  # BSP like HyprMac; Niri one chord away (toggleWorkspaceLayout)
@@ -171,64 +175,180 @@ def merge(cfg):
     return cfg
 
 
-def val(v):
+NUM = re.compile(r"-?\d+(\.\d+)?([eE][+-]?\d+)?")
+IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+KEYWORDS = set("and break do else elseif end false for function if in local nil not or repeat return then true until while continue".split())
+ESC = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"', "'": "'"}
+
+
+def parse(text):
+    """Luau table literal -> dict (keyed) / list (positional); {} is []. Only what OmniWM writes."""
+    pos = 0
+
+    def ws():
+        nonlocal pos
+        while True:
+            m = re.compile(r"(\s+|--[^\n]*)").match(text, pos)
+            if not m:
+                return
+            pos = m.end()
+
+    def string():
+        nonlocal pos
+        assert text[pos] == '"', f"only double-quoted strings: offset {pos}"
+        pos += 1
+        out = []
+        while text[pos] != '"':
+            c = text[pos]
+            if c == "\\":
+                assert text[pos + 1] in ESC, f"unsupported escape \\{text[pos + 1]} at offset {pos}"
+                c = ESC[text[pos + 1]]
+                pos += 1
+            out.append(c)
+            pos += 1
+        pos += 1
+        return "".join(out)
+
+    def value():
+        nonlocal pos
+        ws()
+        c = text[pos]
+        if c == "{":
+            return table()
+        if c == '"':
+            return string()
+        for word, v in (("true", True), ("false", False)):
+            if text.startswith(word, pos) and not IDENT.match(text, pos + len(word) - 1 + 1) :
+                pos += len(word)
+                return v
+        m = NUM.match(text, pos)
+        assert m, f"unsupported value at offset {pos}: {text[pos:pos + 30]!r}"
+        pos = m.end()
+        return float(m.group()) if m.group(1) or m.group(2) else int(m.group())
+
+    def table():
+        nonlocal pos
+        pos += 1
+        keyed, items = {}, []
+        while True:
+            ws()
+            if text[pos] == "}":
+                pos += 1
+                break
+            key = None
+            if text[pos] == "[":
+                pos += 1
+                ws()
+                key = string()
+                ws()
+                assert text[pos] == "]", f"bad key at offset {pos}"
+                pos += 1
+            else:
+                m = IDENT.match(text, pos)
+                if m:
+                    p2 = m.end()
+                    while text[p2] in " \t":
+                        p2 += 1
+                    if text[p2] == "=" and text[p2 + 1] != "=":
+                        key, pos = m.group(), p2
+            if key is not None:
+                ws()
+                assert text[pos] == "=", f"expected = at offset {pos}"
+                pos += 1
+                keyed[key] = value()
+            else:
+                items.append(value())
+            ws()
+            if text[pos] in ",;":
+                pos += 1
+        assert not (keyed and items), "mixed table"
+        return keyed if keyed else items
+
+    v = value()
+    return v, pos
+
+
+def lkey(k):
+    return k if IDENT.fullmatch(k) and k not in KEYWORDS else '["' + k + '"]'
+
+
+def lstr(v):
+    assert "\0" not in v and "\\x" not in v
+    return '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + '"'
+
+
+def lval(v, ind=0):
     if isinstance(v, bool):
         return "true" if v else "false"
-    if isinstance(v, (int, float)):
-        return repr(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        return str(int(v)) if v == int(v) and abs(v) < 1e15 else repr(v)  # OmniWM writes 8, not 8.0
     if isinstance(v, str):
-        return json.dumps(v, ensure_ascii=False)
-    if isinstance(v, list):
-        return "[" + ", ".join(val(x) for x in v) + "]"
-    raise TypeError(f"no TOML for {type(v)}")
+        return lstr(v)
+    if not v:
+        return "{}"
+    pad = " " * (ind + 4)
+    rows = [f"{pad}{lkey(k)} = {lval(x, ind + 4)}," for k, x in sorted(v.items())] if isinstance(v, dict) \
+        else [f"{pad}{lval(x, ind + 4)}," for x in v]
+    return "{\n" + "\n".join(rows) + "\n" + " " * ind + "}"
 
 
-def is_aot(v):
-    return isinstance(v, list) and v and all(isinstance(x, dict) for x in v)
+def split(text):
+    """(header, table, trailer): header is everything up to the settings table's '{'."""
+    m = re.search(r"^local settings\b[^=\n]*=\s*(?=\{)", text, re.M)
+    assert m, "no 'local settings … = {' in the file"
+    cfg, end = parse(text[m.end():])
+    return text[:m.end()], cfg, text[m.end() + end:]
 
 
-def key(k):
-    return k if k.replace("_", "").replace("-", "").isalnum() else json.dumps(k)
+def dump(cfg, header, trailer):
+    body = lval(cfg)
+    assert parse(body)[0] == cfg, "Luau round-trip changed the data"  # self-check of the writer
+    return header + body + trailer
 
 
-def emit(tbl, path, out):
-    for k, v in tbl.items():
-        if not isinstance(v, dict) and not is_aot(v):
-            out.append(f"{key(k)} = {val(v)}")
-    for k, v in tbl.items():
-        p = path + [key(k)]
-        if isinstance(v, dict):
-            out += ["", f"[{'.'.join(p)}]"]
-            emit(v, p, out)
-        elif is_aot(v):
-            for item in v:
-                out += ["", f"[[{'.'.join(p)}]]"]
-                emit(item, p, out)
-
-
-def dump(cfg):
-    out = []
-    emit(cfg, [], out)
-    text = "\n".join(out).lstrip("\n") + "\n"
-    assert tomllib.loads(text) == cfg, "TOML round-trip changed the data"  # self-check of the writer
-    return text
+def self_test():
+    sample = {
+        "a": {"b": [1, 2.5, -3, 0.3333333333333333], "empty": [], "s": 'q"x\\y\n'},
+        "list": [{"id": "X", "n": 8}, {"id": "Y", "flag": False}],
+        "end": True,
+        "weird key": "(?i)huddle|call",
+    }
+    text = "--!strict\nlocal settings: T = " + lval(sample) + "\nreturn settings\n"
+    header, cfg, trailer = split(text)
+    assert cfg == sample and trailer == "\nreturn settings\n" and header.endswith("= ")
+    assert dump(cfg, header, trailer) == text, "emit(parse(x)) is not stable"
+    assert lval(8.0) == "8" and lval(0.5) == "0.5" and parse("{ 1, 2; -3 } -- c")[0] == [1, 2, -3]
+    assert parse('{ ["k k"] = "v", x = { } }')[0] == {"k k": "v", "x": []}
+    for bad in ("{ 'single' }", "{ nil }"):
+        try:
+            parse(bad)
+        except (AssertionError, IndexError):
+            continue
+        raise SystemExit(f"parser accepted {bad}")
+    print("self-test ok")
 
 
 def main():
+    if "--self-test" in sys.argv:
+        return self_test()
     if not os.path.exists(LIVE):
         sys.exit(f"brak {LIVE}: odpal OmniWM raz i przejdź onboarding, on zapisze pełny plik")
-    with open(LIVE, "rb") as f:
-        cfg = tomllib.load(f)
-    text = dump(merge(cfg))
+    with open(LIVE) as f:
+        original = f.read()
+    header, cfg, trailer = split(original)
+    text = dump(merge(cfg), header, trailer)
     if "--dry-run" in sys.argv:
         sys.stdout.write(text)
         return
     backups = os.path.expanduser("~/.local/state/omniwm/backups")
     os.makedirs(backups, exist_ok=True)
-    shutil.copy(LIVE, f"{backups}/settings-{time.strftime('%Y%m%d-%H%M%S')}.toml")
+    shutil.copy(LIVE, f"{backups}/settings-{time.strftime('%Y%m%d-%H%M%S')}.luau")
     tmp = LIVE + ".tmp"
     with open(tmp, "w") as f:
         f.write(text)
+    shutil.copymode(LIVE, tmp)
     os.replace(tmp, LIVE)
     open(PORTED, "a").close()
     print(f"merged {len(binds)} chords, {len(cfg['appRules'])} rules, {len(cfg['workspaces'])} workspaces into {LIVE}")
