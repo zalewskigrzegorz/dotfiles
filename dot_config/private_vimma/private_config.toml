@@ -90,6 +90,8 @@ close_window = ["prefix+q", "ctrl+shift+w", "meta+shift+w"]
 # web_search = ["ctrl+j"]
 # about_processes = ["shift+esc"]
 # bookmark_all_tabs = ["ctrl+shift+d"]
+# Bookmark search in the current tab (runs bookmarklets, e.g. the Straganik token)
+open_bookmark = ["prefix+o"]
 # toggle_bookmarks_toolbar = ["ctrl+shift+b"]
 # ai_chatbot_sidebar = ["ctrl+alt+x"]
 # open_tabs_sidebar = ["ctrl+alt+u"]
@@ -165,6 +167,8 @@ close_window = ["prefix+q", "ctrl+shift+w", "meta+shift+w"]
 # "gt" = "tab.next"
 # "gT" = "tab.previous"
 # "b" = "goto.picker"
+# Vimium parity: B searches bookmarks and opens the pick in a new tab
+"B" = "bookmark.open_tab"
 # "<C-^>" = "workspace.last"
 # "<C-6>" = "workspace.last"
 # "]w" = "workspace.next"
@@ -361,6 +365,7 @@ bright_green = "#FFD700"
 # folder in the Bookmarks Toolbar; "toolbar" the whole toolbar; "all" every bookmark.
 [bookmarks]
 # root = "workspace"
+bookmarklets = "user"
 
 # The private workspace (ctrl+b shift+p): "swap" shows it in place of the Vimma window on
 # Hyprland and macOS, which hide the other one until you switch back; "window" opens it as
