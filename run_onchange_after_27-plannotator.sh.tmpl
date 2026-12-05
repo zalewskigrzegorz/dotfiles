@@ -9,7 +9,7 @@
 set -euo pipefail
 
 {{ if eq .chezmoi.os "darwin" -}}
-VERSION="v0.28.67"
+VERSION="v0.29.19"
 
 if command -v plannotator >/dev/null && plannotator --version 2>/dev/null | grep -qF "${VERSION#v}"; then
   exit 0

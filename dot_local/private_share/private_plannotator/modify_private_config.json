@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Merge managed Plannotator settings into the live config.json (data dir: ~/.local/share/plannotator).
+# Plannotator writes this file itself (Settings in the browser POST /api/config), so a plain
+# template would drift; managed keys win, everything else the app wrote is kept.
+# The Mocha Neon colours are not here: Plannotator has no custom-theme key, see
+# dot_config/private_vimma/userContent.css (theme.dark = catppuccin is its base).
+# theme.mode (dark/light/system) is the person's choice in the UI, not managed.
+set -euo pipefail
+
+LIVE="$(mktemp "${TMPDIR:-/tmp}/plannotator-live.XXXXXX")"
+trap 'rm -f "$LIVE"' EXIT
+cat >"$LIVE"
+[ -s "$LIVE" ] || echo '{}' >"$LIVE"
+
+jq --argjson managed '{"theme":{"light":"plannotator","dark":"catppuccin"},"share":"disabled"}' \
+  '. * $managed' "$LIVE"

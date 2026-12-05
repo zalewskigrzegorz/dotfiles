@@ -76,6 +76,7 @@ raycast-extensions/spam/dist/**
 .config/spotify-player/**
 .config/svim/**
 .config/zed/**
+.local/share/plannotator/**
 Library/**
 nushell-mcp.json
 bin/sketchybar-watcher/**

@@ -1,0 +1,35 @@
+/* Plannotator: Mocha Neon over the built-in "catppuccin" dark palette (docs/mocha-neon-palette.md).
+   Plannotator has no custom-theme mechanism; this restyles only html.theme-catppuccin on localhost pages.
+   --annotation-comment defaults to --accent (pink), which reads as the red Delete icon next to it: sky instead. */
+@-moz-document url-prefix("http://localhost") {
+  html.theme-catppuccin:not(.light) {
+    --background: #1E1E2E !important;
+    --foreground: #F0F0FF !important;
+    --card: #313244 !important;
+    --card-foreground: #F0F0FF !important;
+    --popover: #313244 !important;
+    --popover-foreground: #F0F0FF !important;
+    --primary: #B347FF !important;
+    --primary-foreground: #1E1E2E !important;
+    --secondary: #45475A !important;
+    --secondary-foreground: #F0F0FF !important;
+    --muted: #45475A !important;
+    --muted-foreground: #A7AABF !important;
+    --accent: #FF80BF !important;
+    --accent-foreground: #1E1E2E !important;
+    --destructive: #FF6B9D !important;
+    --destructive-foreground: #1E1E2E !important;
+    --border: #585B70 !important;
+    --input: #313244 !important;
+    --ring: #B347FF !important;
+    --success: #50FA7B !important;
+    --success-foreground: #1E1E2E !important;
+    --warning: #FFD700 !important;
+    --warning-foreground: #1E1E2E !important;
+    --code-bg: #181825 !important;
+    --focus-highlight: #8BE9FD !important;
+    --annotation-comment: #8BE9FD !important;
+    --font-sans: 'Atkinson Hyperlegible Next', system-ui, sans-serif !important;
+    --font-mono: 'JetBrainsMono Nerd Font', 'JetBrains Mono', ui-monospace, monospace !important;
+  }
+}
