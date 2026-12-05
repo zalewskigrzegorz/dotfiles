@@ -165,10 +165,10 @@ close_window = ["prefix+q", "ctrl+shift+w", "meta+shift+w"]
 # "gt" = "tab.next"
 # "gT" = "tab.previous"
 # "b" = "goto.picker"
-# Vimium parity: B searches bookmarks and opens the pick in a new tab
-"B" = "bookmark.open_tab"
-# gB: the same search in the current tab, runs bookmarklets (Straganik token on Glovo)
-"gB" = "bookmark.open"
+# B: bookmark search in the current tab, runs bookmarklets (Straganik token on Glovo)
+"B" = "bookmark.open"
+# gB: the same search, opens the pick in a new tab (bookmarklets refuse a new tab)
+"gB" = "bookmark.open_tab"
 # "<C-^>" = "workspace.last"
 # "<C-6>" = "workspace.last"
 # "]w" = "workspace.next"
