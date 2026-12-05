@@ -319,6 +319,8 @@ close_window = ["prefix+q", "ctrl+shift+w", "meta+shift+w"]
 # Left-out keys: color = "gray", icon = "circle", autofill = true.
 [workspaces]
 # work = { color = "blue", icon = "briefcase", home = "https://intranet.example" }
+# Separate container: the work Google login lives here, main stays private
+work = { color = "blue", icon = "briefcase" }
 
 # The built-in palette `name`: "vimma" (vimma.dev's colours, dark or light) or "tokyo-night"
 # (dark). "omarchy" follows your Omarchy theme where Omarchy is installed and uses `name`
