@@ -44,6 +44,13 @@ uv tool install --upgrade posit-mcp-repl
 echo "code-index-tools: installing mempalace (uv tool)…"
 uv tool install --upgrade mempalace
 
+# cli-hub (CLI-Anything catalog): agents look up a ready CLI for a program before
+# writing their own. Catalog only: its own `cli-hub install` shells out to
+# `python -m pip`, which a uv tool venv lacks, so CLIs are installed with
+# `uv tool install` (see agent-skills/cli-hub).
+echo "code-index-tools: installing cli-anything-hub (uv tool)…"
+uv tool install --upgrade cli-anything-hub
+
 # Best-effort: drop a previously-installed cocoindex-code tool (removed 2026-08-05).
 uv tool uninstall cocoindex-code >/dev/null 2>&1 || true
 
