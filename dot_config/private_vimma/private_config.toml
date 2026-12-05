@@ -90,8 +90,6 @@ close_window = ["prefix+q", "ctrl+shift+w", "meta+shift+w"]
 # web_search = ["ctrl+j"]
 # about_processes = ["shift+esc"]
 # bookmark_all_tabs = ["ctrl+shift+d"]
-# Bookmark search in the current tab (runs bookmarklets, e.g. the Straganik token)
-open_bookmark = ["prefix+o"]
 # toggle_bookmarks_toolbar = ["ctrl+shift+b"]
 # ai_chatbot_sidebar = ["ctrl+alt+x"]
 # open_tabs_sidebar = ["ctrl+alt+u"]
@@ -169,6 +167,8 @@ open_bookmark = ["prefix+o"]
 # "b" = "goto.picker"
 # Vimium parity: B searches bookmarks and opens the pick in a new tab
 "B" = "bookmark.open_tab"
+# gB: the same search in the current tab, runs bookmarklets (Straganik token on Glovo)
+"gB" = "bookmark.open"
 # "<C-^>" = "workspace.last"
 # "<C-6>" = "workspace.last"
 # "]w" = "workspace.next"
