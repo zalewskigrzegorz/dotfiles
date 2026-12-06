@@ -24,7 +24,11 @@ cat >"$TMP/curl" <<'EOF'
 echo "curl $*" >> "$REC"
 echo "${FAKE_HTTP_STATUS:-204}"
 EOF
-chmod +x "$TMP"/pbpaste "$TMP"/pngpaste "$TMP"/curl
+cat >"$TMP/sips" <<'EOF'
+#!/usr/bin/env bash
+echo "sips $*" >> "$REC"
+EOF
+chmod +x "$TMP"/pbpaste "$TMP"/pngpaste "$TMP"/curl "$TMP"/sips
 export REC="$TMP/rec"
 
 run() {
@@ -62,5 +66,8 @@ WEBHOOK="" PB="text" run; rc=$?
 
 PB="text" HTTP=500 run; rc=$?
 [ "$rc" = "3" ] || { echo "FAIL #7 expected exit 3 on HTTP 500, got $rc"; exit 1; }
+
+PB="" PNG="fake-png-bytes-here" run; rc=$?
+grep -q 'sips --matchTo .*sRGB Profile.icc' "$REC" || { echo "FAIL #8 image not converted to sRGB"; cat "$REC"; exit 1; }
 
 echo "PASS"

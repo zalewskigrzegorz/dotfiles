@@ -18,6 +18,8 @@ def main [--note: string = ""] {
     let has_image = (do { ^pngpaste $tmp_img } | complete | get exit_code) == 0
 
     if $has_image {
+        # pngpaste keeps Display P3 + cICP + alpha; Discord renders those washed out, so flatten to plain sRGB.
+        do { ^sips --matchTo "/System/Library/ColorSync/Profiles/sRGB Profile.icc" $tmp_img } | complete | ignore
         let size_kb = ((ls $tmp_img | get 0.size | into int) / 1024 | math round)
         let payload = if ($note | is-empty) { "{}" } else { { content: $note } | to json }
         let status = (
