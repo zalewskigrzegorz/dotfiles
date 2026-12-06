@@ -62,6 +62,22 @@
         "Authorization": {{ if lookPath "op" }}{{ printf "Bearer %s" (onepasswordRead (printf "op://%s/N8N_API_KEY/password" (index . "onePasswordVault" | default "Dotfiles"))) | quote }}{{ else }}"Bearer "{{ end }}
       }
     },
+    {{/* Yuvomi (services/yuvomi in home-lab, family planner) ships its own MCP at
+         /mcp: tasks, shopping, calendar tools plus call_api_operation for the whole
+         REST API (recipes, pantry). Bearer = a Yuvomi API token (Settings → Dostęp
+         do API, acts as Greg, write on tasks/shopping/meals/pantry/calendar).
+         Rendered only once 1Password Homelab/YUVOMI_API_TOKEN exists, so a missing
+         item skips the server instead of failing the whole apply. */}}
+    {{- $yuvomiToken := output "sh" "-c" "op read op://Homelab/YUVOMI_API_TOKEN/password 2>/dev/null || true" | trim }}
+    {{- if $yuvomiToken }}
+    "yuvomi": {
+      "type": "http",
+      "url": "https://yuvomi.mrglaszki.com/mcp",
+      "headers": {
+        "Authorization": {{ printf "Bearer %s" $yuvomiToken | quote }}
+      }
+    },
+    {{- end }}
     {{/* Jam SQL Studio — AI-first DB client (macOS app, no brew cask; installed
          from downloads.jamsql.com). Local MCP server: read-only, maxRows 1000,
          query timeout 30s; port is persisted via preferredPort in the app's
