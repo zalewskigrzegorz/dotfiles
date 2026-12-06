@@ -52,9 +52,15 @@ Detect the mode in its own call, so a `fatal:` isn't lost mid-output.
    **Tylko commit** · **Jeszcze nie**.
 7. **Commit, then push** unless "Tylko commit":
    ```bash
-   GIT_INDEX_FILE=<scratchpad>/idx git commit -m "<type>(<scope>): <subject> <emoji>" [-m "<body>"] && git push   # -u origin HEAD on a new branch
-   git reset -q   # resync the real index to the new HEAD
+   GIT_INDEX_FILE=<scratchpad>/idx git read-tree HEAD && GIT_INDEX_FILE=<scratchpad>/idx git add <your paths> \
+     && GIT_INDEX_FILE=<scratchpad>/idx git commit -m "<type>(<scope>): <subject> <emoji>" [-m "<body>"] && git push   # -u origin HEAD on a new branch
+   git reset -q -- <your paths>   # resync only your paths in the real index
    ```
+   **Rebuild the temp index in the commit call**, never reuse the one from step 1:
+   another agent may commit while the popup waits, and a commit from the old
+   tree silently reverts theirs (dec0b22 deleted a `theme.css` committed 16 min
+   earlier). Repeat step 1's `git rm --cached` lines too. A bare `git reset -q`
+   unstages other agents' hunks.
    One `&&` chain so a hook failure stops the push. **Never pipe `git commit`
    through `tail`/`head`**: it swallows the exit code and the push ships the old
    branch. Check `git log -1` before reporting.
