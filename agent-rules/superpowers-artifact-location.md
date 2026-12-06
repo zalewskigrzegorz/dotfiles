@@ -18,7 +18,7 @@ Path: `~/Code/personal/bazgroly/<repo-basename>/{plans,specs,brainstorm,analysis
 
 Remote: `github.com/zalewskigrzegorz/bazgroly` (private). `~/.claude/hooks/bazgroly.sh` auto-stages on Edit/Write and squash-commits + pushes on Stop: no manual commit, never bypass it (`--no-verify`); if it fails, fix it.
 
-A spec or plan Greg must approve opens at once with `plannotator annotate <file> --gate --json --result-file <scratch>/review.json`, run in the background in the same turn the file is written (the MCP tool fails on CC 2.1.326, plannotator#3578; `--result-file` requires `--gate --json`, 36fbbc29). Read `decision` from the result file. `Approved` = go-ahead, `Feedback` = revise and reopen (d709807a).
+A spec, plan or HTML mockup Greg must approve opens at once with `plannotator annotate <file> --gate --json --result-file <scratch>/review.json`, run in the background in the same turn the file is written (the MCP tool fails on CC 2.1.326, plannotator#3578; `--result-file` requires `--gate --json`, 36fbbc29). Read `decision` from the result file. `Approved` = go-ahead, `Feedback` = revise and reopen (d709807a).
 
 ## Never
 
