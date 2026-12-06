@@ -4,6 +4,7 @@
 #        crew ls                                         one line per worker with a verdict
 #        crew keep <window-id|prefix>                    Greg said to leave it: reap skips it, the cap ignores it
 #        crew reap [--dry-run]                           close finished workers, remove their clean, pushed worktrees
+#        crew resume <window-id|prefix> <prompt...>      answer a worker's popup: close it, --resume its session with the prompt
 #        crew migrate                                    one-time: split the old global crew.tsv into the group files
 # State: ~/.local/state/g-orch/<group>/crew.tsv (window_id, model, task), one per orchestrator group (bin/orch-group);
 # the group is ORCH_GROUP, else the registry entry of this pane (orch-group --pane). Only windows listed there are ever closed.
@@ -40,8 +41,8 @@ mkdir -p "$(dirname "$f")" && touch "$f" || exit 2
 
 judge() { # $1 = window id -> sess state cwd ctx branch note verdict
   sess=""; branch=""; note=""
-  IFS=$'\t' read -r sess state cwd ctx <<<"$(printf '%s' "$agents" | jq -r --arg id "$1" \
-    '.agents[] | select(.window_id==$id) | [.session, .state, (.cwd // "-"), ((.context.percent // "-")|tostring)] | @tsv')"
+  IFS=$'\t' read -r sess state cwd ctx sid <<<"$(printf '%s' "$agents" | jq -r --arg id "$1" \
+    '.agents[] | select(.window_id==$id) | [.session, .state, (.cwd // "-"), ((.context.percent // "-")|tostring), (.agent_session_id // "-")] | @tsv')"
   [ -n "$sess" ] || { verdict=gone; return; }
   case "$task" in "[keep] "*) verdict=kept; return ;; esac
   case "$state" in
@@ -49,7 +50,14 @@ judge() { # $1 = window id -> sess state cwd ctx branch note verdict
     idle|done) ;;
     *) verdict=needs-you; return ;;
   esac
-  case "$cwd" in "$HOME"/Code/tree/*) ;; *) verdict=close; return ;; esac
+  case "$cwd" in "$HOME"/Code/tree/*) ;; *)
+    # A shared checkout: files changed in the last 30 min may be this worker's live work with Greg
+    # (a reap closed one mid-session, 2026-12-06). Another agent's fresh files also stop it: safe side.
+    fresh=$(cd "$cwd" 2>/dev/null && git status --porcelain 2>/dev/null | cut -c4- |
+      while IFS= read -r p; do [ -n "$(find "$p" -maxdepth 0 -mmin -30 2>/dev/null)" ] && echo x; done | wc -l | tr -d ' ')
+    if [ "${fresh:-0}" != 0 ]; then verdict=fresh; note="$fresh files in $cwd changed <30 min: crew keep, or close by hand"; return; fi
+    verdict=close; return ;;
+  esac
   branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
   local dirty ahead pr
   dirty=$(git -C "$cwd" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
@@ -126,8 +134,25 @@ case "$cmd" in
       else
         env -u TUIOS_PANE_ID tuios close-window -s "$sess" "$id" >/dev/null || { echo "close ${id:0:8} failed" >&2; continue; }
       fi
-      drop "$id"; echo "${act}d ${id:0:8} $task${note:+ ($note)}"
+      drop "$id"; echo "${act}d ${id:0:8} $task${note:+ ($note)} (session $sid)"
     done < <(cat "$f")
     ;;
-  *) sed -n '2,9p' "$0"; exit 2 ;;
+  resume)
+    # tuios respond refuses a child's AskUserQuestion ("only the person answers it"), so Greg's
+    # answer goes in as the first prompt of the resumed session, in the same workspace.
+    [ $# -ge 2 ] || { sed -n '7p' "$0" >&2; exit 2; }
+    resolve "$1"; shift
+    row=$(grep "^$id"$'\t' "$f") || { echo "${id:0:8} is not in the crew" >&2; exit 1; }
+    IFS=$'\t' read -r _ model task <<<"$row"
+    IFS=$'\x1f' read -r s w n cwd sid <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" \
+      '.agents[] | select(.window_id == $id) | [.session, (.workspace // "" | tostring), .name, (.cwd // ""), (.agent_session_id // "")] | join("\u001f")')"
+    [ -n "$sid" ] || { echo "no session id for ${id:0:8}" >&2; exit 1; }
+    env -u TUIOS_PANE_ID tuios close-window -s "$s" "$id" >/dev/null || { echo "close ${id:0:8} failed" >&2; exit 1; }
+    out=$(tuios start-agent claude --name "$n" -s "$s" ${w:+--workspace "$w"} --cwd "$cwd" --grants read,write --prompt "$*" -- --resume "$sid") ||
+      { echo "start-agent failed, resume by hand with --resume $sid: $out" >&2; exit 1; }
+    new=$(printf '%s' "$out" | grep -oE 'Pane [0-9a-f-]{36}' | head -1 | cut -d' ' -f2)
+    drop "$id"; [ -n "$new" ] && printf '%s\t%s\t%s\n' "$new" "$model" "$task" >> "$f"
+    echo "resumed ${id:0:8} as ${new:0:8} (session $sid)"
+    ;;
+  *) sed -n '2,10p' "$0"; exit 2 ;;
 esac

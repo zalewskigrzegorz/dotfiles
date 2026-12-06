@@ -90,6 +90,7 @@ scripts/crew add <window-id> <model> <task in a few words>
 scripts/crew ls                  # id | session | state | ctx | model | task | -> verdict
 scripts/crew reap [--dry-run]    # closes finished workers, removes their clean pushed worktrees
 scripts/crew keep <window-id>    # Greg said "zostawiamy": reap skips it, the cap ignores it
+scripts/crew resume <window-id> '<prompt>'   # answer a worker's popup: close + --resume with the prompt
 ```
 
 - **The file is the only list.** `crew add` in the same call as every spawn.
@@ -108,7 +109,11 @@ scripts/crew keep <window-id>    # Greg said "zostawiamy": reap skips it, the ca
 - **A worker you inherited (a migrated crew row, a restart) is not reaped before
   your first hand-back of it to Greg**: he may have kept it on purpose.
 - **A worker stays only when Greg says so** ("zostaw go", "jeszcze z nim
-  pogadam"): `crew keep <id>`. Never on your own judgement.
+  pogadam") **or works in its window himself** (answers its popups, chats
+  with it after its done mail): `crew keep <id>` in that turn. Never on your
+  own judgement otherwise. `reap` also skips a worker in a shared checkout
+  with files changed in the last 30 min (`fresh`); a closed row prints its
+  session id for `--resume`.
 - **Only crew rows are ever closed.** Not Greg's panes, not `workctl` PR tabs,
   not another orchestrator (a cleanup by state once closed the orchestrator
   itself). A closed agent comes back with `tuios start-agent claude … --
@@ -171,6 +176,9 @@ The brief is the child's whole world. Always:
   session (every `workctl` tree) prefixes `env -u TUIOS_PANE_ID` (mechanics mine 7);
   the slug names the sender. When "missing" holds what Greg asked about, close
   the gap yourself;
+- for every commit or deploy popup: the same call mails you its full preview
+  (subject `<slug>: popup`, the human lines, message, `--stat`). A narrow pane
+  cuts the popup to "✂ N lines hidden" and `peek-prompt` reads only that;
 - for code: the **base branch** (a wrong base opens a PR against main), pattern
   files to imitate, where the PR points (`base <branch>`, `Fixes #<n>`), the
   branches and worktrees other agents own, "present a plan and wait for ok"
@@ -269,10 +277,12 @@ tuios read-agent-messages -w "$TUIOS_PANE_ID" --unread               # bodies fe
 - Mail overdue past its ETA → `scripts/agent-status <id-prefix>`:
   `needs_input` → `tuios peek-prompt`, read it in full (mechanics mine 6), answer only
   what Greg already decided or what "Decide alone or ask" makes yours, and log the
-  latter (with `respond`: `tuios respond … --prompt-id`, or
-  `send-keys --allow-blocked` when it offers only `deny`; without it: close
-  the window and `start-agent claude --resume <session-id>` with his decision
-  as the prompt). Never "wciśnij Enter w oknie X" to Greg. `done` without a
+  latter. A worker's `AskUserQuestion` is a child approval: `tuios respond`
+  always refuses it ("only the person answers it", 3× on 2026-12-06), so go
+  straight to `scripts/crew resume <id> '<his decision>'` (closes the window,
+  resumes the session in the same workspace with the decision as its first
+  prompt, keeps the crew row). A permission prompt offering only `deny`:
+  `send-keys --allow-blocked` with `respond`. Never "wciśnij Enter w oknie X" to Greg. `done` without a
   mail → read the report file, not the window. Looks stuck → transcript mtime
   (mechanics mine 5).
 - Questions for Greg don't pass through you: workers use `AskUserQuestion`,

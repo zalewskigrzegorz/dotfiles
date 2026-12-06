@@ -94,7 +94,8 @@ A window id (UUID) survives layout changes, so a brief can address it all run.
 6. **Read a child's popup in full before answering.** Labels lie about side
    effects: `Enter` on "Przepuść przez greg-voice" once posted `gh pr review`.
    `tuios peek-prompt` prints the options with descriptions; when one can
-   post, send or commit, answer only if Greg chose that step. `respond` needs
+   post, send or commit, answer only if Greg chose that step. `respond` never
+   answers a child's `AskUserQuestion` (use `scripts/crew resume`); elsewhere it needs
    the `--prompt-id` and Greg's go-ahead; `send-keys` into `needs_input` is
    refused without `--allow-blocked` (don't add it just to get past).
 7. **Mail stays in one session and dies with it.** `--from` (default: your

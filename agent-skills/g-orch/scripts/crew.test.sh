@@ -16,11 +16,13 @@ case "\$1" in
   list-agents) cat <<'J'
 {"agents":[{"session":"mono-feat","window_id":"aaaa1111","state":"working","cwd":"$TMP/Org/mono"},
            {"session":"dotfiles","window_id":"bbbb2222","state":"working","cwd":"$TMP/dot"},
-           {"session":"apps","window_id":"cccc3333","state":"idle","cwd":"/"}]}
+           {"session":"apps","window_id":"cccc3333","state":"idle","cwd":"/"},
+           {"session":"dotfiles","window_id":"dddd4444","state":"idle","cwd":"$TMP/dot","agent_session_id":"sid-d","workspace":5,"name":"walk"}]}
 J
   ;;
   ls) echo '[{"name":"mono-feat","worktree":{"repo_root":"$TMP/Org/mono"}},{"name":"dotfiles","worktree":{"repo_root":"$TMP/dot"}}]' ;;
   get-window) printf '{"display_name":"%s"}' "\$WINNAME" ;;
+  start-agent) printf '%s\n' "\$*" > "$TMP/start.args"; echo "Pane eeee5555-0000-4000-8000-000000000000" ;;
 esac
 EOF
 chmod +x "$TMP/bin/tuios"
@@ -57,5 +59,22 @@ case "$out" in *"orphan cccc3333"*) ;; *) fail "#5 orphan not reported: $out" ;;
 cp "$CREW_ROOT/crew.tsv.migrated" "$CREW_ROOT/crew.tsv"
 "$CREW" migrate >/dev/null || fail "#6 rerun"
 [ "$(wc -l < "$CREW_ROOT/work/crew.tsv" | tr -d ' ')" = 1 ] || fail "#6 duplicate rows"
+
+# 7: reap skips an idle worker in a shared checkout with fresh dirty files, closes it once clean, names its session
+git -C "$TMP/dot" init -q && git -C "$TMP/dot" -c user.email=t@t -c user.name=t commit -q --allow-empty -m i || fail "#7 git"
+echo x > "$TMP/dot/f"
+ORCH_GROUP=home "$CREW" add dddd sonnet chat >/dev/null || fail "#7 add"
+out=$(ORCH_GROUP=home "$CREW" reap) || fail "#7 reap"
+case "$out" in *"skip   dddd4444 chat: fresh"*) ;; *) fail "#7 fresh not skipped: $out" ;; esac
+rm "$TMP/dot/f"
+out=$(ORCH_GROUP=home "$CREW" reap) || fail "#7 reap2"
+case "$out" in *"closed dddd4444 chat (session sid-d)"*) ;; *) fail "#7 not closed: $out" ;; esac
+
+# 8: resume closes the worker and starts its session again with Greg's answer, keeping model and task
+ORCH_GROUP=home "$CREW" add dddd opus walk widget >/dev/null || fail "#8 add"
+out=$(ORCH_GROUP=home "$CREW" resume dddd 'Greg: 1 = deploy') || fail "#8 resume: $out"
+grep -q -- "--name walk -s dotfiles --workspace 5 --cwd $TMP/dot --grants read,write --prompt Greg: 1 = deploy -- --resume sid-d" "$TMP/start.args" || fail "#8 args: $(cat "$TMP/start.args")"
+grep -q "^eeee5555-0000-4000-8000-000000000000"$'\t'"opus"$'\t'"walk widget$" "$CREW_ROOT/home/crew.tsv" || fail "#8 row"
+grep -q "^dddd4444" "$CREW_ROOT/home/crew.tsv" && fail "#8 old row kept"
 
 echo PASS
