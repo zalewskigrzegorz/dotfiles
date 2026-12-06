@@ -16,6 +16,12 @@ Host mrglaszki
 Host homeassistant.local
     HostName homeassistant.local
     User hassio
+
+# Greg's Windows PC (OpenSSH, PowerShell; maksi is a local admin)
+Host bebok
+    HostName 192.168.50.166
+    User maksi
+    IdentityFile ~/.ssh/id_ed25519
 {{ if eq .chezmoi.os "darwin" }}
 Host *
   IdentityAgent "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
