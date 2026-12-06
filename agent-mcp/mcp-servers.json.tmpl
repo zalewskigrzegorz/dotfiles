@@ -66,9 +66,9 @@
          /mcp: tasks, shopping, calendar tools plus call_api_operation for the whole
          REST API (recipes, pantry). Bearer = a Yuvomi API token (Settings → Dostęp
          do API, acts as Greg, write on tasks/shopping/meals/pantry/calendar).
-         Rendered only once 1Password Homelab/YUVOMI_API_TOKEN exists, so a missing
+         Rendered only once 1Password Dotfiles/yuvomi_token exists, so a missing
          item skips the server instead of failing the whole apply. */}}
-    {{- $yuvomiToken := output "sh" "-c" "op read op://Homelab/YUVOMI_API_TOKEN/password 2>/dev/null || true" | trim }}
+    {{- $yuvomiToken := output "sh" "-c" "op read op://Dotfiles/yuvomi_token/credential 2>/dev/null || true" | trim }}
     {{- if $yuvomiToken }}
     "yuvomi": {
       "type": "http",
