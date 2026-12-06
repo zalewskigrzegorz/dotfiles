@@ -84,6 +84,9 @@ case "$cmd" in
     [ $# -ge 3 ] || { sed -n '3p' "$0" >&2; exit 2; }
     resolve "$1"; model="$2"; shift 2
     drop "$id"; printf '%s\t%s\t%s\n' "$id" "$model" "$(printf '%s' "$*" | tr '\t\n' '  ')" >> "$f"
+    # Workers hold read,write, so their own os-title can't label the tab: the lead (admin) does it.
+    IFS=$'\t' read -r s w n <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | "\(.session)\t\(.workspace // "")\t\(.name)"')"
+    [ -n "$w" ] && [ -n "$n" ] && tuios set-workspace-name -s "$s" "$w" "$n" >/dev/null 2>&1 || true
     echo "registered ${id:0:8} ($model): $* [$(live) live, cap $cap]"
     [ "$(live)" -le "$cap" ] || echo "over the cap: reap before the next spawn" >&2
     ;;
