@@ -136,7 +136,10 @@ scripts/crew resume <window-id> '<prompt>'   # answer a worker's popup: close + 
   worker's window is closed. Dirty or unpushed stays, `reap` says why: one
   line to Greg. A review worker on someone else's open PR stays
   (`awaits-greg`) until Greg's review lands on GitHub after its worktree was
-  made: his tuicr draft dies with the worktree. It refuses while your inbox has unread mail.
+  made: his tuicr draft dies with the worktree. Before closing it, one
+  `gh pr view <n> --json state,mergedAt` and a check that Greg's review
+  comments are on GitHub; a PR merged before his review gets one line to him.
+  It refuses while your inbox has unread mail.
 - **A worker you inherited (a migrated crew row, a restart) is not reaped before
   your first hand-back of it to Greg**: he may have kept it on purpose.
 - **A worker stays only when Greg says so** ("zostaw go", "jeszcze z nim
