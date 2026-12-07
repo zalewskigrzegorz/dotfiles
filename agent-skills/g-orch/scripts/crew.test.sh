@@ -23,13 +23,14 @@ J
   ls) echo '[{"name":"mono-feat","worktree":{"repo_root":"$TMP/Org/mono"}},{"name":"dotfiles","worktree":{"repo_root":"$TMP/dot"}}]' ;;
   get-window) printf '{"display_name":"%s"}' "\$WINNAME" ;;
   start-agent) printf '%s\n' "\$*" >> "$TMP/start.args"
+    case "\$*" in *"--grants admin"*) [ -z "\$REFUSE_GRANTS" ] || { echo "start-agent is refused: a pane can never give more grants than it holds"; exit 1; } ;; esac
     case "\$*" in *--permission-mode*) [ -z "\$REFUSE_MODE" ] || { echo "start-agent is refused: the new agent asks for permission mode auto, wider than the agent that starts it"; exit 1; } ;; esac
     echo "Pane eeee5555-0000-4000-8000-000000000000" ;;
 esac
 EOF
 chmod +x "$TMP/bin/tuios"
 printf '#!/bin/sh\necho "${GREG_STATE:-mac-active}"\n' > "$TMP/bin/greg-where"; chmod +x "$TMP/bin/greg-where"
-export PATH="$TMP/bin:$REPO/bin:$PATH"
+export PATH="$TMP/bin:$REPO/bin:$PATH" CLAUDE_PROJECTS="$TMP/proj"
 
 # 1: a pane that is no orchestrator must not write anywhere
 TUIOS_PANE_ID=p WINNAME="ORCH acme" "$CREW" add aaaa sonnet task >/dev/null 2>&1; rc=$?
@@ -89,5 +90,35 @@ sed -n 1p "$TMP/start.args" | grep -q -- "--permission-mode auto" || fail "#9 fi
 sed -n 2p "$TMP/start.args" | grep -q -- "--permission-mode" && fail "#9 retry kept the mode"
 sed -n 2p "$TMP/start.args" | grep -q -- "--model sonnet" || fail "#9 retry lost the model"
 grep -q "^eeee5555-0000-4000-8000-000000000000"$'\t'"sonnet"$'\t'"walk widget$" "$CREW_ROOT/home/crew.tsv" || fail "#9 row"
+
+# 10: a worker whose last message asks Greg is needs-you, never reaped (done != finished)
+mkdir -p "$TMP/proj/p"
+say() { jq -nc --arg t "$1" '{type:"assistant",message:{content:[{type:"text",text:$t}]}}' > "$TMP/proj/p/sid-d.jsonl"; }
+for msg in $'Gotowe.\n\nNapisz kk, dam popup' $'Wynik.\n\nCzy zmergować **to**?' $'Wynik.\n❓ **(1) który plik?**\nkoniec' 'kk'; do
+  say "$msg"; : > "$CREW_ROOT/home/crew.tsv"
+  ORCH_GROUP=home "$CREW" add dddd sonnet chat >/dev/null || fail "#10 add"
+  out=$(ORCH_GROUP=home "$CREW" reap --dry-run) || fail "#10 reap"
+  case "$out" in *"skip   dddd4444 chat: needs-you"*) ;; *) fail "#10 not needs-you for [$msg]: $out" ;; esac
+done
+say $'Zrobione, kk niepotrzebne.\n\nPR otwarty, testy zielone.'
+out=$(ORCH_GROUP=home "$CREW" reap --dry-run) || fail "#10 reap done"
+case "$out" in *"would close dddd4444"*) ;; *) fail "#10 finished worker not closable: $out" ;; esac
+rm -f "$TMP/proj/p/sid-d.jsonl"
+
+# 11: resume carries the grants recorded at crew add, and moves them to the new pane
+: > "$CREW_ROOT/home/crew.tsv"; rm -f "$CREW_ROOT/home/crew.tsv.grants"; : > "$TMP/start.args"
+ORCH_GROUP=home "$CREW" add --grants admin dddd opus walk widget >/dev/null || fail "#11 add"
+[ "$(cat "$CREW_ROOT/home/crew.tsv")" = "$(grep "^dddd4444" "$CREW_ROOT/home/crew.tsv")" ] || fail "#11 row"
+ORCH_GROUP=home "$CREW" resume dddd 'Greg: 3' >/dev/null || fail "#11 resume"
+grep -q -- "--grants admin --model opus" "$TMP/start.args" || fail "#11 grants lost: $(cat "$TMP/start.args")"
+grep -q "^eeee5555-0000-4000-8000-000000000000"$'\t'admin$ "$CREW_ROOT/home/crew.tsv.grants" || fail "#11 grants not moved"
+grep -q "^dddd4444" "$CREW_ROOT/home/crew.tsv.grants" && fail "#11 old grants kept"
+
+# 12: the lead may hold less than the worker did: resume falls back to read,write instead of losing the worker
+ORCH_GROUP=home "$CREW" add --grants admin dddd opus walk widget >/dev/null || fail "#12 add"
+: > "$TMP/start.args"
+out=$(REFUSE_GRANTS=1 ORCH_GROUP=home "$CREW" resume dddd 'Greg: 4' 2>&1) || fail "#12 resume: $out"
+sed -n 2p "$TMP/start.args" | grep -q -- "--grants read,write" || fail "#12 fallback: $(cat "$TMP/start.args")"
+case "$out" in *"could not give admin"*) ;; *) fail "#12 no warning: $out" ;; esac
 
 echo PASS

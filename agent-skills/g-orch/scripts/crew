@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The orchestrator's crew: which workers it started, what each does, and which are closed.
 # Usage: crew add <window-id|prefix> <model> <task...>   register a worker right after its spawn
+#        crew add --grants <list> <window-id> ...        same, remembering the worker's tuios grants for resume
 #        crew ls                                         one line per worker with a verdict
 #        crew keep <window-id|prefix>                    Greg said to leave it: reap skips it, the cap ignores it
 #        crew reap [--dry-run]                           close finished workers, remove their clean, pushed worktrees
@@ -50,6 +51,7 @@ judge() { # $1 = window id -> sess state cwd ctx branch note verdict
     idle|done) ;;
     *) verdict=needs-you; return ;;
   esac
+  if waits_on_greg "$sid"; then verdict=needs-you; note="last message asks Greg"; return; fi
   case "$cwd" in "$HOME"/Code/tree/*) ;; *)
     # A shared checkout: files changed in the last 30 min may be this worker's live work with Greg
     # (a reap closed one mid-session, 2026-12-06). Another agent's fresh files also stop it: safe side.
@@ -84,14 +86,38 @@ resolve() { # $1 = id or prefix -> id, or exit 1
   id=$(printf '%s' "$agents" | jq -r --arg p "$1" '.agents[] | select(.window_id|startswith($p)) | .window_id')
   [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l | tr -d ' ')" = 1 ] || { echo "no single window matches '$1'" >&2; exit 1; }
 }
-drop() { grep -v "^$1"$'\t' "$f" > "$f.tmp"; mv "$f.tmp" "$f"; }
+drop() {
+  grep -v "^$1"$'\t' "$f" > "$f.tmp"; mv "$f.tmp" "$f"
+  [ -f "$f.grants" ] && { grep -v "^$1"$'\t' "$f.grants" > "$f.grants.tmp"; mv "$f.grants.tmp" "$f.grants"; }
+  return 0
+}
+# tuios shows no pane's grants but its own, so the lead records them at spawn (crew add --grants).
+grants_of() { [ -f "$f.grants" ] && awk -F'\t' -v id="$1" '$1==id {print $2; exit}' "$f.grants"; }
+
+# Does the worker's last assistant text wait on Greg? A question, a line opening with ❓, or a kk request:
+# its tuios state is done either way, so only the text tells "finished" from "asked in prose".
+waits_on_greg() { # $1 = agent session id
+  [ -n "$1" ] && [ "$1" != - ] || return 1
+  local t="" tf p
+  for p in "${CLAUDE_PROJECTS:-$HOME/.claude/projects}"/*/"$1.jsonl"; do [ -f "$p" ] && tf="$p"; done
+  [ -n "${tf:-}" ] || return 1
+  # shortcut: reads the last 400 KB only, so a final message longer than that is cut at its start
+  t=$(tail -c 400000 "$tf" | jq -rR 'fromjson? | select(.type=="assistant") | [.message.content | if type=="array" then .[] | select(.type=="text") | .text else . end] | join("\n") | select(length>0)' 2>/dev/null | tail -c 6000)
+  [ -n "$t" ] || return 1
+  printf '%s\n' "$t" | grep -q '^❓' && return 0
+  last=$(printf '%s' "$t" | awk -v RS= 'END{print}')
+  printf '%s' "$last" | grep -qiE '(^|[^[:alnum:]])kk([^[:alnum:]]|$)' && return 0
+  printf '%s' "$last" | sed -E 's/[[:space:]*_`)"]+$//' | grep -q '[?]$'
+}
 
 cmd="${1:-ls}"; [ $# -gt 0 ] && shift
 case "$cmd" in
   add)
+    grants=""; [ "${1:-}" = --grants ] && { grants="${2:-}"; shift 2; }
     [ $# -ge 3 ] || { sed -n '3p' "$0" >&2; exit 2; }
     resolve "$1"; model="$2"; shift 2
-    drop "$id"; printf '%s\t%s\t%s\n' "$id" "$model" "$(printf '%s' "$*" | tr '\t\n' '  ')" >> "$f"
+    drop "$id"; [ -z "$grants" ] || printf '%s\t%s\n' "$id" "$grants" >> "$f.grants"
+    printf '%s\t%s\t%s\n' "$id" "$model" "$(printf '%s' "$*" | tr '\t\n' '  ')" >> "$f"
     # Workers hold read,write, so their own os-title can't label the tab: the lead (admin) does it.
     IFS=$'\t' read -r s w n <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | "\(.session)\t\(.workspace // "")\t\(.name)"')"
     [ -n "$w" ] && [ -n "$n" ] && tuios set-workspace-name -s "$s" "$w" "$n" >/dev/null 2>&1 || true
@@ -144,6 +170,7 @@ case "$cmd" in
     resolve "$1"; shift
     row=$(grep "^$id"$'\t' "$f") || { echo "${id:0:8} is not in the crew" >&2; exit 1; }
     IFS=$'\t' read -r _ model task <<<"$row"
+    grants=$(grants_of "$id"); grants="${grants:-read,write}"
     IFS=$'\x1f' read -r s w n cwd sid <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" \
       '.agents[] | select(.window_id == $id) | [.session, (.workspace // "" | tostring), .name, (.cwd // ""), (.agent_session_id // "")] | join("\u001f")')"
     [ -n "$sid" ] || { echo "no session id for ${id:0:8}" >&2; exit 1; }
@@ -152,15 +179,22 @@ case "$cmd" in
     pm=""; [ "$(greg-where --state 2>/dev/null)" = mac-active ] || pm=auto
     # --model: the crew row's model, else a Sonnet worker comes back on the default one.
     prompt="$*"
-    start() { tuios start-agent claude --name "$n" -s "$s" ${w:+--workspace "$w"} --cwd "$cwd" --grants read,write ${model:+--model "$model"} --prompt "$prompt" -- --resume "$sid" "$@" 2>&1; }
+    start() { tuios start-agent claude --name "$n" -s "$s" ${w:+--workspace "$w"} --cwd "$cwd" --grants "$grants" ${model:+--model "$model"} --prompt "$prompt" -- --resume "$sid" "$@" 2>&1; }
     out=$(start ${pm:+--permission-mode "$pm"}) && ok=1 || ok=0
     # tuios refuses a mode wider than this pane's own (default mode) and the window is already closed: retry once without it.
     if [ "$ok" = 0 ] && [ -n "$pm" ] && printf '%s' "$out" | grep -q 'permission mode'; then
       out=$(start) && ok=1
     fi
+    # The lead may hold less than the worker did: a live worker beats one without the grant.
+    if [ "$ok" = 0 ] && [ "$grants" != read,write ] && printf '%s' "$out" | grep -qi grant; then
+      echo "warning: could not give $grants, resumed with read,write" >&2; grants=read,write
+      out=$(start) && ok=1
+    fi
     [ "$ok" = 1 ] || { echo "start-agent failed, resume by hand with --resume $sid: $out" >&2; exit 1; }
     new=$(printf '%s' "$out" | grep -oE 'Pane [0-9a-f-]{36}' | head -1 | cut -d' ' -f2)
-    drop "$id"; [ -n "$new" ] && printf '%s\t%s\t%s\n' "$new" "$model" "$task" >> "$f"
+    drop "$id"
+    [ -n "$new" ] && printf '%s\t%s\t%s\n' "$new" "$model" "$task" >> "$f"
+    [ -n "$new" ] && [ "$grants" != read,write ] && printf '%s\t%s\n' "$new" "$grants" >> "$f.grants"
     echo "resumed ${id:0:8} as ${new:0:8} (session $sid)"
     ;;
   *) sed -n '2,10p' "$0"; exit 2 ;;

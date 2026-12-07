@@ -118,8 +118,8 @@ it refuses in a pane that is no orchestrator), so it survives compaction and
 resume. `scripts/crew migrate` once splits the old global file:
 
 ```bash
-scripts/crew add <window-id> <model> <task in a few words>
-scripts/crew ls                  # id | session | state | ctx | model | task | -> verdict
+scripts/crew add [--grants <list>] <window-id> <model> <task in a few words>
+scripts/crew ls                  # id | session | state | ctx | model | task | -> verdict (needs-you: its last message asks Greg)
 scripts/crew reap [--dry-run]    # closes finished workers, removes their clean pushed worktrees
 scripts/crew keep <window-id>    # Greg said "zostawiamy": reap skips it, the cap ignores it
 scripts/crew resume <window-id> '<prompt>'   # answer a worker's popup: close + --resume with the prompt
@@ -272,9 +272,12 @@ ws=$(tuios list-workspaces -s <session> --json | jq '[.workspaces[] | select(.wi
 tuios start-agent claude --name <slug> -s <session> --workspace "$ws" --cwd <dir> --grants <read,write|admin> \
   --prompt "$(cat brief.md)" -- --model <opus|sonnet> [--permission-mode auto]   # auto unless greg-where says mac-active
 tuios list-agents -s <session> --json | jq -c '.agents[] | {window_id,state}'   # working → the brief landed
-scripts/crew add <window-id> <model> <task>
+scripts/crew add --grants <same list as start-agent> <window-id> <model> <task>
 ```
 
+- **`crew add --grants` records the grants** (tuios shows no pane's grants but
+  its own): `crew resume` starts the new pane with them, so an admin worker
+  stays admin. Without it resume gives `read,write`.
 - **Own empty workspace per worker, never a split** (three stacked workers left
   each pane a few lines tall). None left → one line to Greg. Already split in:
   `tuios move-window <empty ws> -w <window>`.
