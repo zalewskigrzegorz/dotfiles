@@ -140,7 +140,9 @@ tuicr review list --repo "$OWNER/$REPO" | jq -e --arg s "$SLUG" '.[] | select(.s
 Sessions are per PR: a second PR needs its own `tuicr-split`, and check
 `tuicr review list --all` before any `review add`. `tuicr-split` opens a
 `tuicr` workspace (first empty after the agent's, never a split) and mails
-Greg's Inbox the number. No `TUIOS_PANE_ID` or `tuicr-split` fails → one line,
+Greg's Inbox the number. It needs `admin` (`new-window`) or `fan` (`start-agent`
+fallback): a `read,write` pane fails with the grants it holds, so say so to the
+orchestrator in one line. No `TUIOS_PANE_ID` or `tuicr-split` fails → one line,
 popup flow from the tag.
 
 If `wait-for 'PR Mode'` times out, or `tuicr review list` shows no `.active`

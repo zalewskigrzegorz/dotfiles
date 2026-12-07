@@ -282,7 +282,7 @@ scripts/crew add --grants <same list as start-agent> <window-id> <model> <task>
   each pane a few lines tall). None left → one line to Greg. Already split in:
   `tuios move-window <empty ws> -w <window>`.
 - **Grants follow where it runs**, so it can mail you: same session as you →
-  `read,write` (never bare `read`); another session (every `workctl` tree) →
+  `read,write` (never bare `read`; `read,write,fan` for a worker that runs `/g-pr-review`, since `tuicr-split` opens its window with `start-agent` and every window verb needs `admin`); another session (every `workctl` tree) →
   `admin`, else it asks Greg for a grant every time. A running worker without
   it: `tuios set-pane-grants -s <session> -w <window> --grants admin` from you
   (a pane with `admin` may give it), never a question to Greg.
