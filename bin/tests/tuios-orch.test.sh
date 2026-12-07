@@ -59,4 +59,27 @@ TUIOS_PANE_ID=p2 TUIOS_SESSION=gz ORCH_GROUP=gzyms WINNAME="x" "$SCRIPT" --mark 
 # (f) --mark in a pane that is no orchestrator refuses, even when named ORCH
 TUIOS_PANE_ID=p3 TUIOS_SESSION=x WINNAME="ORCH home" "$SCRIPT" --mark 2>/dev/null && fail "#f must refuse"
 
+
+# (g) orch-mail: resolves the group's window at send time; queues while it is off; --mark delivers
+om="$HERE/../orch-mail"
+"$og" --register home old1
+cat > "$AGENTS" <<'J'
+{"agents":[{"session":"dotfiles","window_id":"old1","name":"x","state":"idle"}]}
+J
+: > "$LOG"
+unset TUIOS_SESSION TUIOS_PANE_ID
+"$om" home --subject 'hi' 'body one' >/dev/null || fail "#g send"
+grep -q "send-agent-message -s dotfiles -w old1 --subject hi body one" "$LOG" || fail "#g routed to live window: $(cat "$LOG")"
+echo '{"agents":[]}' > "$AGENTS"   # the orchestrator was restarted: old1 is gone
+: > "$LOG"
+"$om" home --subject 'late' 'body two' | grep -q queued || fail "#g not queued"
+grep -q send-agent-message "$LOG" && fail "#g must not send to a dead window"
+"$om" nope x 2>/dev/null && fail "#g unknown group must refuse"
+: > "$LOG"
+TUIOS_PANE_ID=new2 TUIOS_SESSION=dotfiles WINNAME="x" "$SCRIPT" --mark >/dev/null 2>&1   # new pane, still not registered: refuses
+"$og" --register home new2
+TUIOS_PANE_ID=new2 TUIOS_SESSION=dotfiles WINNAME="x" "$SCRIPT" --mark || fail "#g mark"
+grep -q "send-agent-message -s dotfiles -w new2 --subject late" "$LOG" || fail "#g queued mail delivered by --mark: $(cat "$LOG")"
+[ -z "$(ls "$ORCH_STATE/home/outbox" 2>/dev/null)" ] || fail "#g outbox not emptied"
+
 echo PASS

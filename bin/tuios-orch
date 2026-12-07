@@ -6,7 +6,7 @@
 # [agents.presets.orch-<group>] in the group's home session. The focused session's group is first.
 #   --list   TSV "group<TAB>state<TAB>window_id" (state off and no id when it is not running)
 #   --mark   run from the orchestrator's own pane: meta role=orch orch=<group>, gold accent,
-#            session on top, window named "ORCH <name>". The group comes from the window name
+#            session on top, window named "ORCH <name>", mail queued by orch-mail delivered. The group comes from the window name
 #            (it survives /exit + claude --continue), else from ORCH_GROUP set by the preset.
 set -euo pipefail
 og="$(dirname "$0")/orch-group"
@@ -28,6 +28,7 @@ if [ "${1:-}" = "--mark" ]; then
   [ -n "$g" ] || { echo "not an orchestrator pane: not in the registry, no ORCH_GROUP" >&2; exit 1; }
   tuios set-agent-meta -w "$TUIOS_PANE_ID" --source greg role=orch "orch=$g" >/dev/null
   [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || "$og" --set-session "$g" "$CLAUDE_CODE_SESSION_ID"
+  "$(dirname "$0")/orch-mail" --flush "$g" # mail queued while this group had no running orchestrator
   tuios set-session-accent -s "$TUIOS_SESSION" "${ORCH_ACCENT:-#FFD700}" >/dev/null
   order=("$TUIOS_SESSION")
   while IFS= read -r n; do order+=("$n"); done < <(tuios ls --json | jq -r --arg s "$TUIOS_SESSION" '.[].name | select(. != $s)')

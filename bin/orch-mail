@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Mail an orchestrator by group, not by pane id: the window is looked up at send time.
+# A pane id goes stale when the orchestrator restarts (the old window's unread mail dies with it).
+# Usage: orch-mail <group> [--subject <line>] <text>   group: work | gzyms | home (bin/orch-group --all)
+#        orch-mail --flush <group>                     run by tuios-orch --mark in the new pane:
+#                                                      deliver the mail queued while the group was off
+# The group's window has to be running; otherwise the mail waits in <state>/<group>/outbox and
+# the next orchestrator that registers (tuios-orch --mark) gets it, oldest first.
+set -u
+og="$(dirname "$0")/orch-group"
+state="${ORCH_STATE:-$HOME/.local/state/g-orch}"
+
+if [ "${1:-}" = "--flush" ]; then
+  g="${2:-}"; [ -n "$g" ] || { sed -n 3,8p "$0" >&2; exit 2; }
+  : "${TUIOS_PANE_ID:?--flush runs inside the orchestrator pane}" "${TUIOS_SESSION:?}"
+  for f in "$state/$g/outbox"/*; do
+    [ -f "$f" ] || continue
+    subj=$(head -1 "$f"); body=$(tail -n +2 "$f")
+    args=(); [ -z "$subj" ] || args=(--subject "$subj")
+    env -u TUIOS_PANE_ID tuios send-agent-message -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" "${args[@]}" "$body" >/dev/null && rm -f "$f"
+  done
+  exit 0
+fi
+
+g="${1:-}"; shift || true
+printf '%s\n' $("$og" --all) | grep -qx "$g" || { sed -n 3,8p "$0" >&2; exit 2; }
+subj=""
+[ "${1:-}" != "--subject" ] || { subj="${2:-}"; shift 2 || true; }
+[ -n "${1:-}" ] || { echo "orch-mail: no text" >&2; exit 2; }
+text="$1"
+
+id=$("$og" --window "$g")
+sess=""
+[ -z "$id" ] || sess=$(tuios list-agents --all --all-sessions --json | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | .session' | head -1)
+if [ -n "$sess" ]; then
+  args=(); [ -z "$subj" ] || args=(--subject "$subj")
+  # Same session: the pane may send as itself (read,write is enough); another one has no sender (admin).
+  [ "$sess" != "${TUIOS_SESSION:-}" ] || args+=(--from "${TUIOS_PANE_ID:-}")
+  env -u TUIOS_PANE_ID tuios send-agent-message -s "$sess" -w "$id" "${args[@]}" "$text" >/dev/null || exit 1
+  echo "sent to ORCH $g (window ${id:0:8})"
+else
+  mkdir -p "$state/$g/outbox"
+  f="$state/$g/outbox/$(date +%s)-$$-$RANDOM"
+  printf '%s\n[queued %s from session %s]\n%s\n' "$subj" "$(date +%H:%M)" "${TUIOS_SESSION:-?}" "$text" > "$f"
+  echo "ORCH $g is off: queued, it arrives when the next one starts"
+fi

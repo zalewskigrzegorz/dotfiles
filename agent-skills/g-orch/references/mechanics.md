@@ -104,7 +104,11 @@ A window id (UUID) survives layout changes, so a brief can address it all run.
    -u TUIOS_PANE_ID tuios send-agent-message -s <orch session> -w <orch pane>
    --subject '<slug>: …' '…'`. `kill-session`, `workctl rm` and a daemon
    restart drop the mail, Inbox rows included: read a result before removing
-   its session.
+   its session. **Mail to an orchestrator goes by group**: `orch-mail <work|gzyms|home>
+   --subject '<slug>: …' '<text>'` (looks the window up in the registry at send time; off
+   or restarting → queued in `~/.local/state/g-orch/<group>/outbox`, delivered by
+   `tuios-orch --mark` in the new pane). Never a remembered pane id. Mail already sitting
+   unread in an old orchestrator window still dies with it.
 8. **Never start the terminal hosting tuios from a pane.** `open -a Ghostty`
    from a pane made tuios take Greg's window into that agent's pane; popups
    elsewhere stopped taking keys. Ask Greg to start it from the Dock and say

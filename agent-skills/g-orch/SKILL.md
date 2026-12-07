@@ -52,10 +52,9 @@ preset sets it at launch) and from the registry `prefix+a` writes:
 settles any doubt.
 
 - **Never touch another group's repo or task yourself.** A foreign item →
-  `tuios send-agent-message` to that group's orchestrator (find it with
-  `tuios-orch --list`; `off` → start it: `tuios start-agent --preset
+  `orch-mail <g> --subject '<slug>: …' '<text>'` (resolves the group's current window at send time and queues the mail while it is off; a pane id from an earlier `list-agents` goes stale when the orchestrator restarts, "mine 7"). To start an `off` one: `tuios start-agent --preset
   orch-<g> -s <home session> --name "$(orch-group --name <g>)" --cwd <home cwd>`,
-  values from `orch-group --home <g>`), then one line to Greg: "<item> →
+  values from `orch-group --home <g>`. Then one line to Greg: "<item> →
   ORCH <g>". Greg may paste a mixed list into any orchestrator.
 - Two groups that touch talk to each other by mail, never through Greg.
 
@@ -201,11 +200,10 @@ The brief is the child's whole world. Always:
   just "don't post";
 - the output path in bazgroly (`~/Code/personal/bazgroly/<repo>/analysis/
   YYYY-MM-DD-<slug>.md` for work, `…/bazgroly/scratch/notes/` for private);
-- a closing mail with your own session and pane filled in: `tuios
-  send-agent-message -s <orch session> -w <orch pane> --subject '<slug>:
-  done|blocked' '<3–5 lines: done, missing, what you need from Greg, side
-  effects outside the repo: <flags, Slack, prod, none>>'`. A worker in another
-  session (every `workctl` tree) prefixes `env -u TUIOS_PANE_ID` (mechanics mine 7);
+- a closing mail with your own group filled in: `orch-mail <group>
+  --subject '<slug>: done|blocked' '<3–5 lines: done, missing, what you need from Greg, side
+  effects outside the repo: <flags, Slack, prod, none>>'`. `orch-mail` looks the
+  window up at send time and queues while the orchestrator is off (mechanics mine 7);
   the slug names the sender. When "missing" holds what Greg asked about, close
   the gap yourself;
 - for every commit or deploy popup: the same call mails you its full preview
