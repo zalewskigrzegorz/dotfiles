@@ -167,6 +167,10 @@ page_zoom_reset = ["ctrl+0", "cmd+0"]
 # "b" = "goto.picker"
 # B: bookmark search in the current tab, runs bookmarklets (Straganik token on Glovo)
 "B" = "bookmark.open"
+# Page zoom in two keys (cmd+= did not reach Vimma): zi / zo / z0, as zathura in a PDF.
+"zi" = "page.zoom_in"
+"zo" = "page.zoom_out"
+"z0" = "page.zoom_reset"
 # gB: the same search, opens the pick in a new tab (bookmarklets refuse a new tab)
 "gB" = "bookmark.open_tab"
 # "<C-^>" = "workspace.last"
