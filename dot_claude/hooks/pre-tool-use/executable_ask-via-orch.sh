@@ -18,7 +18,7 @@ if [ -z "$g" ]; then
   g=$(basename "$(dirname "$f")")
 fi
 where=$(greg-where 2>/dev/null) || exit 0
-state=$(jq -r '.state // empty' <<<"$where")
+state=$(jq -r '.state // empty' <<<"$where" 2>/dev/null)
 [ -n "$state" ] && [ "$state" != mac-active ] || exit 0
 why=$(jq -r '.why // ""' <<<"$where")
 

@@ -17,14 +17,23 @@ B_ON="{\"category\":\"gra\",\"last_active\":\"$(iso 60)\"}"
 st() { GW_MAC_IDLE="$1" GW_PRESENCE_JSON="$2" GW_BEBOK_JSON="$3" bash "$GW" --state; }
 [ "$(st 20 "$P_OFFICE" "$B_OFF")" = mac-active ] || fail "#1 phone with the mac + input"
 [ "$(st 20 "$P_BED" "$B_OFF")" = mac-active ] || fail "#2 phone on the bedroom AP, Greg at the desk"
-[ "$(st 20 "$P_LIV" "$B_OFF")" = home-away-from-mac ] || fail "#2b cat on the keyboard, Greg downstairs"
-[ "$(st 20 "$P_FUN" "$B_OFF")" = home-away-from-mac ] || fail "#2c cat on the keyboard, Greg in the fun room"
+[ "$(st 200 "$P_LIV" "$B_OFF")" = home-away-from-mac ] || fail "#2b cat on the keyboard, Greg downstairs"
+[ "$(st 200 "$P_FUN" "$B_OFF")" = home-away-from-mac ] || fail "#2c cat on the keyboard, Greg in the fun room"
 [ "$(st 900 "$P_OFFICE" "$B_OFF")" = home-away-from-mac ] || fail "#3 in the office, mac idle 15 min"
 [ "$(st 20 "$P_CABLE" "$B_OFF")" = mac-active ] || fail "#4 macbook zone unknown: phone at home + input"
-[ "$(st 20 "$P_OUT" "$B_OFF")" = out ] || fail "#5 phone gone"
+[ "$(st 200 "$P_OUT" "$B_OFF")" = out ] || fail "#5 phone gone"
 [ "$(st 900 "$P_FUN" "$B_ON")" = bebok ] || fail "#6 bebok in use"
 [ "$(st 600 "$P_CABLE" "$B_ON")" = bebok ] || fail "#7 bebok input fresher than the mac"
 [ "$(GW_MAC_LOCKED=true st 20 "$P_OFFICE" "$B_OFF")" = home-away-from-mac ] || fail "#8 screen locked"
+# A Mac in active use wins over zones and BEBOK (the 2026-12-07 signal set: idle 40 s, BEBOK "inne" 10 s ago, both in fun_room).
+P_FUN2='{"phones":{"greg":"fun_room"},"devices":{"macbook":"fun_room"}}'
+B_INNE="{\"category\":\"inne\",\"last_active\":\"$(iso 10)\"}"
+[ "$(st 40 "$P_FUN2" "$B_INNE")" = mac-active ] || fail "#14 mac idle 40 s beats bebok + zones"
+[ "$(st 20 "$P_LIV" "$B_ON")" = mac-active ] || fail "#14b mac idle 20 s, phone downstairs, bebok busy"
+[ "$(st 20 "$P_OUT" "$B_OFF")" = mac-active ] || fail "#14c mac idle 20 s, phone gone"
+[ "$(GW_MAC_LOCKED=true st 40 "$P_FUN2" "$B_INNE")" = bebok ] || fail "#14d locked is not active"
+[ "$(st 200 "$P_FUN2" "$B_INNE")" = bebok ] || fail "#14e idle 200 s: old rules still apply"
+bash "$GW" set bebok 30 >/dev/null; [ "$(st 40 "$P_FUN2" "$B_INNE")" = bebok ] || fail "#14f override above active"; bash "$GW" clear
 # Dead sources: never an error, the state from what is left, errors listed.
 j=$(GW_MAC_IDLE=900 GW_PRESENCE_JSON= GW_BEBOK_JSON= bash "$GW")
 [ "$(jq -r .state <<<"$j")" = out ] || fail "#9 nothing known: $j"

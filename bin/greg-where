@@ -5,7 +5,10 @@
 #        greg-where set <state> [minutes]   Greg's own words win, for 180 min by default
 #        greg-where clear
 # States: mac-active, bebok, office, home-away-from-mac, out.
-# Location first: mac-active needs Greg's phone in the MacBook's Wi-Fi zone (announce-agent
+# A Mac in active use wins: unlocked + input in the last GW_ACTIVE_S (120 s) = mac-active whatever the
+# zones, BEBOK or the phone say (2026-12-07: idle 40 s, BEBOK "inne" 10 s ago, phone and MacBook both
+# in fun_room denied a popup). Only Greg's override sits above it.
+# Otherwise location first: mac-active needs Greg's phone in the MacBook's Wi-Fi zone (announce-agent
 # /presence) plus input on the Mac in the last 5 min, screen unlocked. A cat on the keyboard with
 # Greg elsewhere is not mac-active. MacBook zone unknown (cable only) → phone at home + input.
 # Office and bedroom APs both serve Greg's desk (the phone sat in the office reading "bedroom",
@@ -16,6 +19,7 @@ set -u
 dir="${GW_STATE_DIR:-$HOME/.local/state/greg-where}"
 url="${GW_ANNOUNCE_URL:-http://mrglaszki:3001}"
 near="${GW_NEAR_ZONES:-office bedroom}"
+active_s="${GW_ACTIVE_S:-120}"
 now="${GW_NOW:-$(date +%s)}"
 states="mac-active bebok office home-away-from-mac out"
 
@@ -40,7 +44,7 @@ presence="${GW_PRESENCE_JSON-$(curl -sf -m 2 "$url/presence")}"
 bebok="${GW_BEBOK_JSON-$(curl -sf -m 2 "$url/bebok")}"
 
 out=$(jq -n --arg ov "$ov" --arg idle "$idle" --arg locked "$locked" --arg presence "$presence" \
-  --arg bebok "$bebok" --arg near "$near" --argjson now "$now" '
+  --arg bebok "$bebok" --arg near "$near" --argjson active "$active_s" --argjson now "$now" '
   def parse: try fromjson catch null;
   def ago(t): if t then ($now - (t | sub("\\.[0-9]+";"") | fromdateiso8601)) else null end;
   ($presence | parse) as $p | ($bebok | parse) as $b
@@ -50,9 +54,11 @@ out=$(jq -n --arg ov "$ov" --arg idle "$idle" --arg locked "$locked" --arg prese
   | ($p.devices.macbook // null) as $macz
   | (if $b then ago($b.last_active) else null end) as $bi
   | ($b != null and ($b.category | IN("praca","gra","inne")) and ($bi == null or $bi < 600)) as $bact
+  | ($mi != null and $mi < $active and ($lk | not)) as $mactive
   | ($mi != null and $mi < 300 and ($lk | not)) as $minput
   | (if $p == null then true elif $macz then ($phone == $macz or ([$phone, $macz] | all(. as $z | $near | split(" ") | index($z)))) else $phone != null end) as $withmac
   | (if $ov != "" then $ov
+     elif $mactive then "mac-active"
      elif $minput and $withmac and (($bact and $bi != null and $bi < $mi) | not) then "mac-active"
      elif $bact then "bebok"
      elif $phone != null then "home-away-from-mac"
@@ -71,5 +77,5 @@ out=$(jq -n --arg ov "$ov" --arg idle "$idle" --arg locked "$locked" --arg prese
      errors: ([ (if $p == null then "presence unreachable" else empty end),
                 (if $b == null then "bebok unreachable" else empty end),
                 (if $mi == null then "mac idle unreadable" else empty end) ])}')
-[ -n "$out" ] || out='{"state":"out","ask":"phone","why":"greg-where failed","errors":["jq failed"]}'
+[ -n "$out" ] || out='{"state":"mac-active","ask":"popup","why":"greg-where failed, failing open","errors":["jq failed"]}'
 [ "${1:-}" = --state ] && jq -r .state <<<"$out" || printf '%s\n' "$out"

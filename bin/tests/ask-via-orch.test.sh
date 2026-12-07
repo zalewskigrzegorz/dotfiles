@@ -29,4 +29,9 @@ case "$o" in *"odpisz cyfrą"*) ;; *) fail "#5 phone format: $o" ;; esac
 case "$(run orch-1 dotfiles bebok)" in *"big screen"*) ;; *) fail "#6 bebok format" ;; esac
 [ "$(dec "$(run orch-1 dotfiles mac-active)")" = allow ] || fail "#7 orch at the Mac"
 [ "$(dec "$(TUIOS_PANE_ID= bash "$HOOK" </dev/null)")" = allow ] || fail "#8 outside tuios"
+# greg-where dead or silent: the popup is allowed (fail open).
+printf '#!/bin/sh\nexit 1\n' > "$ORCH_STATE/bin/greg-where"
+[ "$(dec "$(run worker-1 dotfiles x)")" = allow ] || fail "#9 greg-where errors"
+printf '#!/bin/sh\necho garbage\n' > "$ORCH_STATE/bin/greg-where"
+[ "$(dec "$(run worker-1 dotfiles x)")" = allow ] || fail "#10 greg-where prints garbage"
 echo PASS
