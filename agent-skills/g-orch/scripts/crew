@@ -150,8 +150,15 @@ case "$cmd" in
     env -u TUIOS_PANE_ID tuios close-window -s "$s" "$id" >/dev/null || { echo "close ${id:0:8} failed" >&2; exit 1; }
     # Greg away from the Mac (bin/greg-where): auto mode, so the next guard ask is a deny, not a prompt nobody sees.
     pm=""; [ "$(greg-where --state 2>/dev/null)" = mac-active ] || pm=auto
-    out=$(tuios start-agent claude --name "$n" -s "$s" ${w:+--workspace "$w"} --cwd "$cwd" --grants read,write --prompt "$*" -- --resume "$sid" ${pm:+--permission-mode "$pm"}) ||
-      { echo "start-agent failed, resume by hand with --resume $sid: $out" >&2; exit 1; }
+    # --model: the crew row's model, else a Sonnet worker comes back on the default one.
+    prompt="$*"
+    start() { tuios start-agent claude --name "$n" -s "$s" ${w:+--workspace "$w"} --cwd "$cwd" --grants read,write ${model:+--model "$model"} --prompt "$prompt" -- --resume "$sid" "$@" 2>&1; }
+    out=$(start ${pm:+--permission-mode "$pm"}) && ok=1 || ok=0
+    # tuios refuses a mode wider than this pane's own (default mode) and the window is already closed: retry once without it.
+    if [ "$ok" = 0 ] && [ -n "$pm" ] && printf '%s' "$out" | grep -q 'permission mode'; then
+      out=$(start) && ok=1
+    fi
+    [ "$ok" = 1 ] || { echo "start-agent failed, resume by hand with --resume $sid: $out" >&2; exit 1; }
     new=$(printf '%s' "$out" | grep -oE 'Pane [0-9a-f-]{36}' | head -1 | cut -d' ' -f2)
     drop "$id"; [ -n "$new" ] && printf '%s\t%s\t%s\n' "$new" "$model" "$task" >> "$f"
     echo "resumed ${id:0:8} as ${new:0:8} (session $sid)"

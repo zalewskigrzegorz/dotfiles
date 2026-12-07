@@ -22,10 +22,13 @@ J
   ;;
   ls) echo '[{"name":"mono-feat","worktree":{"repo_root":"$TMP/Org/mono"}},{"name":"dotfiles","worktree":{"repo_root":"$TMP/dot"}}]' ;;
   get-window) printf '{"display_name":"%s"}' "\$WINNAME" ;;
-  start-agent) printf '%s\n' "\$*" > "$TMP/start.args"; echo "Pane eeee5555-0000-4000-8000-000000000000" ;;
+  start-agent) printf '%s\n' "\$*" >> "$TMP/start.args"
+    case "\$*" in *--permission-mode*) [ -z "\$REFUSE_MODE" ] || { echo "start-agent is refused: the new agent asks for permission mode auto, wider than the agent that starts it"; exit 1; } ;; esac
+    echo "Pane eeee5555-0000-4000-8000-000000000000" ;;
 esac
 EOF
 chmod +x "$TMP/bin/tuios"
+printf '#!/bin/sh\necho "${GREG_STATE:-mac-active}"\n' > "$TMP/bin/greg-where"; chmod +x "$TMP/bin/greg-where"
 export PATH="$TMP/bin:$REPO/bin:$PATH"
 
 # 1: a pane that is no orchestrator must not write anywhere
@@ -73,8 +76,18 @@ case "$out" in *"closed dddd4444 chat (session sid-d)"*) ;; *) fail "#7 not clos
 # 8: resume closes the worker and starts its session again with Greg's answer, keeping model and task
 ORCH_GROUP=home "$CREW" add dddd opus walk widget >/dev/null || fail "#8 add"
 out=$(ORCH_GROUP=home "$CREW" resume dddd 'Greg: 1 = deploy') || fail "#8 resume: $out"
-grep -q -- "--name walk -s dotfiles --workspace 5 --cwd $TMP/dot --grants read,write --prompt Greg: 1 = deploy -- --resume sid-d" "$TMP/start.args" || fail "#8 args: $(cat "$TMP/start.args")"
+grep -q -- "--name walk -s dotfiles --workspace 5 --cwd $TMP/dot --grants read,write --model opus --prompt Greg: 1 = deploy -- --resume sid-d" "$TMP/start.args" || fail "#8 args: $(cat "$TMP/start.args")"
 grep -q "^eeee5555-0000-4000-8000-000000000000"$'\t'"opus"$'\t'"walk widget$" "$CREW_ROOT/home/crew.tsv" || fail "#8 row"
 grep -q "^dddd4444" "$CREW_ROOT/home/crew.tsv" && fail "#8 old row kept"
+
+# 9: away (auto mode) and tuios refuses the wider mode: one retry without it, model kept, worker restored
+ORCH_GROUP=home "$CREW" add dddd sonnet walk widget >/dev/null || fail "#9 add"
+: > "$TMP/start.args"
+out=$(GREG_STATE=away REFUSE_MODE=1 ORCH_GROUP=home "$CREW" resume dddd 'Greg: 2') || fail "#9 resume: $out"
+[ "$(wc -l < "$TMP/start.args" | tr -d ' ')" = 2 ] || fail "#9 want 2 start calls: $(cat "$TMP/start.args")"
+sed -n 1p "$TMP/start.args" | grep -q -- "--permission-mode auto" || fail "#9 first try without mode"
+sed -n 2p "$TMP/start.args" | grep -q -- "--permission-mode" && fail "#9 retry kept the mode"
+sed -n 2p "$TMP/start.args" | grep -q -- "--model sonnet" || fail "#9 retry lost the model"
+grep -q "^eeee5555-0000-4000-8000-000000000000"$'\t'"sonnet"$'\t'"walk widget$" "$CREW_ROOT/home/crew.tsv" || fail "#9 row"
 
 echo PASS
