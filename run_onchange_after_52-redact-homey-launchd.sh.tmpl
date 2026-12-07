@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Install + (re)load the com.greg.redact-homey LaunchAgent: re-applies bin/redact-homey-patch
+# so the secret-redact plugin keeps letting Homey flow "droptoken" values through. A plugin update
+# lands a new version dir under the cache and silently drops the patch, hence the watch on that dir.
+# The patch is idempotent ("already" when nothing to do) and refuses a file whose anchor moved.
+# Needs python3 (system one is fine).
+#
+# Bump this version comment to force re-run when the plist changes.
+# Version: 2026-12-07.1
+set -euo pipefail
+
+{{ if eq .chezmoi.os "darwin" -}}
+plist_dir="$HOME/Library/LaunchAgents"
+plist_file="$plist_dir/com.greg.redact-homey.plist"
+mkdir -p "$plist_dir"
+
+cat > "$plist_file" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.greg.redact-homey</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin/redact-homey-patch</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>21600</integer>
+  <key>WatchPaths</key>
+  <array>
+    <string>{{ .chezmoi.homeDir }}/.claude/plugins/cache/secret-redact/secret-redact</string>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/tmp/com.greg.redact-homey.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/com.greg.redact-homey.err</string>
+</dict>
+</plist>
+PLIST
+
+if launchctl list | grep -q "com.greg.redact-homey"; then
+  launchctl unload "$plist_file" || true
+fi
+launchctl load "$plist_file"
+echo "[ok] com.greg.redact-homey loaded (every 6h + on plugin cache change)"
+{{ else -}}
+exit 0
+{{ end -}}

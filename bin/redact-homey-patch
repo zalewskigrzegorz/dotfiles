@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""redact-homey-patch: let Homey flow "droptoken" values through the secret-redact plugin.
+
+Why: the plugin's json-secret rule treats the key "droptoken" as a secret name (it ends in "token")
+and rewrites its value to "[redacted:json-secret]" on every Write. In a Homey flow that value is a
+reference like homey:manager:logic|<id>, and the rewrite breaks the flow. The plugin has no
+allowlist or switch, so this adds ^droptoken$ to its PUBLIC_NAME regex (plus one test).
+
+Patches every cached version dir. Idempotent. An anchor that stops matching means upstream changed:
+the file is refused, not half-patched (exit 1), so check whether upstream fixed it.
+
+Usage: redact-homey-patch [--check]    (SECRET_REDACT_ROOT overrides the plugin cache dir)
+"""
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(os.environ.get("SECRET_REDACT_ROOT") or Path.home() / ".claude/plugins/cache/secret-redact/secret-redact")
+MARK = "droptoken"
+
+SRC_OLD = "PUBLISHABLE|PUBLIC_KEY/i"
+SRC_NEW = "PUBLISHABLE|PUBLIC_KEY|^droptoken$/i"
+
+TEST_ANCHOR = "  test('an anon JWT and ordinary output pass unchanged', () => {"
+TEST_NEW = """  test('a Homey droptoken reference is not a secret', () => {
+    const key = 'k'.repeat(20)
+    const flow = `{"droptoken": "[redacted:json-secret]", "apiKey": "${key}"}`
+    expect(redact(flow).text).toBe('{"droptoken": "[redacted:json-secret]", "apiKey": "[redacted:json-secret]"}')
+  })
+
+"""
+
+
+def patch(path, old, new, check):
+    text = path.read_text()
+    if MARK in text.replace(old, ""):  # already patched; the anchors themselves never contain the mark
+        return "already"
+    if text.count(old) != 1:
+        return "ANCHOR-MISSING"
+    if not check:
+        path.write_text(text.replace(old, new + old if old == TEST_ANCHOR else new))
+    return "to-patch" if check else "patched"
+
+
+check = "--check" in sys.argv
+bad = False
+for ver in sorted(p for p in ROOT.glob("*") if p.is_dir()):
+    for rel, old, new in (("hooks/redact.ts", SRC_OLD, SRC_NEW), ("tests/secret-redact.test.ts", TEST_ANCHOR, TEST_NEW)):
+        f = ver / rel
+        if not f.exists():
+            continue
+        r = patch(f, old, new, check)
+        bad |= r == "ANCHOR-MISSING"
+        print(f"{r:15} {f}")
+sys.exit(1 if bad else 0)
