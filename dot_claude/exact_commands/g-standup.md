@@ -48,7 +48,7 @@ Every non-private meeting in the window is a "did" candidate (a5239d4c). Show ca
 
 ## 5. Draft
 
-English, terse `•` bullets, plain text, team style, bare PR numbers, the four questions in order. "How do you feel": one neutral line ("ok, could be better"), never a health detail, never "feel good" by default: it's public (7665ab21).
+English, terse `•` bullets, plain text, team style, bare PR numbers, the four questions in order. "How do you feel": default answer "good" (Greg can change it in the confirm step), never a health detail.
 
 ## 6. Go-ahead
 
