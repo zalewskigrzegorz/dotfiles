@@ -1,0 +1,22 @@
+#!/bin/sh
+# openin-vimma <work|personal|private> <url>...: target of the OpenIn picker entries (docs/setapp-apps.md).
+# work/personal: vimma-open names this program "openin-<target>", config.toml [[routes]] app= picks the workspace.
+# private: Vimma never routes private windows, so it is asked for one directly.
+# The agent workspace is unreachable on purpose: Vimma skips routes into it.
+target=${1:-}; shift
+v=/Applications/Vimma.app/Contents
+case $target in
+  work|personal|private) ;;
+  *) echo "usage: openin-vimma work|personal|private <url>..." >&2; exit 2 ;;
+esac
+for u in "$@"; do
+  case $u in
+    http://*|https://*) ;;
+    *) echo "openin-vimma: skipped non-http(s) url" >&2; continue ;;
+  esac
+  if [ "$target" = private ]; then
+    "$v/MacOS/vimma" --private-window "$u"
+  else
+    "$v/Resources/vimma-open" --from "openin-$target" "$u"
+  fi
+done

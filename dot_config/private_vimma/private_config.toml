@@ -420,6 +420,15 @@ grant_minutes = 60
 # domain = "github.com"
 # workspace = "work"
 
+# OpenIn picker targets (bin/openin-vimma names itself via vimma-open --from)
+[[routes]]
+app = "openin-work"
+workspace = "work"
+
+[[routes]]
+app = "openin-personal"
+workspace = "personal"
+
 # Search engines. default: an installed engine's name (as in Settings > Search), or
 # "@alias" of a URL below. Each alias is typed as @alias before the words, in the URL bar
 # and in :open and :tabnew. A URL with one %s becomes an engine; a name gives that engine

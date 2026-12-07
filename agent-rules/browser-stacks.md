@@ -13,6 +13,8 @@ alwaysApply: true
 
 Rule of thumb: **his login or his eyes → `browsentic`; down → `vimma`; otherwise → `agent-browser`.** Sites that block `agent-browser` (otomoto.pl, anti-bot classifieds) → `browsentic`. `bsk` was removed 2026-10-30 (Comet stays installed); `claude-in-chrome` is retired and in `permissions.deny`: if its tools show up, turn the extension off (`/chrome` or `chrome://extensions`), never propose either back. macOS only, the lab has no browser.
 
+**A link Greg should open in a known Vimma workspace goes through the script**: `openin-vimma work|personal|private <url>` (no picker, lands in `1:work`, `2:personal` or `◆ private`). A plain `open` or `open-here <url>` raises OpenIn's picker on his screen and he chooses the workspace himself, so you will not know where it landed. The agent workspace has no route from outside (docs/setapp-apps.md, "OpenIn").
+
 ## Rules inside his logged-in sessions
 
 1. **Read-only by default.** Sending, posting, paying, deleting or changing account settings needs his go-ahead in the moment, even in YOLO. A plain click on "Save"/"Delete" in a single-page app is not a submit and goes through, so this rule is the gate. "Cofnij"/"wycofaj" is not a go-ahead for Delete: undo only what the tool did itself or ask; delete only after a named "usuń to" (02fd3d1c).
