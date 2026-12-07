@@ -8,7 +8,8 @@
 # Vimma workspaces are Firefox containers, each with its own cookie jar, and Plannotator keeps
 # preferences in cookies. config.json wins over the cookie, so what is listed here (author name,
 # plan width, theme) is the same in every workspace. Vim, Obsidian, editor-mode and panel-width
-# are cookie-only: no config key exists, set them once per container.
+# are cookie-only (still true in v0.29.22): userscripts/plannotator-defaults.user.js seeds them into
+# every container that has no seed marker.
 set -euo pipefail
 
 LIVE="$(mktemp "${TMPDIR:-/tmp}/plannotator-live.XXXXXX")"

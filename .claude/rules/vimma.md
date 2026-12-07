@@ -57,6 +57,11 @@ paths:
   `youtube-to-opentubex` sends every YouTube video, Short, live, playlist and `UC…`
   channel there (`t=` → `?timestamp=`, `list=` → `playlistId`); home, `@handle`,
   account and Studio stay on YouTube. Off Tailscale the redirect lands on a dead page.
+- **Plannotator UI prefs (Vim controls, HUD, key panel, Obsidian, diff options) are cookie-only**, and every
+  workspace is its own cookie jar. `userscripts/plannotator-defaults.user.js` (`http://localhost:*`) seeds the
+  personal container's values into any jar without the `plannotator-seed-v1` marker; edit `PREFS` and bump
+  the marker to re-seed. Name, plan width and theme stay in `config.json`. The seed overwrites once, so a later
+  UI change sticks until the cookies are wiped.
 - **A userscript change works only after Update in Tampermonkey**, and raw
   GitHub can serve the old version for ~5 min. A change to a script that shares
   a key with another bumps the version of both, and the report says which
