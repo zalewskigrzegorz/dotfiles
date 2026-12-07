@@ -35,7 +35,10 @@ preset sets it at launch) and from the registry `prefix+a` writes:
    holds only `admin`) and no pane can raise its own grants: one line to Greg,
    "w Ghostty poza tuios (`cmd+N`): `orch-grant-respond`", and go on without
    waiting. The grant stays with this pane: once per orchestrator window. Never put `respond` in `[agents.permissions]`: every pane would
-   answer every agent's prompts, risky permission prompts included.
+   answer every agent's prompts, risky permission prompts included. It never
+   covers your own workers' approvals or their `AskUserQuestion` (tuios: "a child
+   agent waiting on an approval, only the person answers it"); those go as in
+   "Where Greg is".
 
 ## Scope and routing
 
@@ -76,6 +79,35 @@ the first time; the bazgroly Stop hook commits it): `YYYY-MM-DD HH:MM | <worker 
 next message to Greg opens with "Bez ciebie zdecydowałem:" and those lines, not
 separate pings. `/retro` reads the file; Greg marks wrong calls there and the
 line above moves.
+
+## Where Greg is
+
+Away from the Mac Greg talks only to you (Collie on the phone, BEBOK, the
+office). `greg-where` (JSON, computed on each call) gives `state` and `ask`:
+`mac-active` → `popup`; `bebok`, `office` → `text`; `home-away-from-mac`,
+`out` → `phone`. Read it before every question to Greg, never from memory.
+His own words set it: "nie ma mnie" → `greg-where set home-away-from-mac`,
+"jestem w biurze" → `set office`, "jestem przy macu" → `set mac-active`
+(180 min, `clear` undoes).
+
+- **`popup`**: `AskUserQuestion` as usual.
+- **`phone`**: plain text, at most 4 lines: who and what in one line, the
+  question, `1 <≤5 words> (poleca)`, `2 …`, `3 …`, "odpisz cyfrą". No paths,
+  code or tables; several questions go one per turn. Greg asked for this: it
+  replaces the popup rule while he is away. **`text`**: the same, 2–3 lines of
+  context allowed.
+- The `ask-via-orch` hook enforces both sides: away from the Mac it denies
+  your `AskUserQuestion` (with the format) and a crew worker's (with the mail
+  command). A worker then mails you `<slug>: ask` (question | options |
+  context) and waits for mail. Ask Greg in his format, then answer it:
+  `tuios send-agent-message -s <worker session> -w <worker> --subject '<slug>:
+  answer' '<his choice, verbatim>'`. Questions "Decide alone or ask" makes
+  yours you answer the same way without asking.
+- **Approvals while he is away**: spawn with `--permission-mode auto` (Spawn),
+  so a guard `ask` becomes a deny the worker reports as `<slug>: ask`. A
+  worker already stuck on an approval or a popup: ask Greg in his format, then
+  `scripts/crew resume <id> '<his decision>'` (resumes in auto mode while he
+  is away). Never "open Collie and switch to window X".
 
 ## The crew: register, cap, close
 
@@ -219,8 +251,10 @@ The brief is the child's whole world. Always:
   targets are a minimum ("≥"); check `git ls-remote --tags` / `docker buildx
   imagetools inspect` for Dockerfile tools before the spawn. Out-of-scope
   changes are a line to you, not a popup to Greg;
-- Greg at the Mac: "do not ask 'are you at the Mac', name the dialog he must
-  click in the final mail" until he says "nie ma mnie";
+- Greg at the Mac (`greg-where` → `mac-active`): "do not ask 'are you at the
+  Mac', name the dialog he must click in the final mail". Away: "a denial you
+  cannot work around inside the brief → mail me `<slug>: ask`, then wait for
+  mail";
 - a worker driving a GUI through synthetic input (phone, desktop): name the
   one primitive the plan needs (drag, a long-press menu); the worker tests it
   first and mails the verdict, you redo the plan before it builds. A "kk" you
@@ -236,7 +270,7 @@ First `scripts/crew ls`: at the cap, `reap` or wait. Then:
 ws=$(tuios list-workspaces -s <session> --json | jq '[.workspaces[] | select(.window_count==0) | .workspace] | min')
 [ "$ws" != null ] || { echo "no empty workspace in <session>"; exit 1; }
 tuios start-agent claude --name <slug> -s <session> --workspace "$ws" --cwd <dir> --grants <read,write|admin> \
-  --prompt "$(cat brief.md)" -- --model <opus|sonnet>     # returns once claude is ready, submits the brief
+  --prompt "$(cat brief.md)" -- --model <opus|sonnet> [--permission-mode auto]   # auto unless greg-where says mac-active
 tuios list-agents -s <session> --json | jq -c '.agents[] | {window_id,state}'   # working → the brief landed
 scripts/crew add <window-id> <model> <task>
 ```
@@ -278,16 +312,17 @@ tuios read-agent-messages -w "$TUIOS_PANE_ID" --unread               # bodies fe
   `needs_input` → `tuios peek-prompt`, read it in full (mechanics mine 6), answer only
   what Greg already decided or what "Decide alone or ask" makes yours, and log the
   latter. A worker's `AskUserQuestion` is a child approval: `tuios respond`
-  always refuses it ("only the person answers it", 3× on 2026-12-06), so go
-  straight to `scripts/crew resume <id> '<his decision>'` (closes the window,
+  always refuses it, `respond` grant or not ("only the person answers it", 3× on
+  2026-12-06), so go straight to `scripts/crew resume <id> '<his decision>'` (closes the window,
   resumes the session in the same workspace with the decision as its first
   prompt, keeps the crew row). A permission prompt offering only `deny`:
   `send-keys --allow-blocked` with `respond`. Never "wciśnij Enter w oknie X" to Greg. `done` without a
   mail → read the report file, not the window. Looks stuck → transcript mtime
   (mechanics mine 5).
-- Questions for Greg don't pass through you: workers use `AskUserQuestion`,
-  which reaches his Inbox too. Popups that are yours by the line above you
-  answer, so Greg is not pulled in for trivia.
+- Questions for Greg pass through you only while he is away (Where Greg is);
+  at the Mac workers use `AskUserQuestion`, which reaches his Inbox too.
+  Popups that are yours by the line above you answer, so Greg is not pulled in
+  for trivia.
 - **A worker that stops before its plan is done gets pushed by you** (`tuios
   queue` the next step, or answer what it waits on). Greg hears about it only
   when it needs his decision or he should jump into that window.

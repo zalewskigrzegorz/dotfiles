@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Tests for the ask-via-orch PreToolUse hook: outside a crew, worker away/at the Mac, ORCH away.
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+HOOK="$HERE/../../dot_claude/hooks/pre-tool-use/executable_ask-via-orch.sh"
+fail() { echo "FAIL $*"; exit 1; }
+export ORCH_STATE=$(mktemp -d) WORK_MONOREPO_DIR=/x/Org/mono WORK_GITHUB_ORG_LOWER=acme
+mkdir -p "$ORCH_STATE/bin" "$ORCH_STATE/home"
+cp "$HERE/../orch-group" "$ORCH_STATE/bin/"
+printf '#!/bin/sh\necho "{\\"display_name\\":\\"demo-ask\\"}"\n' > "$ORCH_STATE/bin/tuios"
+printf '#!/bin/sh\necho "{\\"state\\":\\"$GW\\",\\"why\\":\\"test\\"}"\n' > "$ORCH_STATE/bin/greg-where"
+chmod +x "$ORCH_STATE/bin/"*
+export PATH="$ORCH_STATE/bin:$PATH"
+orch-group --register home orch-1
+printf 'worker-1\tsonnet\tdemo\n' > "$ORCH_STATE/home/crew.tsv"
+run() { TUIOS_PANE_ID="$1" TUIOS_SESSION="$2" GW="$3" bash "$HOOK" <<<'{"tool_name":"AskUserQuestion","permission_mode":"default"}'; }
+dec() { jq -r '.hookSpecificOutput.permissionDecision // "allow"' <<<"${1:-{\}}"; }
+[ "$(dec "$(run stranger dotfiles home-away-from-mac)")" = allow ] || fail "#1 pane outside every crew"
+[ "$(dec "$(run worker-1 dotfiles mac-active)")" = allow ] || fail "#2 worker, Greg at the Mac"
+o=$(run worker-1 dotfiles home-away-from-mac)
+[ "$(dec "$o")" = deny ] || fail "#3 worker away: $o"
+case "$o" in *"-w orch-1 --subject 'demo-ask: ask'"*) ;; *) fail "#3 mail command: $o" ;; esac
+case "$o" in *"env -u TUIOS_PANE_ID"*) fail "#3 same session needs no env -u" ;; esac
+o=$(run worker-1 wt-dotfiles-x bebok)
+case "$o" in *"env -u TUIOS_PANE_ID tuios send-agent-message"*) ;; *) fail "#4 other session: $o" ;; esac
+o=$(run orch-1 dotfiles out)
+[ "$(dec "$o")" = deny ] || fail "#5 orch away"
+case "$o" in *"odpisz cyfrą"*) ;; *) fail "#5 phone format: $o" ;; esac
+case "$(run orch-1 dotfiles bebok)" in *"big screen"*) ;; *) fail "#6 bebok format" ;; esac
+[ "$(dec "$(run orch-1 dotfiles mac-active)")" = allow ] || fail "#7 orch at the Mac"
+[ "$(dec "$(TUIOS_PANE_ID= bash "$HOOK" </dev/null)")" = allow ] || fail "#8 outside tuios"
+echo PASS

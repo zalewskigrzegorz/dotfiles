@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Where Greg is, for the orchestrators (agent-skills/g-orch) and the ask-via-orch hook.
+# Usage: greg-where              JSON: state, ask (popup|text|phone), why, signals, override, errors
+#        greg-where --state      the state only
+#        greg-where set <state> [minutes]   Greg's own words win, for 180 min by default
+#        greg-where clear
+# States: mac-active, bebok, office, home-away-from-mac, out.
+# Location first: mac-active needs Greg's phone in the MacBook's Wi-Fi zone (announce-agent
+# /presence) plus input on the Mac in the last 5 min, screen unlocked. A cat on the keyboard with
+# Greg elsewhere is not mac-active. MacBook zone unknown (cable only) → phone at home + input.
+# Office and bedroom APs both serve Greg's desk (the phone sat in the office reading "bedroom",
+# 2026-12-07), so GW_NEAR_ZONES counts as one place; fun_room (BEBOK) stays apart.
+# Computed on every call, each remote source capped at 2 s; a dead source is null + an errors entry.
+# Test seams: GW_MAC_IDLE, GW_MAC_LOCKED, GW_PRESENCE_JSON, GW_BEBOK_JSON, GW_NOW, GW_STATE_DIR.
+set -u
+dir="${GW_STATE_DIR:-$HOME/.local/state/greg-where}"
+url="${GW_ANNOUNCE_URL:-http://mrglaszki:3001}"
+near="${GW_NEAR_ZONES:-office bedroom}"
+now="${GW_NOW:-$(date +%s)}"
+states="mac-active bebok office home-away-from-mac out"
+
+case "${1:-}" in
+  set)
+    case " $states " in *" ${2:-} "*) ;; *) echo "greg-where set <$states> [minutes]" >&2; exit 2 ;; esac
+    mkdir -p "$dir"; printf '%s %s\n' "$2" "$(( now + ${3:-180} * 60 ))" > "$dir/override"
+    echo "$2 until $(date -r $(( now + ${3:-180} * 60 )) +%H:%M)"; exit 0 ;;
+  clear) rm -f "$dir/override"; exit 0 ;;
+  --state|"") ;;
+  *) sed -n '3,7p' "$0" >&2; exit 2 ;;
+esac
+
+ov=""; if [ -r "$dir/override" ]; then
+  read -r ov_state ov_until < "$dir/override"
+  [ "${ov_until:-0}" -gt "$now" ] && ov="$ov_state" || rm -f "$dir/override"
+fi
+
+idle="${GW_MAC_IDLE-$(ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1000000000); exit}')}"
+locked="${GW_MAC_LOCKED-$(ioreg -n Root -d1 | grep -q '"IOConsoleLocked" = Yes' && echo true || echo false)}"
+presence="${GW_PRESENCE_JSON-$(curl -sf -m 2 "$url/presence")}"
+bebok="${GW_BEBOK_JSON-$(curl -sf -m 2 "$url/bebok")}"
+
+out=$(jq -n --arg ov "$ov" --arg idle "$idle" --arg locked "$locked" --arg presence "$presence" \
+  --arg bebok "$bebok" --arg near "$near" --argjson now "$now" '
+  def parse: try fromjson catch null;
+  def ago(t): if t then ($now - (t | sub("\\.[0-9]+";"") | fromdateiso8601)) else null end;
+  ($presence | parse) as $p | ($bebok | parse) as $b
+  | (if $idle == "" then null else ($idle | tonumber) end) as $mi
+  | ($locked == "true") as $lk
+  | ($p.phones.greg // null) as $phone
+  | ($p.devices.macbook // null) as $macz
+  | (if $b then ago($b.last_active) else null end) as $bi
+  | ($b != null and ($b.category | IN("praca","gra","inne")) and ($bi == null or $bi < 600)) as $bact
+  | ($mi != null and $mi < 300 and ($lk | not)) as $minput
+  | (if $p == null then true elif $macz then ($phone == $macz or ([$phone, $macz] | all(. as $z | $near | split(" ") | index($z)))) else $phone != null end) as $withmac
+  | (if $ov != "" then $ov
+     elif $minput and $withmac and (($bact and $bi != null and $bi < $mi) | not) then "mac-active"
+     elif $bact then "bebok"
+     elif $phone != null then "home-away-from-mac"
+     else "out" end) as $s
+  | {state: $s,
+     ask: ({"mac-active":"popup","bebok":"text","office":"text"}[$s] // "phone"),
+     at: ($now | strflocaltime("%Y-%m-%dT%H:%M:%S%z")),
+     why: ([ (if $ov != "" then "override: \($ov)" else empty end),
+             (if $mi == null then "mac idle ?" else "mac idle \($mi / 60 | floor) min\(if $lk then ", locked" else "" end)" end),
+             "macbook: \($macz // "?")",
+             "bebok: \($b.category // "?")",
+             "telefon: \(if $p == null then "?" else ($phone // "poza domem") end)" ] | join("; ")),
+     signals: {mac_idle_s: $mi, mac_locked: $lk, macbook_zone: $macz, phone_zone: $phone,
+               bebok: (if $b then {category: $b.category, idle_s: $bi} else null end)},
+     override: (if $ov != "" then $ov else null end),
+     errors: ([ (if $p == null then "presence unreachable" else empty end),
+                (if $b == null then "bebok unreachable" else empty end),
+                (if $mi == null then "mac idle unreadable" else empty end) ])}')
+[ -n "$out" ] || out='{"state":"out","ask":"phone","why":"greg-where failed","errors":["jq failed"]}'
+[ "${1:-}" = --state ] && jq -r .state <<<"$out" || printf '%s\n' "$out"
