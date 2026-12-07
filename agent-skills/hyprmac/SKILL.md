@@ -1,9 +1,11 @@
 ---
 name: hyprmac
-description: Greg's tiling WM HyprMac (replaced AeroSpace 2026-10-25) and his fork (~/Code/personal/HyprMac). Use when a HyprMac shortcut "nie działa" / "Ctrl przestał działać", a window floats or lands on the wrong workspace/monitor, "Arrangement rejected", "Could not hide the current workspace", sketchybar shows stale workspaces; when changing keybinds, app pins, names or padding; when fixing, building, testing or opening PRs from the fork; and when picking a shortcut for any other app (Vimma, Logi Options+, nvim, Dygma), since plain Ctrl chords are HyprMac's. Not for Dygma layout edits (/dygma).
+description: OBSOLETE, Greg switched to OmniWM and no longer runs HyprMac (2026-12-07); load only if he says he is back on it. Greg's tiling WM HyprMac (replaced AeroSpace 2026-10-25) and his fork (~/Code/personal/HyprMac). Use when a HyprMac shortcut "nie działa" / "Ctrl przestał działać", a window floats or lands on the wrong workspace/monitor, "Arrangement rejected", "Could not hide the current workspace", sketchybar shows stale workspaces; when changing keybinds, app pins, names or padding; when fixing, building, testing or opening PRs from the fork; and when picking a shortcut for any other app (Vimma, Logi Options+, nvim, Dygma), since plain Ctrl chords are HyprMac's. Not for Dygma layout edits (/dygma).
 ---
 
 # HyprMac
+
+> **OBSOLETE (2026-12-07):** Greg no longer runs HyprMac (not installed, tap removed). His tiling WM is OmniWM (`bin/omniwm-config`). Do not assume HyprMac chords or workspaces; this file stays in case he switches back.
 
 Upstream `zacharytgray/HyprMac` (cask `zacharytgray/hyprmac/hyprmac`) merges every fork PR since
 v0.19.0, so Greg runs the **release** `HyprMac.app` (login item). `HyprMac Debug.app` is
