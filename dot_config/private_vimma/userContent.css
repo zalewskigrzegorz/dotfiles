@@ -1,7 +1,7 @@
 /* Plannotator: Mocha Neon over the built-in "catppuccin" dark palette (docs/mocha-neon-palette.md).
-   Plannotator has no custom-theme mechanism; this restyles only html.theme-catppuccin on localhost pages.
+   Plannotator has no custom-theme mechanism; this restyles only html.theme-catppuccin on localhost pages (plain and plannotator.localhost).
    --annotation-comment defaults to --accent (pink), which reads as the red Delete icon next to it: sky instead. */
-@-moz-document url-prefix("http://localhost") {
+@-moz-document url-prefix("http://localhost"), url-prefix("http://plannotator.localhost") {
   html.theme-catppuccin:not(.light) {
     --background: #1E1E2E !important;
     --foreground: #F0F0FF !important;

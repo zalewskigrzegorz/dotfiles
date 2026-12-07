@@ -4,6 +4,8 @@
 # template would drift; managed keys win, everything else the app wrote is kept.
 # The Mocha Neon colours are not here: Plannotator has no custom-theme key, see
 # dot_config/private_vimma/userContent.css (theme.dark = catppuccin is its base).
+# urlHost makes every session open on http://plannotator.localhost:<port>, so Vimma's per-host
+# [sites] rule (insert = "always") covers Plannotator and not Greg's dev apps on plain localhost.
 # theme.mode (dark/light/system) is the person's choice in the UI, not managed.
 # Vimma workspaces are Firefox containers, each with its own cookie jar, and Plannotator keeps
 # preferences in cookies. config.json wins over the cookie, so what is listed here (author name,
@@ -17,5 +19,5 @@ trap 'rm -f "$LIVE"' EXIT
 cat >"$LIVE"
 [ -s "$LIVE" ] || echo '{}' >"$LIVE"
 
-jq --argjson managed '{"theme":{"light":"plannotator","dark":"catppuccin"},"share":"disabled","displayName":"invading-down-tater","displayOptions":{"planWidth":"wide"}}' \
+jq --argjson managed '{"theme":{"light":"plannotator","dark":"catppuccin"},"share":"disabled","urlHost":"plannotator.localhost","displayName":"invading-down-tater","displayOptions":{"planWidth":"wide"}}' \
   '. * $managed' "$LIVE"

@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         Plannotator defaults
 // @namespace    zalewskigrzegorz
-// @version      1
+// @version      2
 // @description  Plannotator keeps UI preferences (Vim controls, Vim HUD, key panel, Obsidian, labels, diff options) in cookies, and every Vimma workspace is a separate cookie jar. On a Plannotator page with no seed marker, write the same preferences into this container. Once per jar; wiped cookies seed again.
 // @match        http://localhost:*/*
+// @match        http://plannotator.localhost:*/*
 // @grant        none
 // @run-at       document-start
 // @updateURL    https://raw.githubusercontent.com/zalewskigrzegorz/dotfiles/master/userscripts/plannotator-defaults.user.js
@@ -89,7 +90,8 @@ const has = (name) => document.cookie.split('; ').some((c) => c.startsWith(name 
 const set = (name, value) =>
   (document.cookie = `${name}=${value}; path=/; max-age=31536000; SameSite=Lax`);
 
-// Every dev server on localhost matches, so sniff the shell page for Plannotator's own
+// Plannotator opens on plannotator.localhost (urlHost in config.json); plain localhost stays matched
+// for old sessions. Every dev server on localhost matches, so sniff the shell page for Plannotator's own
 // load-failed banner (same HTML in plan, annotate and review modes) before touching cookies.
 function isPlannotator() {
   try {
