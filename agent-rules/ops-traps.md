@@ -38,7 +38,7 @@ Every deny is deterministic and names its fix (`<cmd> <sub> --help | head`, `tsc
 - `Read` "exceeds maximum allowed tokens" → stop shrinking `limit` (it counts lines, not tokens; long-line HTML/JSON/Slack exports cost ~90k tokens). Switch to `rg -n '<term>' <file>` or `head -c 60000` chunks; a file you write to the scratchpad yourself gets split into numbered parts. A big MCP result saved to `tool-results/*.txt` is the same: grep it for headings (`^####`) or ids.
 - Data from `ssh`/`curl` that a script will parse is redirected at once (`ssh -n host '…' > <scratch>/x.json`); never copy it from the transcript into `Write` (rtk and truncation store a cut JSON) (6a0aa73b).
 - Slack searches start with `response_format: "concise"`, `limit ≤ 20`, `include_bots: false`; after an overflow, one narrower query (date, channel, `from:`).
-- **`invalid_union` from `slack_read_thread` / `slack_read_channel`**: don't retry another `response_format`. A channel → `slack_search_public_and_private` with `in:<#ID> after:<date>`; a thread with a known `ts` → curl `conversations.replies` with the poster credential from `work.env`, never to stdout. Say "nie sprawdzone: <co>, MCP zwraca błąd kształtu" for what stayed open.
+- **`invalid_union` from `slack_read_thread` / `slack_read_channel`**: don't retry another `response_format`. A channel or a thread → `bin/slack-channel-read <ID> <since>` / `--thread <ID> <ts>` (poster token from `work.env`, JSON with replies, token never printed); search only finds the social posts. Say "nie sprawdzone: <co>, MCP zwraca błąd kształtu" for what stayed open.
 
 ## A batch of `git mv` is one transaction
 

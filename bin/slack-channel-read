@@ -1,0 +1,62 @@
+#!/bin/bash
+# slack-channel-read <channel-id> <since YYYY-MM-DD> [limit]
+# slack-channel-read --thread <channel-id> <thread-ts>
+#
+# Read-only Slack reader. Replaces slack_read_channel / slack_read_thread, which fail with invalid_union (ops-traps).
+# Channel mode: {"channel","count","threads","messages":[{ts,time,user,bot,text,reply_count,replies:[...]}]}, oldest first,
+#   each message that has a thread carries its replies.
+# Thread mode:  {"channel","count","messages":[...]}, root first.
+# Users stay IDs (resolve with work-people). Needs $WORK_SLACK_POSTER_TOKEN (work.env), never printed.
+# shortcut: one history page (max 200 messages) and 200 replies per thread; add cursor paging if a channel outgrows it.
+# Exit: 0 ok, 1 Slack error, 2 usage.
+set -u
+usage() { echo "usage: slack-channel-read <channel-id> <since YYYY-MM-DD> [limit] | --thread <channel-id> <thread-ts>" >&2; exit 2; }
+MODE=channel
+[ "${1:-}" = "--thread" ] && { MODE=thread; shift; }
+[ $# -ge 2 ] || usage
+CH=$1; ARG=$2; LIMIT=${3:-100}
+case "$LIMIT" in ''|*[!0-9]*) usage ;; esac
+if [ $MODE = thread ]; then
+  case "$ARG" in [0-9]*.[0-9]*) : ;; *) echo "thread-ts must look like 1700000000.000100" >&2; exit 2 ;; esac
+else
+  case "$ARG" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) : ;; *) echo "since must be YYYY-MM-DD" >&2; exit 2 ;; esac
+  # BSD date (Mac) first, GNU as fallback; full format incl. seconds (BSD partial-format jitter)
+  OLDEST=$(date -j -f '%Y-%m-%d %H:%M:%S' "$ARG 00:00:00" +%s 2>/dev/null || date -d "$ARG 00:00:00" +%s 2>/dev/null)
+  [ -n "$OLDEST" ] || { echo "cannot parse date $ARG" >&2; exit 2; }
+fi
+[ -n "${WORK_SLACK_POSTER_TOKEN:-}" ] || . "$HOME/.local/state/dotfiles/secrets/work.env"
+TOKEN=${WORK_SLACK_POSTER_TOKEN:-}
+[ -n "$TOKEN" ] || { echo "no WORK_SLACK_POSTER_TOKEN" >&2; exit 2; }
+
+api() { curl -s -H "Authorization: Bearer $TOKEN" "https://slack.com/api/$1"; }
+fail() {
+  err=$(printf '%s' "$1" | jq -r '.error // "unparseable response"' 2>/dev/null)
+  echo "slack error: ${err:-unparseable response}" >&2
+  [ "$err" = "missing_scope" ] && echo "token needs channels:history (groups:history for private)" >&2
+  exit 1
+}
+ok() { [ "$(printf '%s' "$1" | jq -r '.ok // false' 2>/dev/null)" = "true" ]; }
+
+JQ_DEF='def t: (.ts | tonumber | floor | strflocaltime("%Y-%m-%d %H:%M:%S"));
+  def slim: {ts, time: t, user: (.user // .bot_id // null), text: (.text // "")};'
+
+if [ $MODE = thread ]; then
+  r=$(api "conversations.replies?channel=$CH&ts=$ARG&limit=200")
+  ok "$r" || fail "$r"
+  printf '%s' "$r" | jq --arg ch "$CH" "$JQ_DEF"'{channel: $ch, count: (.messages | length), messages: (.messages | map(slim))}'
+  exit 0
+fi
+
+h=$(api "conversations.history?channel=$CH&oldest=$OLDEST&limit=$LIMIT")
+ok "$h" || fail "$h"
+out=$(printf '%s' "$h" | jq '.messages | reverse')
+# one call per message that has a thread; the parent (first entry) is dropped
+for ts in $(printf '%s' "$out" | jq -r '.[] | select((.reply_count // 0) > 0) | .ts'); do
+  r=$(api "conversations.replies?channel=$CH&ts=$ts&limit=200")
+  ok "$r" || fail "$r"
+  out=$(jq -n --argjson o "$out" --argjson r "$r" --arg ts "$ts" \
+    '$o | map(if .ts == $ts then . + {replies: ($r.messages[1:])} else . end)')
+done
+printf '%s' "$out" | jq --arg ch "$CH" "$JQ_DEF"'
+  { channel: $ch, count: length, threads: ([.[] | select(.replies != null)] | length),
+    messages: map(slim + {bot: (.bot_id != null), reply_count: (.reply_count // 0), replies: ((.replies // []) | map(slim))}) }'
