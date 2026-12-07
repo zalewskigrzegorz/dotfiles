@@ -48,7 +48,7 @@ Every non-private meeting in the window is a "did" candidate (a5239d4c). Show ca
 
 ## 5. Draft
 
-English, terse `•` bullets, plain text, team style, bare PR numbers, the four questions in order. "How do you feel": default answer "good" (Greg can change it in the confirm step), never a health detail.
+English, terse `•` bullets, plain text, team style, bare PR numbers, the four questions in order. "How do you feel": default answer "good" (Greg can change it in the confirm step), never a health detail. Day words count from the day the standup is sent: "today" and "yesterday" for those two days, an absolute date ("Dec 4") for anything older, so a standup covering several days after a skipped one dates the rest.
 
 ## 6. Go-ahead
 

@@ -86,9 +86,7 @@ Ambiguous → ask.
 ## 3. Draft and voice
 
 What Greg would say, point first, then `greg-voice` in the same pass
-(mandatory, no `humanizer`). A reply to a message a day old or more names
-absolute dates ("on Dec 4"), never "today" or "yesterday" counted from the old
-message.
+(mandatory, no `humanizer`). Day words count from the day the text is sent: that day is "today", the day before is "yesterday", anything older is an absolute date ("Dec 4").
 
 A post about a topic (announcement, link drop) first lists his PRs of that
 stream: `gh pr list --author @me --state all --search '<topic> in:title'`.
