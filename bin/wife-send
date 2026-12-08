@@ -2,6 +2,17 @@
 # wife-send — POST clipboard contents (text / image) to Discord webhook.
 # Reads $env.WIFE_DISCORD_WEBHOOK (baked by chezmoi from 1Password Dotfiles vault).
 
+# Writes the clipboard's own PNG (or TIFF) bytes to argv[0] and prints the type, or nothing.
+const CLIP_JXA = r#'ObjC.import("AppKit");
+function run(argv) {
+  const pb = $.NSPasteboard.generalPasteboard;
+  for (const t of ["public.png", "public.tiff"]) {
+    const d = pb.dataForType(t);
+    if (!d.isNil() && d.writeToFileAtomically(argv[0], true)) return t;
+  }
+  return "";
+}'#
+
 def main [--note: string = ""] {
     if (sys host | get name) != "Darwin" {
         print --stderr "wife-send: macOS only"
@@ -14,12 +25,19 @@ def main [--note: string = ""] {
         exit 2
     }
 
-    let tmp_img = $"/tmp/wife-send-(random uuid).png"
-    let has_image = (do { ^pngpaste $tmp_img } | complete | get exit_code) == 0
+    let tmp_raw = $"/tmp/wife-send-(random uuid)"
+    let tmp_img = $"($tmp_raw).png"
+    # Not pngpaste: it re-encodes through NSImage and on macOS 27 writes an inverted gAMA (2.2), which Discord renders washed out.
+    let has_image = (do { ^osascript -l JavaScript -e $CLIP_JXA $tmp_raw } | complete | get stdout | str trim | is-not-empty)
 
     if $has_image {
-        # pngpaste keeps Display P3 + cICP + alpha; Discord renders those washed out, so flatten to plain sRGB.
-        do { ^sips --matchTo "/System/Library/ColorSync/Profiles/sRGB Profile.icc" $tmp_img } | complete | ignore
+        # Display P3 / HDR sources go out as plain sRGB; a TIFF becomes PNG in the same pass.
+        do { ^sips -s format png --matchTo "/System/Library/ColorSync/Profiles/sRGB Profile.icc" $tmp_raw --out $tmp_img } | complete | ignore
+        try { rm $tmp_raw } catch { null }
+        if not ($tmp_img | path exists) {
+            print --stderr "wife-send: image conversion failed"
+            exit 4
+        }
         let size_kb = ((ls $tmp_img | get 0.size | into int) / 1024 | math round)
         let payload = if ($note | is-empty) { "{}" } else { { content: $note } | to json }
         let status = (
