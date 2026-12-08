@@ -59,7 +59,7 @@ cd "$WORK_PROJECT_DIR" && workctl --branch <branch> [--base origin/<ref>] --acti
 | Brief a running agent | `tuios queue -s <s> -w <w> "<text>"`: submitted once it rests, never over a waiting prompt |
 | Short blocking question | `tuios ask-agent -s <s> -w <w> --from "$TUIOS_PANE_ID" "<q>"` (default timeout 5 min: `run_in_background`, or mail) |
 | Leave mail / reply in thread | `tuios send-agent-message -w <w> --from "$TUIOS_PANE_ID" [--reply-to <id>] "<text>"` |
-| Collect a result | end the turn; tuios types a mail line into your resting pane. Then `read-agent-messages -w "$TUIOS_PANE_ID" --unread` |
+| Collect a result | `tuios wait-for agent-message -w "$TUIOS_PANE_ID" --timeout <ms>` with `run_in_background`, end the turn; its end wakes you. Then `read-agent-messages … --unread` and start it again |
 | Ask Greg | the worker's own `AskUserQuestion`, never `tuios ask-human` |
 | Press keys | `tuios send-keys -s <s> -w <w> Enter` (several per call: `Down Down Enter`) |
 | Type without running | `tuios send-text -s <s> -w <w> 'text'` (trailing newline runs it) |
