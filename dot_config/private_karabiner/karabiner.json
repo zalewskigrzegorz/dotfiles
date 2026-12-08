@@ -87,7 +87,7 @@
             ]
           },
           {
-            "description": "Laptop keyboard long-press, same as the Dygma superkeys: hold a = ą, hold e = ę (a/e typed at once, after 250 ms replaced by backspace + ⌥+letter on the Polish Pro layout). Built-in keyboard only; shift/caps give Ą/Ę, other modifiers pass through (⌥a, ⌘a)",
+            "description": "Laptop keyboard long-press, same as the Dygma superkeys: hold a e l z x o s c n = ą ę ł ż ź ó ś ć ń (the letter typed at once, after 250 ms replaced by backspace + ⌥+letter on the Polish Pro layout). Built-in keyboard only; shift/caps give Ą/Ę, other modifiers pass through (⌥a, ⌘a)",
             "manipulators": [
               {
                 "type": "basic",
@@ -102,6 +102,62 @@
                 "from": { "key_code": "e", "modifiers": { "optional": ["shift", "caps_lock"] } },
                 "to": [{ "key_code": "e" }],
                 "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "e", "modifiers": ["left_option"], "repeat": false }],
+                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              },
+              {
+                "type": "basic",
+                "from": { "key_code": "l", "modifiers": { "optional": ["shift", "caps_lock"] } },
+                "to": [{ "key_code": "l" }],
+                "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "l", "modifiers": ["left_option"], "repeat": false }],
+                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              },
+              {
+                "type": "basic",
+                "from": { "key_code": "z", "modifiers": { "optional": ["shift", "caps_lock"] } },
+                "to": [{ "key_code": "z" }],
+                "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "z", "modifiers": ["left_option"], "repeat": false }],
+                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              },
+              {
+                "type": "basic",
+                "from": { "key_code": "x", "modifiers": { "optional": ["shift", "caps_lock"] } },
+                "to": [{ "key_code": "x" }],
+                "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "x", "modifiers": ["left_option"], "repeat": false }],
+                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              },
+              {
+                "type": "basic",
+                "from": { "key_code": "o", "modifiers": { "optional": ["shift", "caps_lock"] } },
+                "to": [{ "key_code": "o" }],
+                "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "o", "modifiers": ["left_option"], "repeat": false }],
+                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              },
+              {
+                "type": "basic",
+                "from": { "key_code": "s", "modifiers": { "optional": ["shift", "caps_lock"] } },
+                "to": [{ "key_code": "s" }],
+                "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "s", "modifiers": ["left_option"], "repeat": false }],
+                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              },
+              {
+                "type": "basic",
+                "from": { "key_code": "c", "modifiers": { "optional": ["shift", "caps_lock"] } },
+                "to": [{ "key_code": "c" }],
+                "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "c", "modifiers": ["left_option"], "repeat": false }],
+                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              },
+              {
+                "type": "basic",
+                "from": { "key_code": "n", "modifiers": { "optional": ["shift", "caps_lock"] } },
+                "to": [{ "key_code": "n" }],
+                "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "n", "modifiers": ["left_option"], "repeat": false }],
                 "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
                 "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
               }
