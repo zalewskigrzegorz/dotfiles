@@ -128,7 +128,7 @@ case "$cmd" in
     while IFS=$'\t' read -r id model task; do
       judge "$id"
       if [ "$verdict" = gone ]; then drop "$id"; continue; fi
-      printf '%s | %s | %s | ctx %s%% | %s | %s | -> %s%s\n' "${id:0:8}" "$sess" "$state" "$ctx" "$model" "$task" "$verdict" "${note:+ ($note)}"
+      printf '%s | %s | %s | ctx %s%% | %s | %s | -> %s%s | tuios://window/%s\n' "${id:0:8}" "$sess" "$state" "$ctx" "$model" "$task" "$verdict" "${note:+ ($note)}" "$id"
     done < <(cat "$f")
     echo "$(live) live, cap $cap"
     ;;

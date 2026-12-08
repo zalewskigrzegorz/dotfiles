@@ -37,21 +37,29 @@ if [ "${TUIOS_ENV:-}" = "1" ] && [ -n "${TUIOS_PANE_ID:-}" ]; then
       [ -n "${ORCH_GROUP:-}" ] && exit 0  # a preset-started orchestrator process
       [ -n "$("$(dirname "$0")/orch-group" --pane "$TUIOS_PANE_ID" 2>/dev/null)" ] && exit 0  # the registered one
     fi
-    t=""
+    t=""; wn=""; orch=0
     if [ "$text" != "--clear" ]; then
       # Trim to keep the tab strip / rail scannable. Tune via CLAUDE_TUIOS_TITLE_MAX.
       max="${CLAUDE_TUIOS_TITLE_MAX:-30}"
-      t="${text#ORCH }"
+      t="${text#ORCH }"; full="$t"
       # g-orch's pane (meta role=orch, bin/tuios-orch --mark) says so first in its tab and rail row.
       # ORCH_MARK=1 from --mark: the meta it just wrote may not read back yet.
       { [ "${ORCH_MARK:-}" = 1 ] ||
         tuios get-agent-state -w "$TUIOS_PANE_ID" --json 2>/dev/null | jq -e '.meta.role == "orch"' >/dev/null 2>&1; } &&
-        t="ORCH $t"
+        { t="ORCH $t"; orch=1; }
       [ "${#t}" -gt "$max" ] && t="${t:0:$((max - 1))}…"
+      # The board's search reads this name; pr-band's meta pr (`#123 draft`) rides along as " #123".
+      pr=$(tuios get-agent-state -w "$TUIOS_PANE_ID" --json 2>/dev/null | jq -r '.meta.pr // empty' | sed -nE 's/^#([0-9]+).*/\1/p')
+      wn="$t"
+      if [ -n "$pr" ] && [ "$orch" = 0 ]; then
+        s=" #$pr"; room=$((max - ${#s})); wn="$full"
+        [ "${#wn}" -gt "$room" ] && wn="${wn:0:$((room - 1))}…"
+        wn="$wn$s"
+      fi
     fi
     # The rail's agent row draws the window name, which workctl set to "claude review".
     # An empty name hands it back to the program's own title.
-    tuios set-window -w "$TUIOS_PANE_ID" --name "$t" >/dev/null 2>&1 || true
+    tuios set-window -w "$TUIOS_PANE_ID" --name "$wn" >/dev/null 2>&1 || true
     ws=$(tuios get-window "$TUIOS_PANE_ID" --json 2>/dev/null | jq -r '.workspace // empty' 2>/dev/null)
     if [ -n "$ws" ]; then
       if [ -z "$t" ]; then

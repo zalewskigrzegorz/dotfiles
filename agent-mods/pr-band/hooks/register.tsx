@@ -31,8 +31,29 @@ async function railMeta($: EngineInterface, pairs: string[]) {
   await $.process.run(['tuios', 'set-agent-meta', '-w', pane, '--source', 'greg', ...pairs], { timeoutMs: 5_000 })
 }
 
+// The board's search reads the window name, not the rail meta, so the PR number rides in the name
+// too (os-title keeps it across Haiku titles). Same 30-char cap as os-title.
+const NAME_MAX = 30
+let naming: Promise<unknown> = Promise.resolve()
+// One at a time: poll and session.start both call it, and both would read the name before either writes.
+const railName = ($: EngineInterface, rail: string) => (naming = naming.catch(() => {}).then(() => setName($, rail)))
+async function setName($: EngineInterface, rail: string) {
+  const pane = await $.env.get('TUIOS_PANE_ID')
+  if (!pane) return
+  const got = await $.process.run(['tuios', 'get-window', pane, '--json'], { timeoutMs: 5_000 })
+  const name: string = JSON.parse(got.stdout).custom_name ?? ''
+  const base = name.replace(/ #\d+$/, '')
+  if (!base || base.startsWith('ORCH ')) return
+  const num = /^#(\d+)/.exec(rail)?.[1]
+  const suffix = num ? ` #${num}` : ''
+  const room = NAME_MAX - suffix.length
+  const next = (base.length > room ? `${base.slice(0, room - 1)}…` : base) + suffix
+  if (next !== name) await $.process.run(['tuios', 'set-window', '-w', pane, '--name', next], { timeoutMs: 5_000 })
+}
+
 async function sendRail($: EngineInterface) {
   await railMeta($, railSent === undefined ? [] : [`pr=${railSent}`])
+  if (railSent !== undefined) await railName($, railSent)
 }
 
 // Failure screenshots sit in blob-report-* → report.zip → resources/*.png.
@@ -104,6 +125,7 @@ export const register: Register = on => {
       if (rail !== undefined && rail !== railSent) {
         railSent = rail
         void railMeta($, [`pr=${rail}`]).catch(() => {})
+        void railName($, rail).catch(() => {})
       }
       const before = await read($, pr)
       await update($, pr, () => now)

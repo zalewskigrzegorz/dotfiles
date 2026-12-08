@@ -147,7 +147,7 @@ resume. `scripts/crew migrate` once splits the old global file:
 
 ```bash
 scripts/crew add [--grants <list>] <window-id> <model> <task in a few words>
-scripts/crew ls                  # id | session | state | ctx | model | task | -> verdict (needs-you: its last message asks Greg)
+scripts/crew ls                  # id | session | state | ctx | model | task | -> verdict (needs-you: its last message asks Greg) | tuios://window/<full id>
 scripts/crew reap [--dry-run]    # closes finished workers, removes their clean pushed worktrees
 scripts/crew keep <window-id>    # Greg said "zostawiamy": reap skips it, the cap ignores it
 scripts/crew resume <window-id> '<prompt>'   # answer a worker's popup: close + --resume with the prompt
@@ -363,6 +363,12 @@ data), then start the watcher again.
   then one browsentic read or screenshot.
 - Greg hears from you when a result needs his decision, an agent is blocked on
   what only he knows, or all is done. Not per window.
+- **Every worker you name to Greg carries its link**, a bare `tuios://window/<full window id>`
+  (last column of `crew ls`; `list-agents --json` `window_id` for a non-crew window), after the
+  name or task, on the same line. tuios turns it into a jump: ctrl+click or shift+click switches
+  session and focuses the window (no Ghostty scheme involved; the id must be >= 8 characters and
+  unique). Not markdown `[x](tuios://…)`: the bare URL needs no renderer. A closed or `/clear`ed
+  worker's window id is gone: no link for it.
 - **Any sentence about an agent's state, in any turn, rests on a `crew ls` read in that turn.** "Pracuje" only for `busy`; `needs-you` = "czeka na Ciebie"; `unpushed` = "skończył, nic nie wypchnięte, N plików" (4770e180: "pracuje dalej" said while `needs-you`; a `done` agent with 14 dirty files called working).
 - Every wake-up and "co z agentami": one line per agent from `crew ls`, state
   and what it waits on. When all wait on Greg, that is the first sentence
