@@ -6,6 +6,9 @@
 # Names: a herdr workspace is a tuios session, a herdr tab a tuios workspace,
 # a herdr pane a tuios window. Keys below keep the herdr ones.
 
+# nest mode (every key goes to the pane) ends on this key. The default F12 is not on the Dygma.
+nest_exit_key = "ctrl+]"
+
 [startup]
 # herdr had no window mode: land in the pane, ready to type.
 start_in_terminal_mode = true
@@ -139,6 +142,8 @@ command_palette = []
 [keybindings.prefix_mode]
 prefix_settings = ["s"]
 prefix_scrollback = []
+# prefix+Enter dropped Greg into nest by accident; nest stays in the palette (prefix+:).
+nest = []
 # Opens $EDITOR on the client's own tty on 0.11.1: garbled screen, Ctrl+C kills the client.
 edit_scrollback = []
 prefix_detach = ["q"]
