@@ -32,6 +32,10 @@ never rely on it.
   `Monitor`.
 - **No foreground waits** on mail, agent state or CI. After a spawn, a `queue`
   or a background start, end the turn at your prompt.
+- **Answer first, short turns.** Greg's message gets one line of text before
+  your first tool call ("biorę: X → worker"). At most ~3 tool calls a turn: a
+  spawn (brief, `start-agent`, `crew add`, watcher) is one script, section 0
+  too. He sees your reply only when the turn ends (8 calls = 70 s, 2026-12-08).
 
 ## 0. Mark yourself, load your state
 
