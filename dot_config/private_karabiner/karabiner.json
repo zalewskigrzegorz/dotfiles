@@ -8,14 +8,27 @@
       "complex_modifications": {
         "rules": [
           {
-            "description": "Caps: tap = ctrl+space (tuios), hold = ctrl+cmd+l (Gzyms leader, same as the Dygma Windows key)",
+            "description": "Built-in keyboard, same as the Dygma Windows key: Caps tap = ctrl+cmd+l (Gzyms leader), hold = ctrl+cmd+/ (Wooshy)",
             "manipulators": [
               {
                 "type": "basic",
                 "from": { "key_code": "caps_lock", "modifiers": { "optional": ["any"] } },
+                "to_if_alone": [{ "key_code": "l", "modifiers": ["left_control", "left_command"] }],
+                "to_if_held_down": [{ "key_code": "slash", "modifiers": ["left_control", "left_command"], "repeat": false }],
+                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250, "basic.to_if_alone_timeout_milliseconds": 250 },
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              }
+            ]
+          },
+          {
+            "description": "Built-in keyboard, same as the Dygma prefix key: right Option tap = ctrl+space (tuios prefix), hold stays Option (alt chords, ⌥a/⌥e)",
+            "manipulators": [
+              {
+                "type": "basic",
+                "from": { "key_code": "right_option", "modifiers": { "optional": ["any"] } },
+                "to": [{ "key_code": "right_option", "lazy": true }],
                 "to_if_alone": [{ "key_code": "spacebar", "modifiers": ["left_control"] }],
-                "to_if_held_down": [{ "key_code": "l", "modifiers": ["left_control", "left_command"], "repeat": false }],
-                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250, "basic.to_if_alone_timeout_milliseconds": 250 }
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
               }
             ]
           },
@@ -69,6 +82,27 @@
                 "type": "basic",
                 "from": { "simultaneous": [{ "key_code": "f" }, { "key_code": "j" }] },
                 "to": [{ "key_code": "escape" }],
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              }
+            ]
+          },
+          {
+            "description": "Laptop keyboard long-press, same as the Dygma superkeys: hold a = ą, hold e = ę (a/e typed at once, after 250 ms replaced by backspace + ⌥+letter on the Polish Pro layout). Built-in keyboard only; shift/caps give Ą/Ę, other modifiers pass through (⌥a, ⌘a)",
+            "manipulators": [
+              {
+                "type": "basic",
+                "from": { "key_code": "a", "modifiers": { "optional": ["shift", "caps_lock"] } },
+                "to": [{ "key_code": "a" }],
+                "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "a", "modifiers": ["left_option"], "repeat": false }],
+                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+              },
+              {
+                "type": "basic",
+                "from": { "key_code": "e", "modifiers": { "optional": ["shift", "caps_lock"] } },
+                "to": [{ "key_code": "e" }],
+                "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "e", "modifiers": ["left_option"], "repeat": false }],
+                "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
                 "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
               }
             ]
