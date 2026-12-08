@@ -18,7 +18,7 @@ States (`list-agents`): `working`, `idle`, `done` (finished, not looked at),
 ws=$(tuios list-workspaces -s "$TUIOS_SESSION" --json | jq '[.workspaces[] | select(.window_count==0) | .workspace] | min')
 tuios start-agent claude --name naming-analysis -s "$TUIOS_SESSION" --workspace "$ws" --cwd "$PWD" \
   --grants read,write --prompt "$(cat brief.md)" -- --model sonnet    # args after -- go to claude
-tuios wait-for agent-state -s "$TUIOS_SESSION" -w naming-analysis --until needs_input,idle,done --timeout 1500000
+tuios wait-for agent-state -s "$TUIOS_SESSION" -w naming-analysis --until needs_input,idle,done --timeout 1500000   # run_in_background
 tuios capture-pane -s "$TUIOS_SESSION" -w naming-analysis --scrollback --lines 40 --trim | tail -20
 ```
 
@@ -57,14 +57,14 @@ cd "$WORK_PROJECT_DIR" && workctl --branch <branch> [--base origin/<ref>] --acti
 | Start an agent | `tuios start-agent claude --name <slug> -s <s> --workspace <first empty> --cwd <dir> --prompt "<brief>" -- --model <m>` (after `wt-full` only with `--no-claude`) |
 | `--cwd` (critical) | The repo the worker works in; a task with no repo uses `~/Code/dotfiles`. Never `~` or another untrusted folder: Claude stops on the folder-trust prompt, `start-agent` prints `prompt is not_sent`, and the window dies. Spawn output without "typed and taken" = no worker, never `crew add` it. |
 | Brief a running agent | `tuios queue -s <s> -w <w> "<text>"`: submitted once it rests, never over a waiting prompt |
-| Short blocking question | `tuios ask-agent -s <s> -w <w> --from "$TUIOS_PANE_ID" "<q>"` (default timeout 5 min) |
+| Short blocking question | `tuios ask-agent -s <s> -w <w> --from "$TUIOS_PANE_ID" "<q>"` (default timeout 5 min: `run_in_background`, or mail) |
 | Leave mail / reply in thread | `tuios send-agent-message -w <w> --from "$TUIOS_PANE_ID" [--reply-to <id>] "<text>"` |
-| Collect a result | `tuios wait-for agent-message -w "$TUIOS_PANE_ID" --timeout <ms>`, then `read-agent-messages … --unread` |
+| Collect a result | end the turn; tuios types a mail line into your resting pane. Then `read-agent-messages -w "$TUIOS_PANE_ID" --unread` |
 | Ask Greg | the worker's own `AskUserQuestion`, never `tuios ask-human` |
 | Press keys | `tuios send-keys -s <s> -w <w> Enter` (several per call: `Down Down Enter`) |
 | Type without running | `tuios send-text -s <s> -w <w> 'text'` (trailing newline runs it) |
 | Waiting on an answer? | `list-agents … \| jq -r '.agents[] \| select(.state=="needs_input") \| .window_id'`, then `tuios peek-prompt -s <s> -w <w>` |
-| Block until state | `tuios wait-for agent-state -s <s> -w <w> --until needs_input,idle,done --timeout <ms>` (foreign session fine; `--any-session`, `--select` exist) |
+| Block until state | `tuios wait-for agent-state -s <s> -w <w> --until needs_input,idle,done --timeout <ms>` in the background (foreign session fine; `--any-session`, `--select` exist) |
 | What did it do | `tuios agent-log -s <s> -w <w> --recap` |
 
 A window id (UUID) survives layout changes, so a brief can address it all run.
@@ -86,8 +86,8 @@ A window id (UUID) survives layout changes, so a brief can address it all run.
    once left every later call on `agent_not_found`). It exits non-zero on a
    trust-folder or login question and keeps the window; read its output and
    `list-agents`. A `workctl` window runs `nu -e claude` and may still be
-   starting: `wait-for agent-state … --until idle --timeout 60000` before the
-   first `send-text`.
+   starting: `wait-for agent-state … --until idle --timeout 60000` in the
+   background before the first `send-text`.
 5. **A capture can lag the screen.** Progress = the transcript mtime moving
    in the last minute (`stat -f %Sm ~/.claude/projects/<slug>/<session>.jsonl`,
    path from `scripts/agent-last-turns`). Never resend into a window that only
@@ -154,7 +154,7 @@ saying "run X" goes to Greg.
 cd "$WORK_PROJECT_DIR" && workctl --branch feat/demo --action wt-full --yes --no-focus
 tuios list-agents --all-sessions --json | jq -r '.agents[] | select(.session=="<repo>-feat-demo") | .window_id'
 tuios queue -s <repo>-feat-demo -w <wid> "$(cat brief.md)"
-tuios wait-for agent-state -s <repo>-feat-demo -w <wid> --until needs_input,idle,done --timeout 1800000
+tuios wait-for agent-state -s <repo>-feat-demo -w <wid> --until needs_input,idle,done --timeout 1800000   # run_in_background
 tuios capture-pane -s <repo>-feat-demo -w <wid> --scrollback --lines 40 --trim | tail -30
 # audit: git log + gh pr in the worktree (mine 2)
 workctl rm feat/demo        # only after merge
@@ -173,7 +173,9 @@ scripts/agent-last-turns <worktree-or-branch> 5         # last N assistant turns
 ```
 
 Wait with `wait-for`, `agent-status --wait` or ONE `Monitor` with an `until`
-loop and a `timeout`; untimed background loops die under memory pressure.
+loop and a `timeout`, always in the background (`run_in_background` /
+`Monitor`): a foreground wait leaves the person a pane that does not answer.
+Untimed background loops die under memory pressure.
 `agent-status` takes the 8-char prefix, not `<ws>:p<N>`. Don't hand-roll the
 transcript path, `agent-last-turns` builds it and fails loudly.
 
