@@ -76,6 +76,9 @@ mode = "open"
 # One standing orchestrator per repo group, started by prefix+a (bin/tuios-orch, bin/orch-group).
 # respond cannot ride here: a preset never gives more than the starting pane holds, and a
 # key popup holds admin. bin/orch-grant-respond, run from Ghostty outside tuios, adds it.
+# Every add_dirs entry must be a trusted Claude Code project (claude started there once,
+# "Yes, I trust"): an --add-dir trust answer lasts one session, so an untrusted dir stops each
+# start on "Adding a new directory" until Greg answers it in the pane.
 [agents.presets.orch-work]
 agent = "claude"
 grants = ["admin"]
@@ -282,7 +285,8 @@ width = "90"
 height = "16"
 
 # The three standing orchestrators (work, gzyms, home), running or not: Enter focuses a
-# running one or starts a stopped one from its preset (bin/tuios-orch, bin/orch-group).
+# running one or starts a stopped one from its preset (bin/tuios-orch, bin/orch-group);
+# ctrl-r restarts a running one into a fresh Claude Code (tuios-orch --restart).
 # prefix+0 keeps "next item that needs you".
 [[keybindings.command]]
 key = "prefix+a"

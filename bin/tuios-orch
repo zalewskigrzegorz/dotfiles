@@ -4,7 +4,14 @@
 # here at start: a name or a task the agent takes on never changes it. One window per group.
 # Enter on a running one focuses it; on a stopped one starts it from its preset
 # [agents.presets.orch-<group>] in the group's home session. The focused session's group is first.
+# ctrl-r on a running one restarts it clean (same as --restart, asks first).
 #   --list   TSV "group<TAB>state<TAB>window_id" (state off and no id when it is not running)
+#   --restart <group> [--yes] [--dry-run]
+#            close the group's orchestrator window and start a fresh Claude Code from the preset:
+#            empty context, current skills, settings and CLAUDE.md. State files (crew.tsv,
+#            decisions.md, outbox) stay; its unread mail moves to the outbox and reaches the new
+#            pane at --mark. Refused while it works or waits on a prompt. The respond grant does
+#            not carry over (orch-grant-respond again).
 #   --mark   run from the orchestrator's own pane: meta role=orch orch=<group>, gold accent,
 #            session on top, window named "ORCH <name>", mail queued by orch-mail delivered. The group comes from the window name
 #            (it survives /exit + claude --continue), else from ORCH_GROUP set by the preset.
@@ -52,19 +59,74 @@ rows() {
   done
 }
 
-if [ "${1:-}" = "--list" ]; then rows; exit 0; fi
-
-pick=$(rows | while IFS=$'\t' read -r g st id; do printf '%s\t%s\t%s\t%s\n' "$g" "$id" "$("$og" --name "$g")" "$st"; done \
-  | fzf --delimiter=$'\t' --with-nth=3,4 --prompt='orch> ' --header='Enter: przejdź albo uruchom' --no-sort) || exit 0
-g=$(cut -f1 <<<"$pick"); id=$(cut -f2 <<<"$pick")
-IFS=$'\t' read -r s cwd <<<"$("$og" --home "$g")"
-if [ -z "$id" ]; then
-  # Not ready (a folder-trust prompt of its own) still prints the id first and keeps the pane.
-  out=$(tuios start-agent --preset "orch-$g" -s "$s" --name "$("$og" --name "$g")" --cwd "$cwd" --print-id 2>&1) || true
+start() { # group -> starts its orchestrator from the preset, registers and prints the window id
+  local g=$1 s cwd out id
+  IFS=$'\t' read -r s cwd <<<"$("$og" --home "$g")"
+  echo "Startuję $("$og" --name "$g")…" >&2
+  # --no-wait: a question of its own (folder trust) shows in its pane, the popup never blocks on it.
+  out=$(tuios start-agent --preset "orch-$g" -s "$s" --name "$("$og" --name "$g")" --cwd "$cwd" --no-wait --print-id 2>&1) || true
   id=$(printf '%s\n' "$out" | head -1)
-  [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { printf 'Nie wystartował orch-%s:\n%s\nEnter zamyka.' "$g" "$out"; read -r _; exit 1; }
+  [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { printf 'Nie wystartował orch-%s:\n%s\n' "$g" "$out" >&2; return 1; }
   "$og" --register "$g" "$id"
-  case "$out" in *"not ready"*) echo "ORCH czeka na twoją odpowiedź w swoim panelu (zaufanie do folderu)."; sleep 2 ;; esac
+  printf '%s\t%s\n' "$s" "$id"
+}
+
+restart() { # group yes dry -> closes the running orchestrator window, starts a fresh one
+  local g=$1 yes=$2 dry=$3 name id row s st unread a msgs n i f
+  name=$("$og" --name "$g")
+  id=$("$og" --window "$g")
+  [ -z "$id" ] || row=$(tuios list-agents --all --all-sessions --json | jq -r --arg id "$id" '(.agents // [])[] | select(.window_id == $id) | [.session, .state, (.unread // 0)] | @tsv' | head -1)
+  [ -n "${row:-}" ] || { echo "$name nie działa: nie ma czego restartować (Enter w prefix+a go uruchomi)" >&2; return 1; }
+  [ "$id" != "${TUIOS_PANE_ID:-}" ] || { echo "restart nie z wnętrza $name: prefix+a, ctrl-r" >&2; return 1; }
+  IFS=$'\t' read -r s st unread <<<"$row"
+  case "$st" in idle|done|errored) ;; *) echo "$name jest $st: restart dopiero gdy skończy turę" >&2; return 1 ;; esac
+  if [ "$dry" = 1 ]; then echo "dry-run: zamknąłbym $s/${id:0:8} ($st), $unread nieprzeczytanych do outboxa, start orch-$g"; return 0; fi
+  if [ "$yes" != 1 ]; then
+    printf 'Restart %s na czysto (%s nieprzeczytanych przejdzie do nowego)? [y/N] ' "$name" "$unread" >&2
+    read -r a; [ "$a" = y ] || { echo "nic nie zmienione" >&2; return 1; }
+  fi
+  if [ "$unread" -gt 0 ]; then
+    # Unread mail dies with its window (g-orch mechanics, mine 7): into the outbox, --mark delivers it.
+    msgs=$(tuios read-agent-messages -s "$s" -w "$id" --peek --unread --json --limit 100) || { echo "nie odczytałem poczty $name: nic nie zmienione" >&2; return 1; }
+    n=$(printf '%s' "$msgs" | jq '.messages | length')
+    [ "$n" -ge "$unread" ] || { echo "poczta $name: $n z $unread odczytanych, nic nie zmienione" >&2; return 1; }
+    mkdir -p "$state/$g/outbox"
+    for ((i = 0; i < n; i++)); do
+      f="$state/$g/outbox/$(date +%s)-$$-$(printf %03d "$i")"
+      printf '%s' "$msgs" | jq -r --argjson i "$i" '.messages[$i] | "\(.subject // "")\n[moved from the old ORCH window: \(.from_label // .from) \(.sent_at / 1e9 | floor | strflocaltime("%H:%M"))]\n\(.text)"' > "$f"
+    done
+  fi
+  tuios close-window -s "$s" "$id" >/dev/null
+  start "$g"
+}
+
+if [ "${1:-}" = "--list" ]; then rows; exit 0; fi
+state="${ORCH_STATE:-$HOME/.local/state/g-orch}"
+
+if [ "${1:-}" = "--restart" ]; then
+  g="${2:-}"; yes=0; dry=0
+  printf '%s\n' $("$og" --all) | grep -qx "$g" || { echo "usage: tuios-orch --restart <group> [--yes] [--dry-run]" >&2; exit 2; }
+  for a in "${@:3}"; do case "$a" in --yes) yes=1 ;; --dry-run) dry=1 ;; *) echo "unknown flag: $a" >&2; exit 2 ;; esac; done
+  out=$(restart "$g" "$yes" "$dry") || exit 1
+  [ "$dry" = 1 ] && { echo "$out"; exit 0; }
+  IFS=$'\t' read -r s id <<<"$out"
+  tuios switch-session "$s" >/dev/null 2>&1 || true   # no client (a script): nothing to focus
+  tuios focus-window -s "$s" "$id" >/dev/null 2>&1 || true
+  exit 0
+fi
+
+sel=$(rows | while IFS=$'\t' read -r g st id; do printf '%s\t%s\t%s\t%s\n' "$g" "$id" "$("$og" --name "$g")" "$st"; done \
+  | fzf --delimiter=$'\t' --with-nth=3,4 --prompt='orch> ' --header='Enter: przejdź albo uruchom · ctrl-r: restart na czysto' --no-sort --expect=ctrl-r) || exit 0
+key=$(sed -n 1p <<<"$sel"); pick=$(sed -n 2p <<<"$sel")
+[ -n "$pick" ] || exit 0
+g=$(cut -f1 <<<"$pick"); id=$(cut -f2 <<<"$pick")
+fail() { printf 'Enter zamyka.'; read -r _; exit 1; }
+if [ -z "$id" ]; then
+  out=$(start "$g") || fail
+  IFS=$'\t' read -r s id <<<"$out"
+elif [ "$key" = ctrl-r ]; then
+  out=$(restart "$g" 0 0) || fail
+  IFS=$'\t' read -r s id <<<"$out"
 else
   s=$(tuios list-agents --all --all-sessions --json | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | .session')
 fi

@@ -31,7 +31,12 @@ text="$1"
 
 id=$("$og" --window "$g")
 sess=""
-[ -z "$id" ] || sess=$(tuios list-agents --all --all-sessions --json | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | .session' | head -1)
+if [ -n "$id" ]; then
+  agents=$(tuios list-agents --all --all-sessions --json)
+  # A pane without admin gets no agents for --all-sessions: its own session is all it can reach.
+  [ "$(printf '%s' "$agents" | jq '.agents != null')" = true ] || agents=$(tuios list-agents --all --json)
+  sess=$(printf '%s' "$agents" | jq -r --arg id "$id" '(.agents // [])[] | select(.window_id == $id) | .session' | head -1)
+fi
 if [ -n "$sess" ]; then
   args=(); [ -z "$subj" ] || args=(--subject "$subj")
   # Same session: the pane may send as itself (read,write is enough); another one has no sender (admin).

@@ -22,6 +22,13 @@ preset sets it at launch) and from the registry `prefix+a` writes:
 `orch-group --pane "$TUIOS_PANE_ID"` prints your group. No task, rename or
 `/clear` changes that. Never rename your pane or session yourself.
 
+**Clean restart** (fresh context, current skills, settings and CLAUDE.md) is Greg's:
+`prefix+a`, `ctrl-r` on your row, or `tuios-orch --restart <group>` from another
+pane. It keeps your registry slot and name, your state files survive, your
+unread mail moves to the outbox and reaches the new pane at step 1. It refuses
+while you are `working` or on a prompt and from inside your own pane: never
+restart yourself. The new pane has no `respond` (step 4 again).
+
 1. `tuios-orch --mark`: meta `role=orch orch=<group>`, the gold session
    accent and the sticky name `ORCH <name>`. A refusal means this pane is no
    orchestrator (not in the registry, no `ORCH_GROUP`) or the group's
@@ -53,8 +60,8 @@ settles any doubt.
 
 - **Never touch another group's repo or task yourself.** A foreign item →
   `orch-mail <g> --subject '<slug>: …' '<text>'` (resolves the group's current window at send time and queues the mail while it is off; a pane id from an earlier `list-agents` goes stale when the orchestrator restarts, "mine 7"). To start an `off` one: `tuios start-agent --preset
-  orch-<g> -s <home session> --name "$(orch-group --name <g>)" --cwd <home cwd>`,
-  values from `orch-group --home <g>`. Then one line to Greg: "<item> →
+  orch-<g> -s <home session> --name "$(orch-group --name <g>)" --cwd <home cwd> --no-wait`,
+  values from `orch-group --home <g>` (`--no-wait`: a trust question of its own waits in its pane, not in your call). Then one line to Greg: "<item> →
   ORCH <g>". Greg may paste a mixed list into any orchestrator.
 - Two groups that touch talk to each other by mail, never through Greg.
 

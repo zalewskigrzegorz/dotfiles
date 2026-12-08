@@ -14,9 +14,11 @@ cat > "$TMP/bin/tuios" <<'EOF'
 #!/bin/sh
 echo "$*" >> "$LOG"
 case "$1" in
-  list-agents) cat "$AGENTS" ;;
+  list-agents) case "$*" in *all-sessions*) [ -n "${NOALL:-}" ] && echo '{}' || cat "$AGENTS" ;; *) cat "$AGENTS" ;; esac ;;
   ls) printf '%s' "[{\"name\":\"mono-feat\",\"worktree\":{\"repo_root\":\"$WORK_MONOREPO_DIR\"}},{\"name\":\"bazgroly\"}]" ;;
   get-window) printf '{"display_name":"%s"}' "$WINNAME" ;;
+  read-agent-messages) cat "$MSGS" ;;
+  start-agent) echo 11111111-2222-3333-4444-555555555555 ;;
 esac
 EOF
 chmod +x "$TMP/bin/tuios"
@@ -75,11 +77,48 @@ echo '{"agents":[]}' > "$AGENTS"   # the orchestrator was restarted: old1 is gon
 "$om" home --subject 'late' 'body two' | grep -q queued || fail "#g not queued"
 grep -q send-agent-message "$LOG" && fail "#g must not send to a dead window"
 "$om" nope x 2>/dev/null && fail "#g unknown group must refuse"
+# a pane without admin sees no other session: its own session's list still finds the window
+cat > "$AGENTS" <<'J'
+{"agents":[{"session":"dotfiles","window_id":"old1","name":"x","state":"idle"}]}
+J
+: > "$LOG"
+NOALL=1 TUIOS_SESSION=dotfiles TUIOS_PANE_ID=me "$om" home 'own session' | grep -q "sent to" || fail "#g own-session fallback"
+grep -q "send-agent-message -s dotfiles -w old1 --from me own session" "$LOG" || fail "#g own-session send: $(cat "$LOG")"
+echo '{"agents":[]}' > "$AGENTS"
+: > "$LOG"
 : > "$LOG"
 TUIOS_PANE_ID=new2 TUIOS_SESSION=dotfiles WINNAME="x" "$SCRIPT" --mark >/dev/null 2>&1   # new pane, still not registered: refuses
 "$og" --register home new2
 TUIOS_PANE_ID=new2 TUIOS_SESSION=dotfiles WINNAME="x" "$SCRIPT" --mark || fail "#g mark"
 grep -q "send-agent-message -s dotfiles -w new2 --subject late" "$LOG" || fail "#g queued mail delivered by --mark: $(cat "$LOG")"
 [ -z "$(ls "$ORCH_STATE/home/outbox" 2>/dev/null)" ] || fail "#g outbox not emptied"
+
+# (h) --restart: refuses while it works; moves unread mail to the outbox, closes the window,
+#     starts the preset with --no-wait and registers the new window
+export MSGS="$TMP/msgs.json"
+"$og" --register home old3
+echo '{"agents":[{"session":"dotfiles","window_id":"old3","name":"ORCH home","state":"working","unread":0}]}' > "$AGENTS"
+: > "$LOG"
+"$SCRIPT" --restart home --yes 2>/dev/null && fail "#h must refuse while working"
+grep -q close-window "$LOG" && fail "#h closed a working orchestrator"
+echo '{"agents":[{"session":"dotfiles","window_id":"old3","name":"ORCH home","state":"idle","unread":2}]}' > "$AGENTS"
+TUIOS_PANE_ID=old3 "$SCRIPT" --restart home --yes 2>/dev/null && fail "#h must refuse from inside itself"
+"$SCRIPT" --restart home --dry-run | grep -q "dry-run" || fail "#h dry-run"
+grep -q close-window "$LOG" && fail "#h dry-run closed something"
+cat > "$MSGS" <<'J'
+{"messages":[{"subject":"w1: done","from_label":"w1","sent_at":1796692144072885000,"text":"result one"},
+             {"subject":"","from":"abc","sent_at":1796692164072885000,"text":"line a\nline b"}]}
+J
+: > "$LOG"
+"$SCRIPT" --restart home --yes >/dev/null 2>&1 || fail "#h restart exit: $(cat "$LOG")"
+grep -q "read-agent-messages -s dotfiles -w old3 --peek --unread" "$LOG" || fail "#h mail not peeked"
+grep -q "close-window -s dotfiles old3" "$LOG" || fail "#h old window not closed"
+grep -q "start-agent --preset orch-home .*--no-wait --print-id" "$LOG" || fail "#h preset start: $(cat "$LOG")"
+[ "$("$og" --window home)" = 11111111-2222-3333-4444-555555555555 ] || fail "#h new window not registered"
+[ "$(ls "$ORCH_STATE/home/outbox" | wc -l | tr -d ' ')" = 2 ] || fail "#h outbox count"
+first=$(ls "$ORCH_STATE/home/outbox" | head -1)
+[ "$(head -1 "$ORCH_STATE/home/outbox/$first")" = "w1: done" ] || fail "#h subject first, oldest first"
+grep -qx "result one" "$ORCH_STATE/home/outbox/$first" || fail "#h body"
+"$SCRIPT" --restart nope 2>/dev/null && fail "#h unknown group"
 
 echo PASS
