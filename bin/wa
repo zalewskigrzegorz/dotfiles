@@ -76,8 +76,16 @@ def "main read" [chat: string, --since: duration = 1day, --limit: int = 50] {
 def "main send" [chat: string, text: string, --quote: string] {
     let jid = (resolve $chat)
     let body = if $quote == null { { number: $jid, message: $text } } else { { number: $jid, message: $text, quotedMessageId: $quote } }
+    let failed_before = (gw GET /status).stats.failed
     let r = (gw POST /send_message $body)
-    print $"Sent ✓ to ($jid) \(id ($r.id? | default '?'))"
+    # The gateway answers "sent" before the server acks; a rejection (e.g. 479) only bumps stats.failed later.
+    sleep 6sec
+    let st = (gw GET /status).stats
+    if $st.failed > $failed_before {
+        print --stderr $"wa: WhatsApp rejected the message to ($jid) \(id ($r.id? | default '?')): ($st.last_error_reason? | default 'unknown')"
+        exit 4
+    }
+    print $"Sent ✓ to ($jid) \(id ($r.id? | default '?'), no rejection within 6 s)"
 }
 
 def main [] {
