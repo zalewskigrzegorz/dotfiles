@@ -1,0 +1,45 @@
+#!/usr/bin/env nu
+# wa-meme — send the clipboard image to the "Rak Premium" WhatsApp group.
+# The gateway only sends images from a URL, so the PNG goes to drop first and the
+# gateway fetches it over lab_network (http://drop:3923). Sending goes through `wa image`.
+# shortcut: uploads stay on drop (no retention there), delete by hand in its UI when it fills up.
+
+const CHAT = "Rak Premium"
+
+# Same clipboard read as wife-send: the clipboard's own PNG/TIFF bytes, not pngpaste (gAMA bug).
+const CLIP_JXA = r#'ObjC.import("AppKit");
+function run(argv) {
+  const pb = $.NSPasteboard.generalPasteboard;
+  for (const t of ["public.png", "public.tiff"]) {
+    const d = pb.dataForType(t);
+    if (!d.isNil() && d.writeToFileAtomically(argv[0], true)) return t;
+  }
+  return "";
+}'#
+
+def main [--note: string = ""] {
+    let tmp_raw = $"/tmp/wa-meme-(random uuid)"
+    let tmp_img = $"($tmp_raw).png"
+    let has_image = (do { ^osascript -l JavaScript -e $CLIP_JXA $tmp_raw } | complete | get stdout | str trim | is-not-empty)
+    if not $has_image {
+        print --stderr "wa-meme: no image in the clipboard"
+        exit 1
+    }
+    do { ^sips -s format png --matchTo "/System/Library/ColorSync/Profiles/sRGB Profile.icc" $tmp_raw --out $tmp_img } | complete | ignore
+    try { rm $tmp_raw } catch { null }
+    if not ($tmp_img | path exists) {
+        print --stderr "wa-meme: image conversion failed"
+        exit 4
+    }
+    # Trailing slash before ? is required: without it copyparty overwrites a file named after the last path segment.
+    let up = (do { ^curl -sS --fail -F $"f=@($tmp_img)" "https://drop.mrglaszki.com/?want=url" } | complete)
+    try { rm $tmp_img } catch { null }
+    let url = ($up.stdout | str trim)
+    if $up.exit_code != 0 or not ($url | str starts-with "https://drop.mrglaszki.com/") {
+        print --stderr $"wa-meme: drop upload failed: ($up.stderr | str trim) ($url)"
+        exit 3
+    }
+    let inner = ($url | str replace "https://drop.mrglaszki.com/" "http://drop:3923/")
+    ^wa image $CHAT $inner --caption $note
+    exit $env.LAST_EXIT_CODE
+}

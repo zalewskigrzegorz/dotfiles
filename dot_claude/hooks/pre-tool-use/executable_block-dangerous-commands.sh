@@ -115,8 +115,8 @@ if contains_cmd '(^|[;&|(]|[[:space:]])sudo([[:space:]]|$)'; then
   emit_guard "sudo — elevated privileges."
 fi
 
-# ── WhatsApp: every send asks (bin/wa send, bin/wa-meme post as Greg) ──
-if contains_cmd '(^|[;&|(/"'"'"']|[[:space:]])wa([[:space:]]+send|-meme)([[:space:]]|$)'; then
+# ── WhatsApp: every send asks (bin/wa send/image, bin/wa-meme post as Greg) ──
+if contains_cmd '(^|[;&|(/"'"'"']|[[:space:]])wa([[:space:]]+(send|image)|-meme)([[:space:]]|$)'; then
   emit_guard "WhatsApp send: a message goes out as Greg. Check the target and the exact text."
 fi
 

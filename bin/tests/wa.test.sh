@@ -14,6 +14,7 @@ cmd="${@: -1}"; echo "$cmd" >> "$REC"; body=$(cat)
 case "$cmd" in
   */chats/messages) printf '%s' "$body" > "$TMP_BODY"; cat "$FIX_MSGS" ;;
   */chats) echo '[{"jid":"111@s.whatsapp.net","name":"Anna Nowak"},{"jid":"222@s.whatsapp.net","name":"Anna Kowalska"},{"jid":"333@g.us","name":"Rak Premium"}]' ;;
+  */send_image) printf '%s' "$body" > "$TMP_BODY"; echo '{"status":"sent","id":"IMG1"}' ;;
   */send_message) printf '%s' "$body" > "$TMP_BODY"; echo '{"status":"sent","id":"MSG1"}'; if [ -n "${REJECT:-}" ]; then echo 1 > "$TMP/failed"; fi ;;
   */status) echo "{\"stats\":{\"failed\":$(cat "$TMP/failed" 2>/dev/null || echo 0),\"last_error_reason\":\"Server rejection (479)\"}}" ;;
 esac
@@ -27,7 +28,7 @@ cat >"$TMP/msgs.json" <<EOF
 ]}
 EOF
 export REC="$TMP/rec" TMP_BODY="$TMP/body" FIX_MSGS="$TMP/msgs.json" TMP
-run() { : > "$REC"; rm -f "$TMP/failed"; PATH="$TMP:$PATH" nu "$SCRIPT" "$@" 2>&1; }
+run() { : > "$REC"; rm -f "$TMP/failed"; WA_ACK_WAIT_SEC=0 PATH="$TMP:$PATH" nu "$SCRIPT" "$@" 2>&1; }
 
 out=$(run read 'rak premium' --since 1day); rc=$?
 [ "$rc" = 0 ] || { echo "FAIL #1 rc=$rc: $out"; exit 1; }
@@ -54,5 +55,9 @@ out=$(FAIL=1 run send 333@g.us 'x'); rc=$?
 out=$(REJECT=1 run send 333@g.us 'x'); rc=$?
 [ "$rc" = 4 ] || { echo "FAIL #5 server rejection must exit 4, got $rc: $out"; exit 1; }
 echo "$out" | grep -q 479 || { echo "FAIL #5 rejection reason missing"; exit 1; }
+
+out=$(run image 'rak premium' http://drop:3923/x.png --caption hi); rc=$?
+[ "$rc" = 0 ] || { echo "FAIL #6 rc=$rc: $out"; exit 1; }
+jq -e '.number == "333@g.us" and .url == "http://drop:3923/x.png" and .caption == "hi"' "$TMP_BODY" >/dev/null || { echo "FAIL #6 bad image body"; cat "$TMP_BODY"; exit 1; }
 
 echo PASS

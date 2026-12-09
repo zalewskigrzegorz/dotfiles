@@ -24,6 +24,7 @@ expression: `WORKSPACE_DIR`, `WORK_COMPANY`, and `WORK_MAIN_PROJECT`.
 - `navi-cheatsheets-nu.nu` - search Navi cheatsheets from Raycast.
 - `resolve-email-alias.sh` - map `maksim009+<tag>@gmail.com` to `<tag>@zinsoft.bulc.club` (argument or clipboard).
 - `run-e2e-on-github.sh` - trigger GitHub E2E by toggling the `run_e2e` label.
+- `send-to-rak.sh` - send the clipboard image to the Rak Premium WhatsApp group (`bin/wa-meme`). On the iPhone use WhatsApp in the normal share sheet.
 
 ## MCP on macOS (Raycast, no repo)
 

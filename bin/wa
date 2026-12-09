@@ -2,7 +2,7 @@
 # wa — read and send Greg's WhatsApp through the whatsapp-gw gateway on the lab
 # (home-lab services/whatsapp). The API token never leaves the lab: each call is
 # ssh + curl there, and the JSON body travels over stdin, so message text needs no quoting.
-# `wa send` is guarded: block-dangerous-commands.sh asks Greg before every send.
+# `wa send` and `wa image` are guarded: block-dangerous-commands.sh asks Greg before every send.
 
 const GW = 'T=$(grep "^API_TOKEN=" /opt/homelab/services/whatsapp/.env | cut -d= -f2-); curl -sS --fail-with-body -H "X-Auth-Token: $T" -H "Content-Type: application/json"'
 
@@ -72,22 +72,33 @@ def "main read" [chat: string, --since: duration = 1day, --limit: int = 50] {
     | last $limit
 }
 
-# Sends text as Greg. --quote replies to a message id from `wa read`.
-def "main send" [chat: string, text: string, --quote: string] {
-    let jid = (resolve $chat)
-    let body = if $quote == null { { number: $jid, message: $text } } else { { number: $jid, message: $text, quotedMessageId: $quote } }
+def send-checked [jid: string, path: string, body: record] {
     let failed_before = (gw GET /status).stats.failed
-    let r = (gw POST /send_message $body)
+    let r = (gw POST $path $body)
     # The gateway answers "sent" before the server acks; a rejection (e.g. 479) only bumps stats.failed later.
-    sleep 6sec
+    # 6 s missed a 479 on an image (2026-12-09), so wait longer. WA_ACK_WAIT_SEC=0 for tests.
+    sleep (($env.WA_ACK_WAIT_SEC? | default "20" | into int) * 1sec)
     let st = (gw GET /status).stats
     if $st.failed > $failed_before {
         print --stderr $"wa: WhatsApp rejected the message to ($jid) \(id ($r.id? | default '?')): ($st.last_error_reason? | default 'unknown')"
         exit 4
     }
-    print $"Sent ✓ to ($jid) \(id ($r.id? | default '?'), no rejection within 6 s)"
+    print $"Sent ✓ to ($jid) \(id ($r.id? | default '?'), no rejection within ($env.WA_ACK_WAIT_SEC? | default '20') s)"
+}
+
+# Sends text as Greg. --quote replies to a message id from `wa read`.
+def "main send" [chat: string, text: string, --quote: string] {
+    let jid = (resolve $chat)
+    let body = if $quote == null { { number: $jid, message: $text } } else { { number: $jid, message: $text, quotedMessageId: $quote } }
+    send-checked $jid /send_message $body
+}
+
+# Sends an image the gateway can fetch from <url> (e.g. http://drop:3923/x.png on lab_network).
+def "main image" [chat: string, url: string, --caption: string = ""] {
+    let jid = (resolve $chat)
+    send-checked $jid /send_image { number: $jid, url: $url, caption: $caption }
 }
 
 def main [] {
-    print "wa chats [filter] | wa groups [filter] | wa read <chat> [--since 2hr] [--limit 50] | wa send <chat> <text> [--quote <id>]"
+    print "wa chats [filter] | wa groups [filter] | wa read <chat> [--since 2hr] [--limit 50] | wa send <chat> <text> [--quote <id>] | wa image <chat> <url> [--caption x]"
 }
