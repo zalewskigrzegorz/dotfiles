@@ -1,0 +1,85 @@
+#!/usr/bin/env nu
+# wa — read and send Greg's WhatsApp through the whatsapp-gw gateway on the lab
+# (home-lab services/whatsapp). The API token never leaves the lab: each call is
+# ssh + curl there, and the JSON body travels over stdin, so message text needs no quoting.
+# `wa send` is guarded: block-dangerous-commands.sh asks Greg before every send.
+
+const GW = 'T=$(grep "^API_TOKEN=" /opt/homelab/services/whatsapp/.env | cut -d= -f2-); curl -sS --fail-with-body -H "X-Auth-Token: $T" -H "Content-Type: application/json"'
+
+def gw [method: string, path: string, body?: record] {
+    let data = if $body == null { "" } else { " --data-binary @-" }
+    let r = ($body | default {} | to json -r | ^ssh -o BatchMode=yes mrglaszki $"($GW) -X ($method)($data) http://127.0.0.1:8066($path)" | complete)
+    if $r.exit_code != 0 {
+        print --stderr $"wa: gateway ($path) failed: ($r.stdout | str trim) ($r.stderr | str trim)"
+        exit 3
+    }
+    $r.stdout | from json
+}
+
+# JID, phone number or a unique part of a chat name → JID.
+def resolve [chat: string] {
+    if ($chat | str contains "@") { return $chat }
+    if ($chat | str replace -a -r '[ +\-]' '' | str replace -r '^\d+$' '' | is-empty) {
+        return $"($chat | str replace -a -r '[ +\-]' '')@s.whatsapp.net"
+    }
+    let hits = (gw GET /chats | where { |c| ($c.name? | default "" | str contains -i $chat) })
+    match ($hits | length) {
+        1 => $hits.0.jid
+        0 => { print --stderr $"wa: no chat matches '($chat)', see wa chats"; exit 1 }
+        _ => { print --stderr $"wa: '($chat)' matches ($hits | length) chats: ($hits | get name | str join ', ')"; exit 1 }
+    }
+}
+
+def ts [m: record] {
+    let t = ($m.messageTimestamp? | default 0)
+    let s = if ($t | describe | str starts-with "record") { $t.low? | default 0 } else { $t | into int }
+    $s * 1_000_000_000 | into datetime
+}
+
+def text-of [m: record] {
+    let b = ($m.message? | default {})
+    let b = ($b.ephemeralMessage?.message? | default ($b.viewOnceMessage?.message? | default $b))
+    $b.conversation? | default $b.extendedTextMessage?.text? | default (
+        if ($b.imageMessage? != null) { $"[image] ($b.imageMessage.caption? | default '')" }
+        else if ($b.videoMessage? != null) { $"[video] ($b.videoMessage.caption? | default '')" }
+        else if ($b.audioMessage? != null) { "[audio]" }
+        else if ($b.documentMessage? != null) { $"[document] ($b.documentMessage.fileName? | default '')" }
+        else if ($b.stickerMessage? != null) { "[sticker]" }
+        else { $"[($b | columns | first 1 | str join '')]" })
+}
+
+def "main chats" [filter: string = ""] {
+    gw GET /chats | where { |c| ($c.name? | default "" | str contains -i $filter) } | select name jid
+}
+
+def "main groups" [filter: string = ""] {
+    gw GET /groups | where { |g| ($g.subject? | default "" | str contains -i $filter) } | select subject id participantsCount
+}
+
+# Messages of one chat, oldest first. The gateway keeps what arrived since pairing (max 7 days / 5000).
+def "main read" [chat: string, --since: duration = 1day, --limit: int = 50] {
+    let jid = (resolve $chat)
+    let cutoff = ((date now) - $since)
+    (gw POST /chats/messages { number: $jid, limit: 5000 }).messages
+    | each { |m| {
+        time: (ts $m)
+        from: (if ($m.key?.fromMe? | default false) { "me" } else { $m.pushName? | default ($m.key?.participant? | default $m.key?.remoteJid?) })
+        text: (text-of $m)
+        id: $m.key?.id?
+    } }
+    | where time >= $cutoff
+    | sort-by time
+    | last $limit
+}
+
+# Sends text as Greg. --quote replies to a message id from `wa read`.
+def "main send" [chat: string, text: string, --quote: string] {
+    let jid = (resolve $chat)
+    let body = if $quote == null { { number: $jid, message: $text } } else { { number: $jid, message: $text, quotedMessageId: $quote } }
+    let r = (gw POST /send_message $body)
+    print $"Sent ✓ to ($jid) \(id ($r.id? | default '?'))"
+}
+
+def main [] {
+    print "wa chats [filter] | wa groups [filter] | wa read <chat> [--since 2hr] [--limit 50] | wa send <chat> <text> [--quote <id>]"
+}

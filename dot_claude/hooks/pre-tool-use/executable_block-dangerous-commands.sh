@@ -115,6 +115,11 @@ if contains_cmd '(^|[;&|(]|[[:space:]])sudo([[:space:]]|$)'; then
   emit_guard "sudo — elevated privileges."
 fi
 
+# ── WhatsApp: every send asks (bin/wa send, bin/wa-meme post as Greg) ──
+if contains_cmd '(^|[;&|(/"'"'"']|[[:space:]])wa([[:space:]]+send|-meme)([[:space:]]|$)'; then
+  emit_guard "WhatsApp send: a message goes out as Greg. Check the target and the exact text."
+fi
+
 # ── Protected branch list ────────────────────────────────────────────────
 DEFAULT_BRANCHES="main,master"
 if GIT_DEFAULT=$(git config --get init.defaultBranch 2>/dev/null) && [ -n "$GIT_DEFAULT" ]; then
