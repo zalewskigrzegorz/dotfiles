@@ -1,0 +1,4 @@
+#!/bin/sh
+# PLANNOTATOR_BROWSER target: plannotator on macOS execs "<this> <url>" (path with "/" = program, not app name).
+# Opens the review page straight in Vimma's personal workspace, no OpenIn picker.
+exec "$(dirname "$0")/openin-vimma" personal "$@"
