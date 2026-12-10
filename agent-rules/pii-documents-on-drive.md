@@ -21,5 +21,6 @@ A topic with no folder → one line asking which existing folder.
 2. **bazgroly keeps the draft only**, as `.md` with personal fields as placeholders.
 3. **Report both paths**, each one complete absolute path, plus any placeholder still open.
 4. **Printing**: `lpstat -p -d`; no printer configured on this Mac → say so and give the `lp <path>` line. Never print on your own.
-5. Drive sync lags: `ls` the target once after writing, don't re-write on a first miss.
-6. **Scans and attachments of a family, court or notary case** (death certificate, court papers, rulings) go to `Dom/<folder>` or the session scratchpad, never bazgroly (5b71991d); its note holds no address, PESEL or third-party names. Before ending: `git -C ~/Code/personal/bazgroly ls-files | rg -i '\.(pdf|png|jpe?g)$'` shows nothing from this case.
+5. **Material to print** (slides, scans, notes) becomes a text PDF: extract or OCR the text, typeset A4 black on white, check with `pdftotext` that it is text and with one rendered page that nothing is cut off; never an image PDF of slides or scans (2026-12-10).
+6. Drive sync lags: `ls` the target once after writing, don't re-write on a first miss.
+7. **Scans and attachments of a family, court or notary case** (death certificate, court papers, rulings) go to `Dom/<folder>` or the session scratchpad, never bazgroly (5b71991d); its note holds no address, PESEL or third-party names. Before ending: `git -C ~/Code/personal/bazgroly ls-files | rg -i '\.(pdf|png|jpe?g)$'` shows nothing from this case.
