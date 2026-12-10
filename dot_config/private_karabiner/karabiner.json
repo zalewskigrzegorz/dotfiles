@@ -4,6 +4,12 @@
     {
       "name": "Default",
       "selected": true,
+      "devices": [
+        {
+          "identifiers": { "is_keyboard": true, "is_pointing_device": true, "product_id": 18, "vendor_id": 13807 },
+          "ignore": false
+        }
+      ],
       "virtual_hid_keyboard": { "keyboard_type_v2": "ansi" },
       "complex_modifications": {
         "rules": [
@@ -87,7 +93,7 @@
             ]
           },
           {
-            "description": "Laptop keyboard long-press, same as the Dygma superkeys: hold a e l z x o s c n = ą ę ł ż ź ó ś ć ń (the letter typed at once, after 250 ms replaced by backspace + ⌥+letter on the Polish Pro layout). Built-in keyboard only; shift/caps give Ą/Ę, other modifiers pass through (⌥a, ⌘a)",
+            "description": "Long-press on the laptop keyboard and the Dygma Defy over USB (vendor 13807, product 18), no firmware superkeys on the Dygma so no delay: hold a e l z x o s c n = ą ę ł ż ź ó ś ć ń (the letter typed at once, after 250 ms replaced by backspace + ⌥+letter on the Polish Pro layout). Other keyboards untouched; shift/caps give Ą/Ę, other modifiers pass through (⌥a, ⌘a)",
             "manipulators": [
               {
                 "type": "basic",
@@ -95,7 +101,7 @@
                 "to": [{ "key_code": "a" }],
                 "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "a", "modifiers": ["left_option"], "repeat": false }],
                 "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
-                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }, { "vendor_id": 13807, "product_id": 18 }] }]
               },
               {
                 "type": "basic",
@@ -103,7 +109,7 @@
                 "to": [{ "key_code": "e" }],
                 "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "e", "modifiers": ["left_option"], "repeat": false }],
                 "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
-                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }, { "vendor_id": 13807, "product_id": 18 }] }]
               },
               {
                 "type": "basic",
@@ -111,7 +117,7 @@
                 "to": [{ "key_code": "l" }],
                 "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "l", "modifiers": ["left_option"], "repeat": false }],
                 "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
-                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }, { "vendor_id": 13807, "product_id": 18 }] }]
               },
               {
                 "type": "basic",
@@ -119,7 +125,7 @@
                 "to": [{ "key_code": "z" }],
                 "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "z", "modifiers": ["left_option"], "repeat": false }],
                 "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
-                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }, { "vendor_id": 13807, "product_id": 18 }] }]
               },
               {
                 "type": "basic",
@@ -127,7 +133,7 @@
                 "to": [{ "key_code": "x" }],
                 "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "x", "modifiers": ["left_option"], "repeat": false }],
                 "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
-                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }, { "vendor_id": 13807, "product_id": 18 }] }]
               },
               {
                 "type": "basic",
@@ -135,7 +141,7 @@
                 "to": [{ "key_code": "o" }],
                 "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "o", "modifiers": ["left_option"], "repeat": false }],
                 "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
-                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }, { "vendor_id": 13807, "product_id": 18 }] }]
               },
               {
                 "type": "basic",
@@ -143,7 +149,7 @@
                 "to": [{ "key_code": "s" }],
                 "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "s", "modifiers": ["left_option"], "repeat": false }],
                 "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
-                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }, { "vendor_id": 13807, "product_id": 18 }] }]
               },
               {
                 "type": "basic",
@@ -151,7 +157,7 @@
                 "to": [{ "key_code": "c" }],
                 "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "c", "modifiers": ["left_option"], "repeat": false }],
                 "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
-                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }, { "vendor_id": 13807, "product_id": 18 }] }]
               },
               {
                 "type": "basic",
@@ -159,7 +165,7 @@
                 "to": [{ "key_code": "n" }],
                 "to_if_held_down": [{ "key_code": "delete_or_backspace" }, { "key_code": "n", "modifiers": ["left_option"], "repeat": false }],
                 "parameters": { "basic.to_if_held_down_threshold_milliseconds": 250 },
-                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }]
+                "conditions": [{ "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }, { "vendor_id": 13807, "product_id": 18 }] }]
               }
             ]
           }
