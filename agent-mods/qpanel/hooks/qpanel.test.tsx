@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import { nextDigit, parseAnswer, parseDecisions } from './register'
+import { nextDigit, parseAnswer, parseDecisions, plural } from './register'
 import type { Question } from '../types'
 
 const TOOL = 'mcp__qpanel__ask' as const
@@ -49,6 +49,32 @@ test('only a lone leading digit is an answer', () => {
   expect(parseAnswer('(7) jutro')).toEqual({ n: 7, rest: 'jutro' })
   expect(parseAnswer('1Password się wiesza')).toBe(null)
   expect(parseAnswer('2026 to rok')).toBe(null)
+})
+
+test('polish plurals', () => {
+  expect(plural(1, 'pytanie', 'pytania', 'pytań')).toBe('1 pytanie')
+  expect(plural(2, 'pytanie', 'pytania', 'pytań')).toBe('2 pytania')
+  expect(plural(5, 'pytanie', 'pytania', 'pytań')).toBe('5 pytań')
+  expect(plural(12, 'pytanie', 'pytania', 'pytań')).toBe('12 pytań')
+  expect(plural(22, 'pytanie', 'pytania', 'pytań')).toBe('22 pytania')
+})
+
+test('the band says loudly how many questions wait, in words, not digits', async ($, on) => {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>beneath</Text>
+  })
+  await start([$, on])
+  await $.tool.call({ tool: TOOL, action: 'add', question: 'A?' })
+  await $.tool.call({ tool: TOOL, action: 'add', question: 'B?' })
+  const props = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 6, bodyColumns: 120, scroll: { offset: 0, bodyRows: 6 }, view: {} }
+  const line = await $.ui.mount({ plugin: 'qpanel', component: 'AbovePrompt', props, surface: 'terminal' } as never)
+  const text = (await line.find({ type: 'Button', key: 'qpanel' }))?.text ?? ''
+  expect(text).toContain('2 PYTANIA CZEKAJĄ')
+  expect(text).toContain('1 decyzja dziś')
+  expect(text).not.toContain('(1)')
+  expect(await line.find({ type: 'Text', text: /beneath/ })).toBeDefined()
+  await line.unmount()
 })
 
 test("decisions keep today's lines and the reason with its pipes", () => {

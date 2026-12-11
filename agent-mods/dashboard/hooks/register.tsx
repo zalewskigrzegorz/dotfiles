@@ -141,7 +141,8 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
-        <Button key="dashboard" plain hotkey="o" label="dashboard" onPress={() => void toggle($)}>
+        {/* "o" is pr-band's open, and two plugins on one hotkey press neither. */}
+        <Button key="dashboard" plain hotkey="d" label="dashboard" onPress={() => void toggle($)}>
           <Text>🦄 </Text>
           {all.length > 0 && (
             // ◐ and ⧗ draw wider than their one cell: the space after each keeps the digit readable.
@@ -167,12 +168,11 @@ export const register: Register = on => {
             </Text>
           )}
           {(all.length > 0 || p !== null) && (n.standup > 0 || n.retro > 0) && sep}
-          {n.standup > 0 && <Text color={C.gold}> {n.standup} </Text>}
-          {n.retro > 0 && <Text color={C.lavender}>󰑓 {n.retro}</Text>}
+          {n.standup > 0 && <Text color={C.gold}>󰝖 {n.standup} </Text>}
+          {n.retro > 0 && <Text color={C.lavender}>󰋚 {n.retro}</Text>}
           {(running > 0 || failed > 0) && (all.length > 0 || p !== null || n.standup > 0 || n.retro > 0) && sep}
           {running > 0 && <Text color={C.cyan}>⚙ {running}</Text>}
           {failed > 0 && <Text color={C.red}> ✗{failed}</Text>}
-          <Text color={C.pink}>  ▸ details</Text>
         </Button>
         {below}
       </Box>
@@ -263,8 +263,8 @@ export const register: Register = on => {
         <Text bold>To do</Text>
         {n.standup === 0 && n.retro === 0 && <Text dimColor>nothing waiting</Text>}
         <Box>
-          {n.standup > 0 && <Button key="standup" plain hotkey="s" label={` standup (${n.standup})`} onPress={run('g-standup')} />}
-          {n.retro > 0 && <Button key="retro" plain hotkey="b" label={`󰑓 retro (${n.retro})`} onPress={run('retro-backlog')} />}
+          {n.standup > 0 && <Button key="standup" plain hotkey="s" label={`󰝖 standup (${n.standup})`} onPress={run('g-standup')} />}
+          {n.retro > 0 && <Button key="retro" plain hotkey="b" label={`󰋚 retro (${n.retro})`} onPress={run('retro-backlog')} />}
         </Box>
 
         <Text> </Text>

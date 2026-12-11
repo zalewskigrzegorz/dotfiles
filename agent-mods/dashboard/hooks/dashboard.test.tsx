@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { cleanChecks, failedLine, lastLine } from './register'
 
-const props = { hasSurvey: false, isWorking: false, maxRows: 6, bodyColumns: 120, scroll: { offset: 0, bodyRows: 6 }, view: {} }
+const props = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 6, bodyColumns: 120, scroll: { offset: 0, bodyRows: 6 }, view: {} }
 const LINE = { plugin: 'dashboard', component: 'AbovePrompt', props } as const
 const PANE = {
   plugin: 'dashboard',
@@ -39,7 +39,8 @@ test('one line sums up every mod, a press toggles one pane with all the details'
 
   const line = await $.ui.mount({ ...LINE, surface: 'terminal' })
   const text = (await line.find({ type: 'Button', key: 'dashboard' }))?.text ?? ''
-  for (const part of ['◐ 1 ⧗ 1 ✓ 1', '#7 ✓12', '✗1', '⏳2', 'dirty', ' 3', '󰑓 8']) expect(text).toContain(part)
+  for (const part of ['◐ 1 ⧗ 1 ✓ 1', '#7 ✓12', '✗1', '⏳2', 'dirty', '󰝖 3', '󰋚 8']) expect(text).toContain(part)
+  expect(text).not.toContain('details')
   expect(await line.find({ type: 'Text', text: /beneath/ })).toBeDefined()
   await line.press({ key: 'dashboard' })
   expect(panes).toEqual(['dashboard'])

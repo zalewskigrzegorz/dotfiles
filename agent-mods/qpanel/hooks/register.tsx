@@ -13,7 +13,7 @@ const POLL_MS = 30_000
 const KEEP_MS = 7 * 24 * 3600_000
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
 // Mocha Neon (docs/mocha-neon-palette.md).
-const C = { gold: '#FFD700', lavender: '#9580FF', pink: '#FF80BF', green: '#50FA7B' }
+const C = { base: '#1E1E2E', gold: '#FFD700', lavender: '#9580FF', pink: '#FF80BF', green: '#50FA7B' }
 
 const DESCRIPTION = `Registers a question for Greg in the side panel, with its context, so the chat carries one line.
 Call action=add before you ask Greg anything in prose: question (one sentence, at most 12 words), context (Markdown, 3-10 lines: what this is about, what you checked, what each option changes), options (up to 3 short labels, the recommended one first with "(poleca)"). The tool picks the digit (N) Greg answers with and tells you what to write in chat. At the Mac that is nothing at all: no "❓ (N)" line, no context, no options, because the band and the panel show them.
@@ -46,6 +46,12 @@ export function parseDecisions(md: string, day: string): Decision[] {
     .map(l => l.split('|').map(s => s.trim()))
     .filter(p => p.length >= 3)
     .map(([when = '', slug = '', decision = '', ...reason]) => ({ time: when.slice(11, 16), slug, decision, reason: reason.join(' | ') }))
+}
+
+// Polish plural: 1 pytanie, 2-4 pytania (not 12-14), 5+ pytań.
+export function plural(n: number, one: string, few: string, many: string) {
+  const form = n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many
+  return `${n} ${form}`
 }
 
 const openOnes = (all: readonly Question[]) => all.filter(q => q.status === 'open')
@@ -185,10 +191,15 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         <Button key="qpanel" plain hotkey="q" label="pytania" onPress={() => void toggle($)}>
-          {open.length > 0 && <Text color={C.gold}>? {open.map(q => `(${q.n})`).join(' ')}</Text>}
-          {open.length > 0 && today.length > 0 && <Text dimColor> │ </Text>}
-          {today.length > 0 && <Text color={C.lavender}>{today.length} decyzji dziś</Text>}
-          <Text color={C.pink}>  ▸ pytania</Text>
+          {open.length > 0 && (
+            <Text backgroundColor={C.gold} color={C.base} bold>
+              {' ● '}
+              {plural(open.length, 'PYTANIE CZEKA', 'PYTANIA CZEKAJĄ', 'PYTAŃ CZEKA')}{' '}
+            </Text>
+          )}
+          {open.length > 0 && today.length > 0 && <Text>  </Text>}
+          {today.length > 0 && <Text color={C.lavender}>{plural(today.length, 'decyzja', 'decyzje', 'decyzji')} dziś</Text>}
+          <Text color={C.pink}>  ▸ otwórz</Text>
         </Button>
         {below}
       </Box>
