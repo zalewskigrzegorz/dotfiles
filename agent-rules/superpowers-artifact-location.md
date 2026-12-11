@@ -20,6 +20,8 @@ Remote: `github.com/zalewskigrzegorz/bazgroly` (private). `~/.claude/hooks/bazgr
 
 A spec, plan or HTML mockup Greg must approve opens at once with `plannotator annotate <file> --gate --json --result-file <scratch>/review.json`, run in the background in the same turn the file is written (the MCP tool fails on CC 2.1.326, plannotator#3578; `--result-file` requires `--gate --json`, 36fbbc29). Read `decision` from the result file. `Approved` = go-ahead, `Feedback` = revise and reopen (d709807a).
 
+A page under review is never reopened or restarted: changes wait until the result file exists, then a new review; a review server lives in the pane that started it, so that pane stays open until the result file exists (2026-12-11).
+
 ## Never
 
 - `git add` an AI artifact in a project repo or put one in its commit/PR; one created there by mistake moves to bazgroly and the in-repo copy goes. No silent relocation, no `docs/superpowers/` directory anywhere.
