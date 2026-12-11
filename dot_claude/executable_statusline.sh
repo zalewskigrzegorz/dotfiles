@@ -208,7 +208,7 @@ fi
 # prefix wherever it takes a pane: -w 2d57, tuios-peek 2d57). Native and short, unlike the
 # old 1-based session position. Ctrl+click copies the full id: an OSC 8 link whose target is
 # the bare id, and tuios copies a link that is no web address. Absent outside tuios.
-num_seg=""
+num_seg="" crew_seg=""
 if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
   # The orchestrator pane shows its name in place of the number. Which pane that is comes
   # from the registry bin/tuios-orch writes at start (or the preset's ORCH_GROUP env), never
@@ -218,6 +218,12 @@ if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
   [ -n "$og_g" ] && { orch_seg=$(orch-group --name "$og_g" 2>/dev/null) || orch_seg="ORCH $og_g"; }
   if [ -n "$orch_seg" ]; then
     num_seg=$'\033[38;2;255;215;0m'"${B}${orch_seg}${N} "
+    # Workers against the cap, counted as `crew ls` counts them: crew.tsv rows minus [keep].
+    # shortcut: a closed window stays counted until the next `crew ls` drops it.
+    crew_f="${CREW_ROOT:-$HOME/.local/state/g-orch}/$og_g/crew.tsv"
+    crew_n=0
+    [ -f "$crew_f" ] && crew_n=$(awk -F'\t' 'NF && $3 !~ /^\[keep\] /' "$crew_f" | wc -l | tr -d ' ')
+    crew_seg="${SEP}${CYAN}󰀎 ${crew_n}/${CREW_CAP:-5}${N}"
   elif [ -n "${TUIOS_PANE_ID:-}" ]; then
     num_seg=$'\e]8;;'"$TUIOS_PANE_ID"$'\e\\'"${sess_c}${B}${TUIOS_PANE_ID:0:4}${N}"$'\e]8;;\e\\'" "
   fi
@@ -405,8 +411,8 @@ if [ -z "$win_title" ] && [ -n "$transcript" ] && [ -f "$transcript" ]; then
 fi
 [ -n "$win_title" ] && win_seg="${SEP}${sess_c}${B}󰖯 ${win_title}${N}"
 
-printf '%s%s%s%s%s%s%s%s%s%s%s%s%s' \
+printf '%s%s%s%s%s%s%s%s%s%s%s%s%s%s' \
   "$num_seg" \
-  "$model_seg" "$mode_seg" "$proj_seg" "$git_seg" "$dur_seg" \
+  "$model_seg" "$mode_seg" "$crew_seg" "$proj_seg" "$git_seg" "$dur_seg" \
   "$tool_seg" "$comp_seg" \
   "$wait_seg" "$ctx_seg" "$lines_seg" "$style_seg" "$win_seg"
