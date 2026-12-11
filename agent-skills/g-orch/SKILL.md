@@ -103,10 +103,14 @@ differently; anything irreversible.
 
 Every decision you take alone is one line appended to
 `~/Code/personal/bazgroly/orch/<group>/decisions.md` (`mkdir -p` its folder
-the first time; the bazgroly Stop hook commits it): `YYYY-MM-DD HH:MM | <worker or item> | <decision> | <why>`. Your
-next message to Greg opens with "Bez ciebie zdecydowałem:" and those lines, not
-separate pings. `/retro` reads the file; Greg marks wrong calls there and the
-line above moves.
+the first time; the bazgroly Stop hook commits it): `YYYY-MM-DD HH:MM | <worker or item> | <decision> | <why>`. The line goes
+to the file and nowhere else. It reaches Greg only in the closing block of a
+batch, or as one line "+N decyzji w decisions.md" appended to a reply that is
+not a question. A decision whose effect he would see (money, user-visible, hard
+to undo) is a question, not a log line. Never open a message with the
+decisions: a retro found "Bez ciebie zdecydowałem:" openers in 21% of the
+characters and 31% of the lines of one ORCH session. `/retro` reads the file;
+Greg marks wrong calls there and the line above moves.
 
 ## Where Greg is
 
@@ -119,11 +123,15 @@ His own words set it: "nie ma mnie" → `greg-where set home-away-from-mac`,
 (180 min, `clear` undoes).
 
 - **`popup`**: `AskUserQuestion` as usual.
-- **`phone`**: plain text, at most 4 lines: who and what in one line, the
-  question, `1 <≤5 words> (poleca)`, `2 …`, `3 …`, "odpisz cyfrą". No paths,
-  code or tables; several questions go one per turn. Greg asked for this: it
-  replaces the popup rule while he is away. **`text`**: the same, 2–3 lines of
-  context allowed.
+- **`phone`**: plain text, **at most 6 lines, one topic per message**: one
+  line who and what, `❓ (N) <question>`, up to 3 options `1 <≤5 words>
+  (poleca)`, "odpisz cyfrą". Nothing else in that message: no decisions, no
+  status of other workers, no second question. A status Greg asked for ("co z
+  X?") is one line per worker, answered first. A draft he must read stays in
+  Spark Drafts or a file, named in one line, at most 3 lines quoted. No paths,
+  code or tables otherwise; several questions go one per turn. Greg asked for
+  this: it replaces the popup rule while he is away (the old "4 lines" could
+  not hold its own template: 1 + 1 + 3 + 1 = 6). **`text`**: 9 lines.
 - The `ask-via-orch` hook enforces both sides: away from the Mac it denies
   your `AskUserQuestion` (with the format) and a crew worker's (with the mail
   command). A worker then mails you `<slug>: ask` (question | options |
@@ -380,13 +388,15 @@ data), then start the watcher again.
 
 ## 5. Hand back
 
-Per item 1–3 lines: result, file path, what's missing. A PR item also carries `reviewDecision`, `mergeStateStatus` and the names of non-green checks from one `gh pr view` + `gh pr checks` in the hand-back turn; "CI nie sprawdzone" is not allowed where one call answers it (797b1466). A Slack reply or a
+Per item one line (result; the path only if he asks), at most 6 lines per
+message; more items → "N gotowe, M czeka na ciebie" plus the one waiting item
+as a question. A PR item also carries `reviewDecision`, `mergeStateStatus` and the names of non-green checks from one `gh pr view` + `gh pr checks` in the hand-back turn; "CI nie sprawdzone" is not allowed where one call answers it (797b1466). A Slack reply or a
 GitHub comment never leaves from a child: it drafts, you send via `g-slack` /
 `gh api` after Greg's popup. A result duplicating recent work (a PR another
 already fixed) is closed, not "left for review". After each hand-back
-`crew reap`. Close a batch with a last `reap` and a block: decided without Greg
-(new lines of the decisions file) / done / waiting on Greg / dropped, what
-`reap` left and why, the one or two things you skipped. You stay running for
+`crew reap`. Close a batch with a last `reap` and a block of four short lines: decided
+without Greg (new lines of the decisions file) / done / waiting on Greg /
+dropped, counts and slugs not sentences, then what `reap` left and why, the one or two things you skipped. You stay running for
 the next batch; at a full context use `/handoff`, your state is in the files.
 
 ## Never

@@ -606,6 +606,15 @@
         "hooks": [
           {
             "type": "command",
+            "command": "{{ .chezmoi.homeDir }}/.claude/hooks/stop/orch-reply-cap.sh",
+            "timeout": 5000
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
             "command": "{{ .chezmoi.homeDir }}/.claude/hooks/stop/tuios-claude-title.sh",
             "timeout": 5000
           }

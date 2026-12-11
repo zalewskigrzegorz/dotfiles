@@ -24,8 +24,8 @@ why=$(jq -r '.why // ""' <<<"$where")
 
 if [ "$role" = orch ]; then
   case "$state" in
-    bebok|office) fmt="Greg reads on a big screen: 2-3 lines of context (a path is fine), the question, options on one line each as '1 <option> (poleca)', '2 …', answered with a digit." ;;
-    *) fmt="Greg is on the phone (Collie): at most 4 lines. One line of context (which worker, what), the question, options '1 <≤5 words> (poleca)', '2 …', '3 …', then 'odpisz cyfrą'. No paths, code, tables. Several questions = several messages, one at a time." ;;
+    bebok|office) fmt="Greg reads on a big screen: at most 9 lines, one topic per message: context (a path is fine), '❓ (N) <question>', options on one line each as '1 <option> (poleca)', '2 …', answered with a digit. No decisions log, no status of other workers in that message." ;;
+    *) fmt="Greg is on the phone (Collie): at most 6 lines, one topic per message. One line of context (which worker, what), '❓ (N) <question>', options '1 <≤5 words> (poleca)', '2 …', '3 …', then 'odpisz cyfrą'. Nothing else in that message: no decisions log, no status of other workers. No paths, code, tables. Several questions = several messages, one at a time." ;;
   esac
   deny "Greg is not at the Mac ($state: $why), a popup does not reach him. Ask in plain text in your reply and end the turn. $fmt"
 fi
