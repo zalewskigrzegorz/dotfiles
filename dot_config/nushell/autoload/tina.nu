@@ -417,11 +417,18 @@ def "tina help" [] {
 
 # --- paths -------------------------------------------------------------------
 
+# /say body. "source": "agent" when a Claude Code agent speaks (CLAUDECODE=1), so the
+# Pixel lamp shows the Agent background instead of Tina's (announce-agent src/pixel.js).
+def _tina-say-body [text: string, target: string, dry: bool] {
+  let body = { text: $text, target: $target, dry_run: $dry }
+  if ($env.CLAUDECODE? | is-not-empty) { $body | insert source agent } else { $body }
+}
+
 # Verbatim: POST /say is synchronous and reports what played, so no polling.
 def _tina-literal [text: string, target: string, dry: bool] {
   let res = (
     http post --full --allow-errors --content-type application/json
-      $"($TINA)/say" { text: $text, target: $target, dry_run: $dry }
+      $"($TINA)/say" (_tina-say-body $text $target $dry)
   )
   if $res.status != 200 {
     print -e $"tina announce: /say → HTTP ($res.status)"

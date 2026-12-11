@@ -22,6 +22,8 @@ tina announce -r "…"           # LLM rewords (POST /trigger/announce)
 tina "jaka jest pogoda"        # question (jarvis-brain, POST /ask); -d prints instead of speaking
 ```
 
+From an agent, `tina announce` adds `"source": "agent"` to `/say` (it checks `CLAUDECODE`), so the Pixel lamp shows the Agent background, not Tina's. A raw `curl` to `/say` from an agent adds that field itself.
+
 **Default verbatim**: the wording is the point, and `-r` has invented whole sentences. Use `-r` only when Greg wants it composed. Free text has exactly these two homes: never smuggle it through a recipe's `--params` (it's ignored).
 
 ## Before you broadcast
