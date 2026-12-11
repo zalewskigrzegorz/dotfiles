@@ -1,0 +1,6 @@
+{
+  "name": "qpanel",
+  "version": "0.1.0",
+  "description": "Pane and band with the orchestrator's open questions (context and options a click away) and today's decisions, so chat replies stay one line.",
+  "types": "./types/index.d.ts"
+}

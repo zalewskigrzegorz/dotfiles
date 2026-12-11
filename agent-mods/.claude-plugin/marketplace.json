@@ -71,6 +71,11 @@
       "name": "handoff",
       "source": "./handoff",
       "description": "At 250k context tokens a toast suggests /handoff, which compacts the chat into a detailed hand-over."
+    },
+    {
+      "name": "qpanel",
+      "source": "./qpanel",
+      "description": "Pane and band with the orchestrator's open questions (context a click away) and today's decisions; the chat keeps one line per question."
     }
   ]
 }
