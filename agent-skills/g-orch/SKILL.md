@@ -371,12 +371,17 @@ data), then start the watcher again.
   then one browsentic read or screenshot.
 - Greg hears from you when a result needs his decision, an agent is blocked on
   what only he knows, or all is done. Not per window.
-- **Every worker you name to Greg carries its link**, a bare `tuios://window/<full window id>`
-  (last column of `crew ls`; `list-agents --json` `window_id` for a non-crew window), after the
-  name or task, on the same line. tuios turns it into a jump: ctrl+click or shift+click switches
-  session and focuses the window (no Ghostty scheme involved; the id must be >= 8 characters and
-  unique). Not markdown `[x](tuios://…)`: the bare URL needs no renderer. A closed or `/clear`ed
-  worker's window id is gone: no link for it.
+- **Every worker you name to Greg carries its link**, as markdown:
+  `[<name or task>](tuios://window/<full window id>)` (id = last column of `crew ls`;
+  `list-agents --json` `window_id` for a non-crew window). tuios jumps only on an OSC 8 link:
+  ctrl+click switches session and focuses the window; Claude Code renders the markdown link as
+  OSC 8 (unverified until Greg's click test of 2026-12-11). A bare `tuios://…` in text is no
+  link to tuios: its URL detector knows http(s), ftp, file, ssh and git only, and
+  `[[links.rules]]` cannot target `tuios:` (tuios 0.13.3, `internal/hints/urls.go`), so a
+  click on it falls through. Shift+click stays Ghostty's selection. The id must be >= 8
+  characters and unique. When a link does not jump, the route is `tuios switch-session <s>`
+  then `tuios focus-window -s <s> <id>`. A closed or `/clear`ed worker's window id is gone:
+  no link for it.
 - **Any sentence about an agent's state, in any turn, rests on a `crew ls` read in that turn.** "Pracuje" only for `busy`; `needs-you` = "czeka na Ciebie"; `unpushed` = "skończył, nic nie wypchnięte, N plików" (4770e180: "pracuje dalej" said while `needs-you`; a `done` agent with 14 dirty files called working).
 - Every wake-up and "co z agentami": one line per agent from `crew ls`, state
   and what it waits on. When all wait on Greg, that is the first sentence
