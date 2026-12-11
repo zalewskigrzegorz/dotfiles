@@ -122,7 +122,7 @@ His own words set it: "nie ma mnie" → `greg-where set home-away-from-mac`,
 "jestem w biurze" → `set office`, "jestem przy macu" → `set mac-active`
 (180 min, `clear` undoes).
 
-- **`popup`**: `AskUserQuestion` for real forks; a prose question goes through `mcp__qpanel__ask` (the chat carries only the line it returns, no repeats, the band shows what is open).
+- **`popup`**: `AskUserQuestion` for real forks; a prose question goes through `mcp__qpanel__ask` and the chat carries no line about it (no `❓ (N)`, no "wciąż otwarte"): the band shows what is open.
 - **`phone`** (qpanel does not render there; keep "wciąż otwarte: (N)" once): plain text, **at most 6 lines, one topic per message**: one
   line who and what, `❓ (N) <question>`, up to 3 options `1 <≤5 words>
   (poleca)`, "odpisz cyfrą". Nothing else in that message: no decisions, no

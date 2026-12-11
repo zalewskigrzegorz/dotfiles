@@ -16,9 +16,9 @@ const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
 const C = { gold: '#FFD700', lavender: '#9580FF', pink: '#FF80BF', green: '#50FA7B' }
 
 const DESCRIPTION = `Registers a question for Greg in the side panel, with its context, so the chat carries one line.
-Call action=add before you ask Greg anything in prose: question (one sentence, at most 12 words), context (Markdown, 3-10 lines: what this is about, what you checked, what each option changes), options (up to 3 short labels, the recommended one first with "(poleca)"). The tool picks the digit (N) Greg answers with and tells you exactly what to write in chat. Never write the context or the options in chat yourself while Greg is at the Mac: he clicks the question in the panel.
+Call action=add before you ask Greg anything in prose: question (one sentence, at most 12 words), context (Markdown, 3-10 lines: what this is about, what you checked, what each option changes), options (up to 3 short labels, the recommended one first with "(poleca)"). The tool picks the digit (N) Greg answers with and tells you what to write in chat. At the Mac that is nothing at all: no "❓ (N)" line, no context, no options, because the band and the panel show them.
 Greg answers with "N <words>" in chat; that closes the question by itself. Call action=drop with n when a question no longer matters. action=list gives the open ones.
-While questions stay open, a status reply never re-asks them: it ends with one line "wciąż otwarte: (N) (M)".
+While questions stay open, a reply never repeats or re-asks them. Only on the phone (the tool says so) a status ends with one line "wciąż otwarte: (N) (M)".
 AskUserQuestion stays for a decision that must stop you until Greg answers.`
 
 // shortcut: digits come back in order after the last one used, skipping open ones; ten open questions refuse an eleventh.
@@ -144,9 +144,9 @@ export const register: Register = on => {
       const options = Array.isArray(e.options) ? e.options.filter((o): o is string => typeof o === 'string').slice(0, 3) : []
       const q: Question = { n, question, context: typeof e.context === 'string' ? e.context.trim() : '', options, status: 'open', at: await $.clock.now() }
       await commit($, list => [...list, q].slice(-30))
+      if (await atMac($)) return { result: `Registered (${n}). Write nothing about it in chat: no "❓ (${n})" line, no "wciąż otwarte". Greg sees it in his panel.` }
       const others = stillOpen([...all, q], n)
       const tail = others ? `\nThen one line: "wciąż otwarte: ${others}".` : ''
-      if (await atMac($)) return { result: `Registered (${n}). Write in chat only: "❓ (${n}) ${question}". Context and options are in Greg's panel; do not repeat them.${tail}` }
       const opts = options.map((o, i) => `${i + 1} ${o}`).join(' / ')
       return {
         result: `Registered (${n}). Greg is on the phone, where the panel does not show. Write, at most 6 lines and nothing else: "❓ (${n}) ${question}"${opts ? `, the options one per line (${opts})` : ''}, then "odpisz cyfrą".${tail}`,

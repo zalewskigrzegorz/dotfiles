@@ -57,11 +57,12 @@ test("decisions keep today's lines and the reason with its pipes", () => {
   ])
 })
 
-test('at the Mac the chat gets one line; on the phone the full short form and what is still open', async ($, on) => {
+test('at the Mac the chat gets nothing; on the phone the full short form and what is still open', async ($, on) => {
   await start([$, on])
   ask = 'popup'
   const a = text(await $.tool.call({ tool: TOOL, action: 'add', question: 'Logujesz się teraz?', context: 'Daikin 2FA', options: ['teraz (poleca)', 'jutro'] }))
-  expect(a).toContain('Registered (1). Write in chat only: "❓ (1) Logujesz się teraz?"')
+  expect(a).toContain('Registered (1). Write nothing about it in chat')
+  expect(a).not.toContain('Logujesz')
 
   ask = 'phone'
   const b = text(await $.tool.call({ tool: TOOL, action: 'add', question: 'Który czat siostry?', options: ['WhatsApp', 'SMS'] }))
