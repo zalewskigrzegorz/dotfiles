@@ -174,25 +174,28 @@ duplicates → one comment.
   review-level.
 - Zero findings → no drafts, the split still opens for Greg to approve.
 
-End the turn in ≤3 lines, no popup. Zero findings: verdict + one-line reason +
-the tuicr line, no Cel/Co robi/Sprawdzone recap (B1.5 already printed it), no
-unrelated status. If the first message has a `Raport:` line (unattended), send
-the P10 mail now (verdict + number of drafts, ≤5 lines, subject
-`PR #<n>: <verdict>`); chat stays ≤3 lines. B6 keeps the APPROVE exception
-(close worktree, no mail).
+End the turn with the verdict first, no popup, no tuicr usage (keys, how to open
+or send drafts): Greg knows tuicr. Exact shape (Greg's example, copy the form):
+
+```
+Werdykt: Approve, 0 szkiców. Sprawdziłem trzy ryzyka i każde jest czyste:
+- <risk 1 with the path that proves it>
+- <risk 2>
+- <risk 3>
+```
+
+With drafts: `Werdykt: <verdict>, N szkiców.` and the top risks, each with its
+path. No Cel/Co robi/Sprawdzone recap (B1.5 already printed it), no unrelated
+status. If the first message has a `Raport:` line (unattended), send the P10
+mail now in the same shape (verdict line first, ≤5 lines, subject
+`PR #<n>: <verdict>`); chat stays in the same shape. B6 keeps the APPROVE
+exception (close worktree, no mail).
 
 - the verdict you'd pick and why: **Request changes** with any `issue`,
   **Approve** with only nits or nothing, **Comment** with real suggestions.
   Red CI from the diff is never Approve; red CI proven unrelated (same job red
   on `main`, no overlap with `git diff --name-only origin/main...HEAD`) + zero
-  findings → Approve with one review-level sentence naming those checks;
-- `N szkiców w tuicr, workspace <k>. Szkic jest lokalny, na GitHubie dopiero po
-  :submit, poleci pod Twoim kontem. W diffie m/M skok do szkicu, dd usuwa, c
-  dodaje. :summary to tylko lista, Enter skacze do kodu. Niejasny hunk: c, zacznij
-  od ?, potem napisz tu pytania.` Keys: `references/tuicr-keys.md`.
-
-Greg's `:submit` picks Comment / Approve / Request changes / Draft. The summary
-stays empty unless he writes one.
+  findings → Approve with one review-level sentence naming those checks.
 
 ## B4.5 Greg's questions (optional)
 
