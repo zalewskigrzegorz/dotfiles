@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The orchestrator's crew: which workers it started, what each does, and which are closed.
-# Usage: crew add <window-id|prefix> <model> <task...>   register a worker right after its spawn
+# Usage: crew add <window-id|prefix> <model> <task...>   register a worker right after its spawn, name its tab after it
 #        crew add --grants <list> <window-id> ...        same, remembering the worker's tuios grants for resume
 #        crew ls                                         one line per worker with a verdict
 #        crew keep <window-id|prefix>                    Greg said to leave it: reap skips it, the cap ignores it
@@ -86,6 +86,16 @@ resolve() { # $1 = id or prefix -> id, or exit 1
   id=$(printf '%s' "$agents" | jq -r --arg p "$1" '.agents[] | select(.window_id|startswith($p)) | .window_id')
   [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l | tr -d ' ')" = 1 ] || { echo "no single window matches '$1'" >&2; exit 1; }
 }
+# The tab keeps its name after the window closes, so the next worker there showed under a stale label.
+# $1 session, $2 workspace, $3 name; an empty name clears it.
+name_ws() { [ -n "${2:-}" ] && tuios set-workspace-name -s "$1" "$2" ${3:+"$3"} >/dev/null 2>&1 || true; }
+# Clear the tab's name once its last window is gone; a tab that still holds a window is left alone.
+clear_ws() {
+  local left
+  left=$(tuios list-workspaces -s "$1" --json 2>/dev/null | jq -r --argjson w "${2:-0}" '.workspaces[] | select(.workspace == $w) | .window_count')
+  [ "${left:-1}" = 0 ] && name_ws "$1" "$2" ""
+  return 0
+}
 drop() {
   grep -v "^$1"$'\t' "$f" > "$f.tmp"; mv "$f.tmp" "$f"
   [ -f "$f.grants" ] && { grep -v "^$1"$'\t' "$f.grants" > "$f.grants.tmp"; mv "$f.grants.tmp" "$f.grants"; }
@@ -120,7 +130,7 @@ case "$cmd" in
     printf '%s\t%s\t%s\n' "$id" "$model" "$(printf '%s' "$*" | tr '\t\n' '  ')" >> "$f"
     # Workers hold read,write, so their own os-title can't label the tab: the lead (admin) does it.
     IFS=$'\t' read -r s w n <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | "\(.session)\t\(.workspace // "")\t\(.name)"')"
-    [ -n "$w" ] && [ -n "$n" ] && tuios set-workspace-name -s "$s" "$w" "$n" >/dev/null 2>&1 || true
+    [ -n "$n" ] && name_ws "$s" "$w" "$n"
     echo "registered ${id:0:8} ($model): $* [$(live) live, cap $cap]"
     [ "$(live)" -le "$cap" ] || echo "over the cap: reap before the next spawn" >&2
     ;;
@@ -158,7 +168,9 @@ case "$cmd" in
         main=$(dirname "$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir)")
         (cd "$main" && workctl rm "$branch" $rmflag) || { echo "workctl rm $branch failed" >&2; continue; }
       else
+        ws=$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | .workspace // empty')
         env -u TUIOS_PANE_ID tuios close-window -s "$sess" "$id" >/dev/null || { echo "close ${id:0:8} failed" >&2; continue; }
+        clear_ws "$sess" "$ws"
       fi
       drop "$id"; echo "${act}d ${id:0:8} $task${note:+ ($note)} (session $sid)"
     done < <(cat "$f")
@@ -193,6 +205,7 @@ case "$cmd" in
     [ "$ok" = 1 ] || { echo "start-agent failed, resume by hand with --resume $sid: $out" >&2; exit 1; }
     new=$(printf '%s' "$out" | grep -oE 'Pane [0-9a-f-]{36}' | head -1 | cut -d' ' -f2)
     drop "$id"
+    [ -n "$n" ] && name_ws "$s" "$w" "$n"
     [ -n "$new" ] && printf '%s\t%s\t%s\n' "$new" "$model" "$task" >> "$f"
     [ -n "$new" ] && [ "$grants" != read,write ] && printf '%s\t%s\n' "$new" "$grants" >> "$f.grants"
     echo "resumed ${id:0:8} as ${new:0:8} (session $sid)"

@@ -164,6 +164,10 @@ scripts/crew resume <window-id> '<prompt>'   # answer a worker's popup: close + 
 - **The file is the only list.** `crew add` in the same call as every spawn.
   After a compaction, a resume or "co z agentami", `crew ls` is the first call.
   Never rebuild the list from memory.
+- **The tab carries the worker's name.** `crew add` and `crew resume` name the
+  workspace after the window (workers can't), `crew reap` clears the name once
+  the tab is empty. A manual `move-window` needs a `tuios set-workspace-name`
+  too. Non-crew tabs are never touched.
 - **At most 5 live workers** (`CREW_CAP`). At the cap the next task waits for a
   `reap`. No reuse through `/clear`: a finished worker is closed, the next
   task gets a fresh one.
