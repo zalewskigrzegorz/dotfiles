@@ -221,9 +221,10 @@ if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
     # Workers against the cap, counted as `crew ls` counts them: crew.tsv rows minus [keep].
     # shortcut: a closed window stays counted until the next `crew ls` drops it.
     crew_f="${CREW_ROOT:-$HOME/.local/state/g-orch}/$og_g/crew.tsv"
-    crew_n=0
-    [ -f "$crew_f" ] && crew_n=$(awk -F'\t' 'NF && $3 !~ /^\[keep\] /' "$crew_f" | wc -l | tr -d ' ')
-    crew_seg="${SEP}${CYAN}󰀎 ${crew_n}/${CREW_CAP:-5}${N}"
+    crew_n=0 crew_k=""
+    [ -f "$crew_f" ] && read -r crew_n crew_k < <(awk -F'\t' 'NF { if ($3 ~ /^\[keep\] /) k++; else n++ } END { print n+0, k+0 }' "$crew_f")
+    [ "$crew_k" = 0 ] && crew_k=""
+    crew_seg="${SEP}${CYAN}󰀎 ${crew_n}/${CREW_CAP:-5}${crew_k:+ +${crew_k}}${N}"
   elif [ -n "${TUIOS_PANE_ID:-}" ]; then
     num_seg=$'\e]8;;'"$TUIOS_PANE_ID"$'\e\\'"${sess_c}${B}${TUIOS_PANE_ID:0:4}${N}"$'\e]8;;\e\\'" "
   fi
