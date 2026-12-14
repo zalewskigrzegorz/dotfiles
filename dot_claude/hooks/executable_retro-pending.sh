@@ -81,6 +81,9 @@ case "${1:-}" in
     prune
     ;;
   start)
+    # Saturday only (Greg, 2026-12-14): big retros burn tokens, Saturday has spare weekly quota.
+    # RETRO_PENDING_DOW fakes the weekday for a check; the pending list stays untouched.
+    [[ "${RETRO_PENDING_DOW:-$(date +%u)}" == 6 ]] || exit 0
     # One cross-repo line. Greg asked for a single sweep, not a nudge per repo
     # (2026-09-29): `/retro-backlog` runs every pending id in one batch.
     rows="$(awk -F'\t' -v s="$sid" -v c="$cutoff" '$2 != s && $1 >= c' "$FILE")"

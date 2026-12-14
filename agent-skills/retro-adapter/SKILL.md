@@ -32,7 +32,7 @@ The `retro` plugin (netresearch/retro-skill) assumes skills in their own repos a
 
 ## Nudge and modes
 
-- `dot_claude/hooks/retro-pending.sh` records sessions with ≥6 prompts or ≥40 tool calls in `~/.local/state/dotfiles/retro-pending.tsv`; SessionStart prints one total line. Mention it in one line, never list ids per repo. A session that ran `/retro` clears every id it named or touched (reading `<id>.jsonl` counts).
+- `dot_claude/hooks/retro-pending.sh` records sessions with ≥6 prompts or ≥40 tool calls in `~/.local/state/dotfiles/retro-pending.tsv`; SessionStart prints one total line, on Saturdays only. Mention it in one line, never list ids per repo. A session that ran `/retro` clears every id it named or touched (reading `<id>.jsonl` counts).
 - **`/retro` on a fresh session:** nothing to sweep; if pending ids exist, sweep the newest pending transcript and say so, don't ask.
 - **Session < 24 h → Sweep, not Outcome** (Outcome needs reverts/CI/merges to look at). Find the transcript by an exact phrase Greg typed (`grep -qF`), never by mtime.
 - **Backlog in bulk → `/retro-backlog`** (`bin/retro-backlog`): `claude -p --model sonnet --max-turns 60 --disallowedTools Write Edit "/retro outcome <id> — PROPOSE ONLY …"` per session, 6 parallel, ~40–100 s each, outputs in `~/.local/state/dotfiles/retro-backlog/<date>/`. Sonnet does the pass, the interactive session decides. Output <~1 KB is a stub → re-run that id. Sessions < 24 h get "run as Sweep".
