@@ -95,12 +95,14 @@
       "url": "http://192.168.50.10:8888/mcp/greg/"
     },
     {{- if eq .chezmoi.os "darwin" }}
-    {{/* Stream Deck 8.0 built-in MCP (Preferences → AI → "HTTP server" on, port 29001).
-         Needs the Stream Deck app open. Replaces the broken uvx streamdeck-mcp
-         (mcp 2.x broke it, 2026-12-14). Every tool needs a generation_start id first. */}}
-    "streamdeck": {
-      "type": "http",
-      "url": "http://127.0.0.1:29001/mcp"
+    {{/* Stream Deck 8.0 built-in MCP, the entry the app writes itself (Preferences → AI →
+         Claude Code → Set Up). Same name, or stage 32 drops it as an orphan and the
+         app shows "Not connected". Needs the app open. Replaces the broken uvx
+         streamdeck-mcp (mcp 2.x broke it, 2026-12-14). HTTP fallback, if ever needed:
+         http://127.0.0.1:29001/mcp. Every tool needs a generation_start id first. */}}
+    "elgato-stream-deck": {
+      "command": "/Applications/Elgato Stream Deck.app/Contents/Helpers/streamdeck-mcp",
+      "args": []
     },
     {{/* Clop (cask "clop") — image/video/PDF optimiser. The MCP server ships
          inside the app; "Enable MCP" must be on in Clop → Settings → MCP. */}}

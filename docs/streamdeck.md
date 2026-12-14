@@ -350,8 +350,10 @@ hand after a wipe:
 The community `uvx streamdeck-mcp` is **removed** (wrote profile files the app overwrote;
 since 2026-12-14 it also crashes on `mcp 2.x`, `'Server' object has no attribute 'list_tools'`).
 
-Stream Deck **8.0** ships its own MCP: Preferences → AI → **HTTP server** on (port 29001),
-registered as `streamdeck` in `agent-mcp/mcp-servers.json.tmpl` (`http://127.0.0.1:29001/mcp`).
+Stream Deck **8.0** ships its own MCP: Preferences → AI → Claude Code → **Set Up** writes the user-scope
+entry `elgato-stream-deck` (stdio, `/Applications/Elgato Stream Deck.app/Contents/Helpers/streamdeck-mcp`),
+mirrored in `agent-mcp/mcp-servers.json.tmpl` under the same name (stage 32 removes undeclared servers).
+**HTTP server** (port 29001, `http://127.0.0.1:29001/mcp`) and **Enable MCP Deck** are on too (2026-12-14).
 The app must be open. Every tool needs a `generation_start` id first (its `task_description`
 is stored for analytics: category only, no names or paths). Tools: device/profile/page
 (`layer_*`)/action/plugin/marketplace, 41 in total. Back up first (`dot_config/streamdeck/backups/`,
