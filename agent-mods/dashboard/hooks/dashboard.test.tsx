@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { cleanChecks, failedLine, lastLine } from './register'
+import { cleanChecks, crewOf, failedLine, groupBg, lastLine } from './register'
 
 const props = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 6, bodyColumns: 120, scroll: { offset: 0, bodyRows: 6 }, view: {} }
 const LINE = { plugin: 'dashboard', component: 'AbovePrompt', props } as const
@@ -117,7 +117,7 @@ test('a background command shows its last line, repeats fold, the end toasts', a
   const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await pane.find({ type: 'Text', text: /pending=2/ }))?.text).toContain('(unchanged ×2)')
   const line = await $.ui.mount({ ...LINE, surface: 'terminal' })
-  expect((await line.find({ type: 'Button', key: 'dashboard' }))?.text).toContain('⚙ 1')
+  expect((await line.find({ type: 'Button', key: 'dashboard' }))?.text).toContain('1 bg')
 
   tail += 'timeout after 5400s, checks still pending\n'
   open = ''
@@ -137,4 +137,71 @@ test('log lines: colours go, the last one counts, failures are spotted', () => {
 
 test('check names lose newlines and odd characters before a prompt', () => {
   expect(cleanChecks(['e2e (reunite, 4)', 'a\nb`$(x)'])).toBe('e2e (reunite, 4), ab(x)')
+})
+
+const task = (id: string, desc: string, state: 'running' | 'done' | 'failed') => ({ id, desc, file: `/t/${id}`, last: '', repeats: 0, state, startedAt: 0, endedAt: state === 'running' ? undefined : 1000 })
+
+test('agents this session started, waiting ones first; others and self left out', () => {
+  const crew = crewOf(
+    {
+      agents: [
+        { window_id: 'w0', session: 's', name: 'ORCH', state: 'working', agent_session_id: 'S', subagents: 2 },
+        { window_id: 'w1', session: 's', name: 'brainstorm', state: 'working', parent: { agent_session_id: 'S' }, meta: { now: 'Bash: ls\x1b[31m' } },
+        { window_id: 'w2', session: 's', name: 'band-hint', state: 'needs_input', needs_you: true, parent: { agent_session_id: 'S' } },
+        { window_id: 'w3', session: 'wt', name: 'worktree worker', state: 'idle', started_by: { window: 'P' } },
+        { window_id: 'w4', session: 's', name: 'stranger', state: 'working', parent: { agent_session_id: 'X' } },
+      ],
+    },
+    'S',
+    'P',
+  )
+  expect(crew.agents.map(a => a.name)).toEqual(['band-hint', 'brainstorm', 'worktree worker'])
+  expect(crew.agents[1]?.now).toBe('Bash: ls')
+  expect(crew.subagents).toBe(2)
+})
+
+test('background runs fold per description, a running one speaks for its group', () => {
+  const groups = groupBg([task('a', 'Mail watcher', 'done'), task('b', 'Mail watcher', 'running'), task('c', 'Mail watcher', 'done'), task('d', 'Watch', 'done')])
+  expect(groups.map(g => [g.desc, g.last.id, g.running, g.finished])).toEqual([
+    ['Mail watcher', 'b', 1, 2],
+    ['Watch', 'd', 0, 1],
+  ])
+})
+
+test('pane: agents first, finished runs on one line, empty sections named once', async ($, on) => {
+  mock.clock(on)
+  const focused: string[][] = []
+  const state: Record<string, unknown> = {
+    'agenda.items': [],
+    'pr-band.pr': null,
+    'nudge-band.nudges': { standup: 0, retro: 0 },
+    'dashboard.bg': [task('1', 'Mail watcher', 'done'), task('2', 'Mail watcher', 'done'), task('3', 'Watch workers', 'done'), task('4', 'Mail watcher', 'running')],
+    'dashboard.crew': {
+      agents: [
+        { window: 'w2', session: 's', name: 'band-hint', state: 'needs_input', needsYou: true, now: 'Edit: register.tsx' },
+        { window: 'w1', session: 's', name: 'brainstorm', state: 'working', needsYou: false, now: '' },
+      ],
+      subagents: 0,
+    },
+  }
+  on('state.get', (_, e) => ({ value: { value: state[`${e.plugin}.${e.key}`], version: 1 } }))
+  on('process.run', (_, e) => (focused.push([...e.argv]), { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>beneath</Text>
+  })
+
+  const line = await $.ui.mount({ ...LINE, surface: 'terminal' })
+  const band = (await line.find({ type: 'Button', key: 'dashboard' }))?.text ?? ''
+  expect(band).toContain('2 agents (1 needs you) │ 1 bg')
+  expect(band).not.toContain('🦄')
+  await line.unmount()
+
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await pane.find({ type: 'Text', text: /needs you/ }))?.text).toContain('Edit: register.tsx')
+  expect((await pane.find({ type: 'Text', text: /^finished:/ }))?.text).toBe('finished: Mail watcher ×2, Watch workers')
+  expect((await pane.find({ type: 'Text', text: /^empty:/ }))?.text).toBe("empty: Agenda (this session's task queue) · PR (none on this branch) · To do (standup, retro)")
+  await pane.press({ key: 'focus-w2' })
+  expect(focused).toEqual([['tuios', 'focus-window', '-s', 's', 'w2']])
+  await pane.unmount()
 })
