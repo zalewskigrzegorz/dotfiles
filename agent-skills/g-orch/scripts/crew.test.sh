@@ -121,4 +121,27 @@ out=$(REFUSE_GRANTS=1 ORCH_GROUP=home "$CREW" resume dddd 'Greg: 4' 2>&1) || fai
 sed -n 2p "$TMP/start.args" | grep -q -- "--grants read,write" || fail "#12 fallback: $(cat "$TMP/start.args")"
 case "$out" in *"could not give admin"*) ;; *) fail "#12 no warning: $out" ;; esac
 
+# 13: reap skips a worker whose own PR is still open (it babysits to merge), removes it once the PR is merged
+H="$TMP/h"; WT="$H/Code/tree/wt-x/fix"; mkdir -p "$WT" "$TMP/b2" "$TMP/b3"
+git init -q --bare "$TMP/remote.git" && git clone -q "$TMP/remote.git" "$WT" 2>/dev/null &&
+  git -C "$WT" -c user.email=t@t -c user.name=t commit -q --allow-empty -m i && git -C "$WT" push -q -u origin HEAD 2>/dev/null || fail "#13 git"
+cat > "$TMP/b2/tuios" <<EOF
+#!/bin/sh
+case "\$1" in list-agents) echo '{"agents":[{"session":"x-fix","window_id":"ffff6666","state":"idle","cwd":"$WT","agent_session_id":"sid-f"}]}' ;; esac
+EOF
+cat > "$TMP/b2/gh" <<'EOF'
+#!/bin/sh
+case "$1" in
+  api) echo me ;;
+  pr) echo "{\"state\":\"${PR_STATE:-OPEN}\",\"author\":{\"login\":\"${PR_AUTHOR:-me}\"},\"reviews\":[]}" ;;
+esac
+EOF
+chmod +x "$TMP/b2/tuios" "$TMP/b2/gh"
+: > "$CREW_ROOT/home/crew.tsv"
+HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" add ffff sonnet pr-fix >/dev/null || fail "#13 add"
+out=$(HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" reap --dry-run) || fail "#13 reap"
+case "$out" in *"skip   ffff6666 pr-fix: pr-open"*) ;; *) fail "#13 open own PR not skipped: $out" ;; esac
+out=$(PR_STATE=MERGED HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" reap --dry-run) || fail "#13 reap merged"
+case "$out" in *"would remove ffff6666 pr-fix"*) ;; *) fail "#13 merged PR not removable: $out" ;; esac
+
 echo PASS

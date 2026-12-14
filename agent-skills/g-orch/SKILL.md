@@ -176,8 +176,9 @@ scripts/crew resume <window-id> '<prompt>'   # answer a worker's popup: close + 
   task gets a fresh one.
 - **Close on hand-back**, worktree included: once the worker's mail is read and
   its result is with Greg, `crew reap` in the same turn. A clean pushed tree
-  goes with `workctl rm` (`--keep-branch` while its PR is open), a read-only
-  worker's window is closed. Dirty or unpushed stays, `reap` says why: one
+  goes with `workctl rm`, a read-only worker's window is closed. A PR worker
+  whose own PR is still open stays (`pr-open`): it babysits to merge or close
+  (Brief), and `reap` takes it only after that. Dirty or unpushed stays, `reap` says why: one
   line to Greg. A review worker on someone else's open PR stays
   (`awaits-greg`) until Greg's review lands on GitHub after its worktree was
   made: his tuicr draft dies with the worktree. Before closing it, one
@@ -260,6 +261,7 @@ The brief is the child's whole world. Always:
 - for every commit or deploy popup: the same call mails you its full preview
   (subject `<slug>: popup`, the human lines, message, `--stat`). A narrow pane
   cuts the popup to "✂ N lines hidden" and `peek-prompt` reads only that;
+- **a PR worker does not stop at the push** (PR #37281 waited on QA approve and `run_e2e` and nobody said so). After `g-pr` it babysits the PR until it is merged or closed, per `babysit-prs` / `g-pr-respond`: CI via `gh-pr-checks-wait` in the background, fix red checks, rebase on conflicts, answer non-blocking review notes. The moment it waits on a human or a gate it cannot pass (QA approve, a required label such as `run_e2e`, a reviewer) it mails `<slug>: blocked`, naming who or what blocks, and you relay it to Greg. It never polls for approval, only for machine state. `<slug>: done` comes only once the PR is merged or closed;
 - for code: the **base branch** (a wrong base opens a PR against main), pattern
   files to imitate, where the PR points (`base <branch>`, `Fixes #<n>`), the
   branches and worktrees other agents own, "write the plan to bazgroly `<repo>/plans/` and mail me its path"
@@ -283,8 +285,8 @@ The brief is the child's whole world. Always:
   origin/<pr-base> origin/<old-base>` and retarget the PR;
 - a stack: one worktree per stack (mechanics → Stacked PRs);
 - a fan-out on one app (one process, one dev install): no `install-dev`, no
-  live-test popup. Each worker ends with `check`, commit, PR, a `done` mail
-  with 1–2 lines "what to check by hand" and "not live-tested" in the PR body.
+  live-test popup. Each worker ends with `check`, commit, PR, then babysits it (Brief) and its closing mail
+  carries 1–2 lines "what to check by hand" and "not live-tested" in the PR body.
   You test once on a combined build, step by step with Greg. Read-only steps
   (a file, a log) stay allowed;
 - after `refused for this pane … admin grant` the worker stops: no second
@@ -414,7 +416,9 @@ message; more items → "N gotowe, M czeka na ciebie" plus the one waiting item
 as a question. A PR item also carries `reviewDecision`, `mergeStateStatus` and the names of non-green checks from one `gh pr view` + `gh pr checks` in the hand-back turn; "CI nie sprawdzone" is not allowed where one call answers it (797b1466). A Slack reply or a
 GitHub comment never leaves from a child: it drafts, you send via `g-slack` /
 `gh api` after Greg's popup. A result duplicating recent work (a PR another
-already fixed) is closed, not "left for review". After each hand-back
+already fixed) is closed, not "left for review". A PR worker with its PR open
+is not handed back as done: a `blocked` mail goes to Greg as what it waits on
+(who or what, one line), and the worker stays. After each hand-back
 `crew reap`. Close a batch with a last `reap` and a block of four short lines: decided
 without Greg (new lines of the decisions file) / done / waiting on Greg /
 dropped, counts and slugs not sentences, then what `reap` left and why, the one or two things you skipped. You stay running for

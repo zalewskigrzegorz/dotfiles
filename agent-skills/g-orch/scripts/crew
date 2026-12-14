@@ -4,7 +4,7 @@
 #        crew add --grants <list> <window-id> ...        same, remembering the worker's tuios grants for resume
 #        crew ls                                         one line per worker with a verdict
 #        crew keep <window-id|prefix>                    Greg said to leave it: reap skips it, the cap ignores it
-#        crew reap [--dry-run]                           close finished workers, remove their clean, pushed worktrees
+#        crew reap [--dry-run]                           close finished workers, remove their clean, pushed worktrees (never one whose own PR is open)
 #        crew resume <window-id|prefix> <prompt...>      answer a worker's popup: close it, --resume its session with the prompt
 #        crew migrate                                    one-time: split the old global crew.tsv into the group files
 # State: ~/.local/state/g-orch/<group>/crew.tsv (window_id, model, task), one per orchestrator group (bin/orch-group);
@@ -75,6 +75,10 @@ judge() { # $1 = window id -> sess state cwd ctx branch note verdict
     if printf '%s' "$pr" | jq -e --arg me "${me:-}" --arg t "$since" \
       '.author.login != $me and ([.reviews[] | select(.author.login == $me and .submittedAt >= $t)] | length == 0)' >/dev/null; then
       verdict=awaits-greg; note="review not submitted"; return
+    fi
+    # Our own open PR: its worker babysits it to merge or close (CI, conflicts, notes), so it is not done yet.
+    if printf '%s' "$pr" | jq -e --arg me "${me:-}" '.author.login == $me' >/dev/null; then
+      verdict=pr-open; note="babysitting to merge or close"; return
     fi
   fi
   verdict=remove; note="PR ${prstate:-none}"
