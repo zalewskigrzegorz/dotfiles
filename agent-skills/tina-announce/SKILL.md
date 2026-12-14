@@ -26,6 +26,10 @@ From an agent, `tina announce` adds `"source": "agent"` to `/say` (it checks `CL
 
 **Default verbatim**: the wording is the point, and `-r` has invented whole sentences. Use `-r` only when Greg wants it composed. Free text has exactly these two homes: never smuggle it through a recipe's `--params` (it's ignored).
 
+## When to speak
+
+Greg's rule: Tina speaks only when someone must act or something is wrong; a normal run stays silent (an automation in the cheap tariff that went fine says nothing). The first sentence is the action ("włącz MobileStart na pralce"), one short sentence, no reasons. Device messages (oven, washer) carry only fields from their source event, nothing added by a model (347daf76, 87a39477).
+
 ## Before you broadcast
 
 The whole house hears it: **confirm the target** unless Greg named it. Zones (source: `MEDIA_PLAYERS` in `mrglaszki:/opt/homelab/services/announce-agent/src/zones.js`):

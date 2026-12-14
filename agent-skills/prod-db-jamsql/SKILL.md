@@ -60,6 +60,22 @@ statement at a time" as a SQL comment; never `ui_execute_query`, never SQL
 blocks to copy. In chat one line: region, tab title, expected row count. After
 "poszło", a read-only check on the same connection.
 
+- A tab with `BEGIN` ends with `COMMIT;` uncommented as its last statement
+  (after the verification select); the hand-off names it as the last numbered
+  step. After "wgrane" the read-back also checks `pg_stat_activity` for
+  `idle in transaction`: a commented-out `COMMIT` once left a prod fix
+  unapplied while Greg believed it was in (e0305b71).
+- SQL taken from Slack or a chat export arrives HTML-escaped (`->>` as `-&gt;&gt;`):
+  un-escape `&lt; &gt; &amp;`, diff against the source, count statements, and
+  say so in the hand-off.
+
+## Redacted results
+
+JSON holding a cert or secret (`auth.sso_providers.saml_config`,
+`idpMetadata`) comes back `[redacted:json-secret]`, even for key names. After
+the first one select only derived scalars (`left(<fingerprint>, 10)`,
+`cert = md_cert`, `length()`, counts); never narrow the same select again.
+
 ## A write you run, Greg approves in Jam SQL
 
 Each `UPDATE` raises an approval window (four in parallel → three denied).

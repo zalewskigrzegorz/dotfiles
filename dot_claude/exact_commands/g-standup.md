@@ -14,15 +14,16 @@ The standup bot DMs four questions; answers post publicly to the team standup ch
 - **Send** with the user token (`standup-send`), never the Slack MCP (its footer shows publicly on every line). **Read** through the Slack MCP (`slack_read_channel`): the token is `chat:write` only.
 - Slack MCP tools are deferred: `ToolSearch("select:mcp__claude_ai_Slack__slack_read_channel")` first, never conclude they're absent. Still "No matching deferred tools" while `claude mcp list` shows Connected → the session needs a restart (or another session does the reads). No Chrome automation of app.slack.com as a first resort.
 - Blocker answer `no`, never `-` (a leading `-` becomes an empty bullet). Plain text, no `<url|text>` links (the bot mangles them); bare `#24671` is fine.
+- **`standup-last` is written only in step 8 (or 9), after a verified send**, never to dismiss a nudge: an early write once wiped the Friday-to-Monday window (cfd70c3d).
 - Work only: no dotfiles, bazgroly, home-lab, `~/Code/personal`, home, pets, side projects.
 
 ## 1. Active standup?
 
-`slack_read_channel` on the bot DM (newest ~6). Bot asking ("It's time for today's stand up!", unanswered question) → note which question is on screen. Finished ("Thank you! Have a nice day") or not started → say so and stop.
+`slack_read_channel` on the bot DM (newest ~6). Bot asking ("It's time for today's stand up!", unanswered question) → note which question is on screen. Finished ("Thank you! Have a nice day" **dated today**; an older one means today's has not started) or not started → say so and stop.
 
 ## 2. Window
 
-Since `~/.local/state/dotfiles/standup-last`; no file → last working day (Monday includes Fri + weekend). Greg may override ("tylko dziś", "od czwartku").
+Since Greg's last `standup-send` answer in the bot DM; `~/.local/state/dotfiles/standup-last` is only a cache of it; no file → last working day (Monday includes Fri + weekend). Greg may override ("tylko dziś", "od czwartku").
 
 ## 3. Gather (parallel)
 
@@ -32,6 +33,7 @@ gh search prs --author @me --owner "$WORK_GITHUB_ORG" --updated ">=$CUT" --json 
   | jq -r '.[] | "[\(.state)] #\(.number) \(.title)"'
 git -C "$WORK_PROJECT_DIR" log --author='zalewski\|Grzegorz\|maksim009' --since="$CUT" --all --no-merges --pretty=format:'%cI %s'
 spark meetings --filter "newer_than:<N>d"
+spark events --start <CUT> --end <tomorrow>     # calendar, not only transcripts
 jq -r --arg cut "$CUT" 'select(.ts >= $cut) | "\(.ts[0:10]) \(.cwd | sub(".*/"; "")) [\(.branch)] \(.title)  \(.sid)"' \
   ~/.local/state/dotfiles/claude-task-log.jsonl | sort -u     # session titles: catches review/analysis with no PR
 ```
@@ -44,7 +46,7 @@ jq -r --arg cut "$CUT" 'select(.ts >= $cut) | "\(.ts[0:10]) \(.cwd | sub(".*/"; 
 
 ## 4. Confirm (required)
 
-Every non-private meeting in the window is a "did" candidate (a5239d4c). Show candidates grouped did / will / blockers; Greg keeps, cuts, merges, adds.
+Every non-private meeting in the window is a "did" candidate (a5239d4c). Show candidates grouped did / will / blockers, in the English wording that will be sent; Greg keeps, cuts, merges, adds.
 
 ## 5. Draft
 
@@ -62,7 +64,7 @@ Exit 3 / `missing_scope`: history needs `im:history`; until Greg adds it, reinst
 
 ## 8. Verify
 
-Read the public channel once (newest): all four sections, no footer. Report the permalink, then `date +%FT%T%z > ~/.local/state/dotfiles/standup-last` (stops the `standup-pending` nudge, sets the next window).
+Read the public channel once (newest; MCP `invalid_union` → `bin/slack-channel-read <channel ID> <today>`): all four sections, no footer. Report the permalink, then `date +%FT%T%z > ~/.local/state/dotfiles/standup-last` (stops the `standup-pending` nudge, sets the next window).
 
 ## 9. Draft-only fallback
 

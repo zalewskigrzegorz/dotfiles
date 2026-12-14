@@ -99,8 +99,8 @@ gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$
 **Red CI: this PR or its base?** `gh run list --branch "$BASE_REF" --workflow
 <wf> --limit 1 --json conclusion,url`. Same job red on base → "red z base, poza
 zakresem review", move on. A job log: `rtk proxy gh run view <run> --job <id>
---log > <scratch>/job.log`, then `rg -F '##[error]'` (`--log-failed | tail`
-came back cut).
+--log > <scratch>/job.log`, then `rg -n -m 20 -e '##\[error\]' -e 'Missing changeset' -e 'not covered' <scratch>/job.log` (`--log-failed | tail`
+came back cut; "Changesets and CODEOWNERS" prints no `##[error]`, 0c4bdcdb).
 
 ## B2. Analyse silently
 
@@ -115,6 +115,8 @@ over-mocking).
   <pkg>-*.tgz`, read `package/dist` (no `realpath` loop).
 - **Background subagents: after the spawn do not poll** with `Read` or `sleep`. End the turn and read `findings-*.json` once per task-notification. The brief gives a literal absolute scratchpad path to write at the end.
 - **A new endpoint that consumes a limited resource** (seats, quota, unique slot) gets its own race check: two concurrent calls must not both pass the limit, even when the pattern exists elsewhere. Unchecked → say so under "Nie sprawdzałem".
+- **The diff is read from the file** written in B1: map it with `rg -n '^diff --git' <scratch>/pr.diff`, read ranges; never re-run `git diff` to stdout or return it from REPL (26e4d196).
+- **Every unresolved thread from the brief** gets one line in the verdict (a draft, a question to the author, or "nie ruszałem, bo X"), process threads ("odłóżmy PR") included; any login from a thread is resolved through `work-people` before it is named, the brief resolving only the author is not enough (610738ee, cf159a4c).
 - **Check every finding against the code and the body before voicing it**,
   subagent findings included; "checked / not checked" in the `description`.
 - Per finding: severity (Critical / Suggestion / Nit), `path`, `line`, title,
@@ -128,7 +130,7 @@ Greg reviews in **tuicr**: he reads, edits or deletes the drafts and sends
 himself. The popup flow lives at tag `g-pr-review-popups` (`git checkout
 g-pr-review-popups -- agent-skills/g-pr-review`). A tuicr PR session exists
 only once the TUI opened it, so the split comes first. In the background
-(`run_in_background`, returns when Greg quits tuicr):
+(`run_in_background`, returns when Greg quits tuicr; in a REPL-only session `await tools.Bash({command, run_in_background: true})`, never `$` with a timeout, and the window id comes from the task's output file; 26e4d196, 5036727d):
 
 ```bash
 tuicr-split "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" pr "$NUMBER" --repo-url "https://github.com/$OWNER/$REPO"
@@ -234,7 +236,7 @@ gh api "repos/$OWNER/$REPO/pulls/$NUMBER/reviews?per_page=100" --paginate --slur
 - No review, drafts still `local_draft` → "nic nie poszło, szkice zostały w
   sesji `$SLUG`"; `tuicr-split` again on his word.
 - Session gone, no review → he deleted everything: one line, then B6.
-- The tuicr session disappears after a successful `:submit`: "no PR session found" plus a new review in `reviews` is the normal case, not "nothing went out". Read the posted comments in one call: `gh api repos/$OWNER/$REPO/pulls/$NUMBER/reviews/<id>/comments --jq '.[]|{path,line,original_line,subject_type,html_url}'`. An empty reviews list: paginate and compare `submitted_at` with the `tuicr-split` start time before saying "nothing went out".
+- The tuicr session disappears after a successful `:submit`: "no PR session found" plus a new review in `reviews` is the normal case, not "nothing went out". Read the posted comments in one call: `gh api repos/$OWNER/$REPO/pulls/$NUMBER/reviews/<id>/comments --jq '.[]|{path,line,original_line,subject_type,html_url}'`. `line: null` there → the anchor is in `gh api repos/$OWNER/$REPO/pulls/comments/<comment id>` (44678835). An empty reviews list: paginate and compare `submitted_at` with the `tuicr-split` start time before saying "nothing went out".
 
 Never `:submit` for him, never send drafts via the API instead. A 5xx on
 `:submit`: read `reviews`, "nic nie poszło, `<code>`", he repeats `:submit`.
@@ -249,9 +251,10 @@ author-away override keeps its tree). Any check fails → say nothing.
 - **`APPROVE` submitted** → the URL line ends with "zamykam worktree", and
   `workctl rm --self` is the **last tool call** (it kills this session).
 - **Anything else** → one line "worktree zostaje, zamkniesz `prefix+X`".
-- **Unattended tab (P10)** → one popup **Zamknij worktree** (Recommended) /
-  **Zostaw**, verdict in its question. Zamknij → same call. Zostaw or a failed
-  check → the P10 mail. APPROVE closes with no mail.
+- **Unattended tab (P10)** → APPROVE closes with no mail and no popup. Any
+  other verdict: no popup either (the next step is "update?" after the
+  author's push, in the same tree); the P10 mail with the review link and "po
+  pushu: update?" (0c4bdcdb, 44678835, 6683c4b5).
 
 Never `--force`; "has uncommitted changes" → one line, tree stays.
 

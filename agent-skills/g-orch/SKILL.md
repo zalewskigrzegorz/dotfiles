@@ -58,7 +58,8 @@ restart yourself. The new pane has no `respond` (step 4 again).
 2. `orch-group --pane "$TUIOS_PANE_ID"` (or `$ORCH_GROUP`) is your group from
    now on. To Greg you are `orch-group --name <group>`, never the group id.
 3. `scripts/crew ls` (your group's list), then the last 20 lines of
-   `~/Code/personal/bazgroly/orch/<group>/decisions.md`.
+   `~/Code/personal/bazgroly/orch/<group>/decisions.md` if it exists (missing = a fresh group, not an error).
+   `crew.tsv` changes only through `crew` subcommands, never `Write` or `>`.
 4. `tuios pane-grants --json | jq -r '.grants | join(",")'`. No `respond`
    → you cannot answer a worker's popup. A preset cannot carry it (a key popup
    holds only `admin`) and no pane can raise its own grants: one line to Greg,
@@ -101,9 +102,11 @@ merge, deploy, prod, databases, secrets, installs, money; changing the scope or
 contradicting what he said; a choice between two approaches users would feel
 differently; anything irreversible.
 
+Before asking: a question one read-only lookup answers ("kto jest adminem X", his role or token scope, CODEOWNERS, `work-people`) is looked up first; Greg gets the result or "sprawdziłem, nie da się ustalić". A finding outside the tasks Greg named (a dependency bump, someone else's alert or board task) is one line "osobny task, nie nasz", never a spawn question; spawn only on his "zrób to" (6f4a6319). An open question to him is numbered or goes through qpanel, also after a compaction, in his language whatever the worker mails were (ee062490).
+
 Every decision you take alone is one line appended to
 `~/Code/personal/bazgroly/orch/<group>/decisions.md` (`mkdir -p` its folder
-the first time; the bazgroly Stop hook commits it): `YYYY-MM-DD HH:MM | <worker or item> | <decision> | <why>`. The line goes
+the first time; the bazgroly Stop hook commits it): `YYYY-MM-DD HH:MM | <worker or item> | <decision> | <why>`. Write it in a separate call, after the action exited 0, and log the outcome you got ("denied: risk rule"), never the one you attempted. "Greg: …" quotes only his own words; otherwise "decyzja orkiestratora" (2658e6db, 6f4a6319). The line goes
 to the file and nowhere else. It reaches Greg only in the closing block of a
 batch, or as one line "+N decyzji w decisions.md" appended to a reply that is
 not a question. A decision whose effect he would see (money, user-visible, hard
@@ -215,8 +218,8 @@ line each, no agent.
 
 ## PR sweep: `prs --all --json`
 
-"Ogarnij moje PR-y", or a PR item without a number, starts with `prs --all
---json`: only PRs an agent can take, ranked, each with `action`, `intent` and
+"Ogarnij moje PR-y", a PR item without a number, or any question about the state of his PRs ("co do ogarnięcia", "gotowe do merdża", "czy coś jest do orchestracji") starts with `prs --all
+--json`. "Nic do zrobienia" only after `reviewThreads` and `gh pr checks` were read for every own open PR, each listed with its blocker (cfd70c3d): only PRs an agent can take, ranked, each with `action`, `intent` and
 a ready `brief` command. MERGE, drafts, `CI…` and `blocked` stay out (Greg
 merges, CI is waited out). Per row:
 
@@ -238,7 +241,11 @@ merges, CI is waited out). Per row:
 The brief is the child's whole world. Always:
 
 - the task in one sentence, its issue/PR number, the sources (Spark, Slack
-  links), the skills by name;
+  links), the skills by name with "call `Skill` for each before the first Edit and name the loaded ones in the closing mail" (5caa73b8);
+- a task resting on a product or design decision: read the source first (deck, debrief notes in `bazgroly/<repo>/notes/`, the designer's thread) and paste the one-sentence decision plus its path; existing issues are not the source when Greg says it was settled elsewhere (a027b74e);
+- Slack reads: `bin/slack-channel-read <ID> <since>` / `--thread <ID> <ts>` (MCP reads fail with `invalid_union`), never a hand-rolled `curl` with the token (6f4a6319);
+- "do not call `tuios set-window`: the pane has no admin grant, `crew` names the tab" (7ef54cc8);
+- a brief that forbids touching Greg's running stack or service while acceptance needs that service names the conflict and who stops it when; the worker then reports "nie zweryfikowane e2e, bo …" (31b74790);
 - **READ-ONLY** or **CODE**. Read-only names the forbidden commands (`no gh pr
   review, no gh api -X POST, no gh pr comment, no Slack send, no branch`), not
   just "don't post";
@@ -255,8 +262,8 @@ The brief is the child's whole world. Always:
   cuts the popup to "✂ N lines hidden" and `peek-prompt` reads only that;
 - for code: the **base branch** (a wrong base opens a PR against main), pattern
   files to imitate, where the PR points (`base <branch>`, `Fixes #<n>`), the
-  branches and worktrees other agents own, "present a plan and wait for ok"
-  when Greg should gate it, `g-commit` + `g-pr` (ready + auto-merge; draft
+  branches and worktrees other agents own, "write the plan to bazgroly `<repo>/plans/` and mail me its path"
+  when Greg should gate it (you open it with plannotator, detached as in `superpowers-artifact-location.md`, and queue the result path to the worker; a worker never runs plannotator itself, nor a long plan in a popup `preview`; c608969d, e9227bc8), `g-commit` + `g-pr` (ready + auto-merge; draft
   only when Greg asked), "commit types: see `commitlint.config.js`" (the
   worker may not load `g-commit`); never "rename the branch if you want": the
   tuios PR panel finds the PR by the session's branch. The name is set at
@@ -311,11 +318,13 @@ First `scripts/crew ls`: at the cap, `reap` or wait. Then:
 ```bash
 ws=$(tuios list-workspaces -s <session> --json | jq '[.workspaces[] | select(.window_count==0) | .workspace] | min')
 [ "$ws" != null ] || { echo "no empty workspace in <session>"; exit 1; }
-tuios start-agent claude --name <slug> -s <session> --workspace "$ws" --cwd <dir> --grants <read,write|admin> \
+tuios start-agent claude --name <slug> -s <session> --workspace "$ws" --cwd <repo checkout of the task, ~/Code/dotfiles when none; never ~ or /tmp> --grants <read,write|admin> \
   --prompt "$(cat brief.md)" -- --model <opus|sonnet> --effort <low|medium|high> [--permission-mode auto]   # auto unless greg-where says mac-active
 tuios list-agents -s <session> --json | jq -c '.agents[] | {window_id,state}'   # working → the brief landed
-scripts/crew add --grants <same list as start-agent> <window-id> <model> <task>
+wid=<window_id of <slug> from list-agents>; [ -n "$wid" ] || { echo "no window for <slug> yet"; exit 1; }   # empty → wait, re-read, never crew add ''
+scripts/crew add --grants <same list as start-agent> "$wid" <model> <task>
 ```
+An empty `--cwd` target or a trust dialog in the new pane → no brief lands; `list-agents` must show `working` (347daf76).
 `claude --effort` is a real flag (`claude --help`); always pass the effort the score gives.
 
 - **`crew add --grants` records the grants** (tuios shows no pane's grants but
@@ -361,7 +370,7 @@ data), then start the watcher again.
   2026-12-06), so go straight to `scripts/crew resume <id> '<his decision>'` (closes the window,
   resumes the session in the same workspace with the decision as its first
   prompt, keeps the crew row). A permission prompt offering only `deny`:
-  `send-keys --allow-blocked` with `respond`. Never "wciśnij Enter w oknie X" to Greg. `done` without a
+  `send-keys --allow-blocked` with `respond`. Never on a prompt that offers "Yes": a `respond` refusal (child approval, risk rule such as hard reset or drop database) is final, you press nothing and ask Greg (6f4a6319). Never "wciśnij Enter w oknie X" to Greg. `done` without a
   mail → read the report file, not the window. Looks stuck → transcript mtime
   (mechanics mine 5).
 - Questions for Greg pass through you only while he is away (Where Greg is);
@@ -397,6 +406,8 @@ data), then start the watcher again.
   `tuios queue` the rest to it.
 
 ## 5. Hand back
+
+An item listed as "czeka na ciebie" is first checked against its source of truth (decisions file, `recall`, `mempalace_search`): an unticked box in an agent's note is not proof it is open. The question is in plain words (what, why him, what each answer changes), never a raw note line (cfd70c3d).
 
 Per item one line (result; the path only if he asks), at most 6 lines per
 message; more items → "N gotowe, M czeka na ciebie" plus the one waiting item

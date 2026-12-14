@@ -6,7 +6,10 @@ description: >-
   services, SDKs, fast-moving product behavior, requests for latest/current/
   official behavior, unfamiliar repo docs/specs, errors that may indicate API
   drift, or high-stakes auth, security, billing, data, migration, deployment,
-  compliance, or privacy behavior. Also GitHub Actions workflow syntax: `on:`
+  compliance, or privacy behavior. Also the behavior of a physical appliance
+  or its vendor app (Miele MobileStart, Homey/HA device capabilities, firmware
+  modes): a device state or mode is stated only after the vendor docs, else
+  "niezweryfikowane". Also GitHub Actions workflow syntax: `on:`
   trigger events, activity types, `permissions:`, token scopes — confirm an
   event exists on the events-that-trigger-workflows page before writing it
   (`projects_v2_item` from memory cost three failing runs, 2026-09-25).

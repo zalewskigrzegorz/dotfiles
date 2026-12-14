@@ -12,7 +12,7 @@ A Bridge on `127.0.0.1:8765` plus an extension in Vimma, driving the tabs Greg s
 1. `browsentic_status` first; not connected → "Not connected" below, no blind retries.
 2. `page_openTab {url, active: true}` so he sees it. `loaded: false` or `TAB_UNREACHABLE: Tab N is a browser page` → `page_navigate` with the same absolute URL; never `page_switchTab` (refused by design, 0303ab99).
 3. Read with `page_extractText` / `page_getPageInfo`; `browsentic://page/diagram` is the cheapest shape.
-4. A multi-step admin UI gets its own tab; never close a tab Greg is hand-testing in (db368cfb).
+4. A multi-step admin UI gets its own tab; never close a tab Greg is hand-testing in (db368cfb). `page_navigate` only in a tab this session opened: a task about the page he has open takes its URL from `page_getPageInfo`, opens its own tab (`active: false`) and closes only that one (40afe755).
 5. Tool list: the server's, or `browsentic tools`. Monitors, downloads, theming, drag, captcha: `browsentic_openSkill`.
 
 ## In the REPL
@@ -20,7 +20,9 @@ A Bridge on `127.0.0.1:8765` plus an extension in Vimma, driving the tabs Greg s
 Skip `searchTools` for these. Helper: `const B=(n,i)=>tools["mcp__browsentic__"+n](i)`.
 
 - `page_openTab {url, active}`, `page_getPageInfo {maxPerKind}` (field selectors come from `interactive.fields`), `page_clickElement {target:{text,role}}`, `page_typeText {target:{selector},text}`, `page_screenshot {maxLongSide}`, `page_closeTab {tabId}`.
-- `page_fillInput`, `page_clickElement`, `page_hoverElement` take `target: {selector}` or `target: {text, role}`; a bare `selector` is rejected, and `page_click` does not exist (9852292c, 69043183).
+- `page_fillInput`, `page_clickElement`, `page_hoverElement` take `target: {selector}` or `target: {text, role}`; a bare `selector` or bare `text` is rejected, and `page_click` does not exist (9852292c, 69043183). `page_extractText` takes `{target, format, maxLength, cursor}`.
+- Results are a string: an "Untrusted page content" banner, then JSON wrapped in `<<<untrusted-page-data:ID>>>`. Cut the wrapper (first `{` to last `}`) and `JSON.parse`; a sealed `⟦…⟧` inside text breaks `JSON.parse`, so regex the raw string there (`cart.js`). Form fields: `interactive.fields` with `state: {required, filled, invalid}`; `extractText` past `maxLength` returns a `cursor` (13836b51, 72513285).
+- Probing variants (click, then extract) loops inside one REPL script.
 
 ## Page tricks
 

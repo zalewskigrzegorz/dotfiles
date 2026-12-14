@@ -810,6 +810,9 @@ Do not check on every session or before every command - this skill is the source
 
 ## Local notes (Greg's dotfiles — re-add after a `spark skill` refresh)
 
+- **Meeting transcripts: `spark meetings` → `spark meeting`**, never the
+  `claude_ai_Meetings` MCP from Claude Code (`lacks project access
+  (user:projects:read)`, ee062490).
 - **Refresh = `spark skill` + this section**: write the upstream text into this
   file in dotfiles (never `~/.claude/skills/`, stage 30 rsyncs over it),
   re-append this section, `bin/sync`. Before saying Spark can't do something,

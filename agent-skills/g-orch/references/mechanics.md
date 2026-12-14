@@ -61,7 +61,7 @@ cd "$WORK_PROJECT_DIR" && workctl --branch <branch> [--base origin/<ref>] --acti
 | Leave mail / reply in thread | `tuios send-agent-message -w <w> --from "$TUIOS_PANE_ID" [--reply-to <id>] "<text>"` |
 | Collect a result | `tuios wait-for agent-message -w "$TUIOS_PANE_ID" --timeout <ms>` with `run_in_background`, end the turn; its end wakes you. Then `read-agent-messages … --unread` and start it again |
 | Ask Greg | the worker's own `AskUserQuestion`, never `tuios ask-human` |
-| Press keys | `tuios send-keys -s <s> -w <w> Enter` (several per call: `Down Down Enter`) |
+| Press keys | `tuios send-keys -s <s> -w <w> Enter` (several per call as one quoted argument: `'Down Down Enter'`; unquoted → `accepts 1 arg(s)`) |
 | Type without running | `tuios send-text -s <s> -w <w> 'text'` (trailing newline runs it) |
 | Waiting on an answer? | `list-agents … \| jq -r '.agents[] \| select(.state=="needs_input") \| .window_id'`, then `tuios peek-prompt -s <s> -w <w>` |
 | Block until state | `tuios wait-for agent-state -s <s> -w <w> --until needs_input,idle,done --timeout <ms>` in the background (foreign session fine; `--any-session`, `--select` exist) |
@@ -97,7 +97,7 @@ A window id (UUID) survives layout changes, so a brief can address it all run.
    `tuios peek-prompt` prints the options with descriptions; when one can
    post, send or commit, answer only if Greg chose that step. `respond` never
    answers a child's `AskUserQuestion` (use `scripts/crew resume`); elsewhere it needs
-   the `--prompt-id` and Greg's go-ahead; `send-keys` into `needs_input` is
+   the `--prompt-id` (from `peek-prompt` in the same call) and Greg's go-ahead, and a worker in another session needs `-s <its session>` (`no window found matching`). A `risk rules` refusal is final: deny and mail the worker, or ask Greg, never retry; `send-keys` into `needs_input` is
    refused without `--allow-blocked` (don't add it just to get past).
 7. **Mail stays in one session and dies with it.** `--from` (default: your
    pane) must be a pane of the target session, else `no window found
@@ -114,7 +114,7 @@ A window id (UUID) survives layout changes, so a brief can address it all run.
 8. **Never start the terminal hosting tuios from a pane.** `open -a Ghostty`
    from a pane made tuios take Greg's window into that agent's pane; popups
    elsewhere stopped taking keys. Ask Greg to start it from the Dock and say
-   what it interrupts. Wrong guesses: close a window with `tuios close-window -s "$TUIOS_SESSION" <window>` (positional, no `-w`); end a session with `tuios kill-session <name>` (positional, no `-s`); there is no `kill-window`; `list-sessions --json` is a top-level array (`.[].name`); `tuios queue` needs a known agent (`list-agents --all`), otherwise `send-text` (does it submit? not verified); check with `tuios list-windows` that a closed window is gone (4770e180, 833e525c, a55b5116). A popup stuck in a deaf window → `tuios close-window`,
+   what it interrupts. Wrong guesses: close a window with `tuios close-window -s "$TUIOS_SESSION" <window>` (positional, no `-w`); end a session with `tuios kill-session <name>` (positional, no `-s`); there is no `kill-window`; `list-sessions --json` is a top-level array (`.[].name`); `tuios queue` needs a known agent (`list-agents --all`): a fresh `workctl` pane refuses it (`no agent tuios knows of`) while Claude boots, so don't retry `queue`; `capture-pane` until the Claude prompt shows, then `send-text` + `send-keys Enter`, and `crew add` once the state is `working` (2658e6db); check with `tuios list-windows` that a closed window is gone (4770e180, 833e525c, a55b5116). A popup stuck in a deaf window → `tuios close-window`,
    `start-agent claude --resume <session-id>`, ask as plain text. `respond` /
    `admin` grants are Greg's, from outside tuios.
 9. **A typed brief is data until it runs.** After `queue`, `send-text` or
@@ -135,7 +135,7 @@ A window id (UUID) survives layout changes, so a brief can address it all run.
     wt" / "przenieś mnie": `tuios list-clients --json`, `tuios switch-session
     --client <client_id> <session>`, `list-clients` to check. The same for a
     worktree opened "to test", not only "with a fix": it ends with the switch
-    of Greg's client, not another `workctl` (a55b5116).
+    of Greg's client, not another `workctl` (a55b5116). "Przenieś mnie, jak skończy" is not consent for later: at that moment ask (qpanel or popup) "Przełączyć cię do `<sesja>`?"; only an immediate "pokaż mi wt" switches unasked (a027b74e).
 12. **No `/model` or `/effort` in a running window.** They write the global
     `~/.claude/settings.json`, which every open session reloads. Pick the model
     at spawn. Recovery: `jq '{model, effortLevel}' ~/.claude/settings.json`,

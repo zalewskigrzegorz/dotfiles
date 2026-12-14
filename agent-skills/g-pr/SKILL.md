@@ -61,6 +61,7 @@ changeset, label `no-changeset-needed` (if the label exists).
    - The last line of `gh pr create` output is a `hint:` block, not the URL: take the number with `gh pr view --json number,url`.
    - `--squash` when allowed, else `gh repo view --json viewerDefaultMergeMethod`.
    - `auto merge is not allowed` → one line, PR stays ready, no retry.
+   - **`--auto` can merge at once.** Before it: `gh api repos/<o>/<r> --jq .allow_auto_merge` and `gh api repos/<o>/<r>/branches/<base>/protection` (404 = unprotected). `false` or no required checks means `--auto` squash-merges immediately (gzyms: PRs landed before Greg's test). If the brief or Greg wants a test or review first, skip `--auto` and say so in one line; otherwise the status says "merged", not "auto-merge on". `gh repo view --json autoMergeAllowed` does not exist.
    - **Draft, no auto-merge only when Greg (or the brief) says so** ("draft",
      "bez auto-merge", "nie merguj sam"); the body then says why and what
      unblocks it, in Greg's words. Brief and Greg differ → Greg wins.

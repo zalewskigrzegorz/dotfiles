@@ -18,7 +18,7 @@ Path: `~/Code/personal/bazgroly/<repo-basename>/{plans,specs,brainstorm,analysis
 
 Remote: `github.com/zalewskigrzegorz/bazgroly` (private). `~/.claude/hooks/bazgroly.sh` auto-stages on Edit/Write and squash-commits + pushes on Stop: no manual commit, never bypass it (`--no-verify`); if it fails, fix it.
 
-A spec, plan or HTML mockup Greg must approve opens at once with `plannotator annotate <file> --gate --json --result-file <scratch>/review.json`, run in the background in the same turn the file is written (the MCP tool fails on CC 2.1.326, plannotator#3578; `--result-file` requires `--gate --json`, 36fbbc29). Read `decision` from the result file. `Approved` = go-ahead, `Feedback` = revise and reopen (d709807a).
+A spec, plan or HTML mockup Greg must approve opens at once with `plannotator annotate <file> --gate --json --result-file <scratch>/review.json`, run in the background in the same turn the file is written (the MCP tool fails on CC 2.1.326, plannotator#3578; `--result-file` requires `--gate --json`, 36fbbc29). Start it detached, not as a plain background job (that one died with its call twice and lost the decision): `perl -e 'use POSIX; setsid; exec @ARGV' -- plannotator annotate … > <scratch>/plannotator.log 2>&1 &`, then `ps -axo pid,etime,command | rg '[p]lannotator'` and the URL from the log (e9227bc8). Read `decision` from the result file. `Approved` = go-ahead, `Feedback` = revise and reopen (d709807a).
 
 A page under review is never reopened or restarted: changes wait until the result file exists, then a new review; a review server lives in the pane that started it, so that pane stays open until the result file exists (2026-12-11).
 

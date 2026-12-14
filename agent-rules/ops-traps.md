@@ -38,11 +38,11 @@ Every deny is deterministic and names its fix (`<cmd> <sub> --help | head`, `tsc
 - `Read` "exceeds maximum allowed tokens" → stop shrinking `limit` (it counts lines, not tokens; long-line HTML/JSON/Slack exports cost ~90k tokens). Switch to `rg -n '<term>' <file>` or `head -c 60000` chunks; a file you write to the scratchpad yourself gets split into numbered parts. A big MCP result saved to `tool-results/*.txt` is the same: grep it for headings (`^####`) or ids.
 - Data from `ssh`/`curl` that a script will parse is redirected at once (`ssh -n host '…' > <scratch>/x.json`); never copy it from the transcript into `Write` (rtk and truncation store a cut JSON) (6a0aa73b).
 - Slack searches start with `response_format: "concise"`, `limit ≤ 20`, `include_bots: false`; after an overflow, one narrower query (date, channel, `from:`).
-- **`invalid_union` from `slack_read_thread` / `slack_read_channel`**: don't retry another `response_format`. A channel or a thread → `bin/slack-channel-read <ID> <since>` / `--thread <ID> <ts>` (poster token from `work.env`, JSON with replies, token never printed); search only finds the social posts. Say "nie sprawdzone: <co>, MCP zwraca błąd kształtu" for what stayed open.
+- **`invalid_union` (or "does not match its output shape") from any MCP read or search** (`slack_read_*`, `slack_search_public`, `mempalace_search`): no retry, no other `response_format`. `mempalace_search` → CLI `mempalace search "<q>"` or `bin/mp-search` (cfd70c3d). A channel or a thread → `bin/slack-channel-read <ID> <since>` / `--thread <ID> <ts>` (poster token from `work.env`, JSON with replies, token never printed); search only finds the social posts. Say "nie sprawdzone: <co>, MCP zwraca błąd kształtu" for what stayed open.
 
 ## A batch of `git mv` is one transaction
 
-A loop of `git mv` died on `index.lock` halfway through ~60 moves. Compute the full map, write the reference files (manifests, configs) first, move with plain `mv`, then one `git add -A -- <literal paths>`. If it dies anyway: `git status`, resume from the first unfinished item.
+A loop of `git mv` died on `index.lock` halfway through ~60 moves. Compute the full map, write the reference files (manifests, configs) first, move with plain `mv`, then one `git add -- <old paths> <new paths>` (naming the old path stages its removal; guard denies `git add -A` even with a pathspec). If it dies anyway: `git status`, resume from the first unfinished item.
 
 ## `op` here is a read-only service account
 
@@ -72,8 +72,8 @@ A loop of `git mv` died on `index.lock` halfway through ~60 moves. Compute the f
 - **`gh api` on a list endpoint (reviews, comments, pulls) sees 30 entries without `--paginate --slurp`**; `| last` giving `null` or an empty list proves nothing. Use `"…?per_page=100" --paginate --slurp | jq '[.[][] | select(…)]'` before saying "nothing there" (624c0077). `--slurp` refuses `--jq`/`--template`: always `| jq`.
 - **`gh api` has no `-o`.** Redirect (`-H 'Accept: application/vnd.github.raw' … > file`, then `test -s file`) or `git clone --depth 1` (8907e880).
 - **`gh pr checks`: `required` is a flag, not a `--json` field.** `gh pr checks <n> --json name,state,bucket,link,workflow` plus `gh pr checks <n> --required --json name,bucket` (db3b4d1d).
-- **`gh run list --workflow` takes the workflow name** ("Platform checks"), not the job name; get it from `gh run view <id> --json workflowName` (e01981c4).
-- **The last line of `gh pr create` output is a `hint:` block, not the URL.** Take it with `gh pr view --json number,url` or `rg -o 'https://github.com/\S+/pull/\d+'` (36fbbc29).
+- **`gh run list --workflow` takes the workflow name or file name** (`e2e-pr`), not the job name; never a name from memory: look it up first with `gh workflow list` or `gh run view <id> --json workflowName -q .workflowName` (e01981c4, 55c537ea).
+- **The last line of `gh pr create` output is a `hint:` block, not the URL.** Take it with `gh pr view --json number,url -q '.number,.url'` or `rg -o 'https://github.com/\S+/pull/\d+'` (36fbbc29). The `hint:` block also follows captured `gh pr view` output: never `JSON.parse` a whole `gh pr …` result, use `-q`/`--jq` (93ecee6f).
 - **Editing a PR body again** starts from `gh pr view <n> --json body -q .body > <scratch>/body.md`.
 - **`gh api graphql --paginate`** needs `$endCursor` and `pageInfo { hasNextPage endCursor }`; exit 124 on a heavy `items(first: 100)` means "query too heavy": use `first: 30`.
 

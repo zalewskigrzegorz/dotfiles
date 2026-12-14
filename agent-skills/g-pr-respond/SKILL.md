@@ -66,6 +66,10 @@ Default, and always on docs, pitch and design PRs:
 - Order that unblocks the rest: the thread that changes scope first.
 - **Explain before asking**: 2–4 Polish sentences above the popup on what the
   reviewer points at, what the code/pitch says today, what each option costs.
+  A fix spanning ≥2 threads or files, or ≥2 variants: no paragraphs in chat;
+  one plan in bazgroly with a section per thread and code before/after,
+  opened with `plannotator annotate … --gate`, end the turn; popups only for
+  forks his comments leave open (49f2606a).
   Verify claims in the code first ("zobacz jak to teraz działa żeby nie pisać
   głupot").
 - **Decision forks before drafts**: a thread that changes what we build gets
@@ -125,6 +129,7 @@ carry up to 4 replies.
   `gh api -X PATCH "repos/$OWNER/$REPO/pulls/comments/$MY_COMMENT_ID" -f
   body="$FIXED_BODY"`, voiced, the popup's first line saying it is an edit. A
   new reply only when someone answered below yours.
+- **Many threads at once**: replies in one REPL loop with `Promise.allSettled`; resolve them in one GraphQL mutation with aliases (`t0: resolveReviewThread(input:{threadId:"…"}){thread{isResolved}} t1: …`), never ~25 separate calls (fefc2f02).
 - **Review bodies without a thread** (bot summaries): ask once per session,
   **Issue comment** (`gh api "repos/$OWNER/$REPO/issues/$NUMBER/comments" -X
   POST -f body=…`) or **Skip**.

@@ -5,14 +5,14 @@ alwaysApply: true
 
 # Local Docker Is Shared: Check Before You Disrupt It
 
-The local stack (`<co>-*` containers, `<co>-postgres-1`, database `main`; `<co>` = `$WORK_COMPANY` lowercased) is shared with other tuios agents and Greg's long jobs: a session's `drop database main with (force)` once killed a two-hour production dump.
+The local stack (`<co>-*` or LDE `lde-<id>-*` containers, database `main`; `<co>` = `$WORK_COMPANY` lowercased; postgres found by the lookup below, never a guessed name) is shared with other tuios agents and Greg's long jobs: a session's `drop database main with (force)` once killed a two-hour production dump.
 
 **Disruptive** = `DROP DATABASE` (above all `WITH (force)`), `pg_terminate_backend`, `docker compose up/down/restart`, `pnpm start`/`pnpm stop` in the work monorepo, `docker rm/restart`, image rebuilds, any `pkill`/`killall`. Before one:
 
 1. **Look for other users**:
    ```bash
-   co=$(printf %s "$WORK_COMPANY" | tr '[:upper:]' '[:lower:]')
-   docker exec "$co-postgres-1" psql -U myuser -d postgres -At -c \
+   pg=$(docker ps --format '{{.Names}}' | rg -- '-postgres-1$')   # LDE: lde-<id>-postgres-1; 0 or >1 hits → stop and ask
+   docker exec "$pg" psql -U myuser -d postgres -At -c \
      "select pid, datname, application_name, state, now()-xact_start, left(query,80)
       from pg_stat_activity where pid <> pg_backend_pid() and datname is not null"
    ps -axo pid,etime,command | rg -i 'pg_dump|pg_restore|psql|docker (exec|run|compose)' | rg -v rg

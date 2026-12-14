@@ -67,7 +67,7 @@ Ambiguous → ask.
 
 ## 2. Read the context
 
-- Read the thread first (`slack_read_thread`, concise): one sentence "what it
+- Read the thread first: `bin/slack-channel-read --thread <ID> <ts>`, a channel or DM `bin/slack-channel-read <ID> <YYYY-MM-DD>` (the MCP read tools fail with `invalid_union`; MCP only for search and user lookup, never a hand-rolled `curl` with the token, ee062490). One sentence "what it
   already says and asks"; the reply covers only what's missing. Greg already
   replied → no draft, one line.
 - `slack_read_thread` needs `message_ts` (from a channel read or a search hit).
@@ -93,6 +93,8 @@ stream: `gh pr list --author @me --state all --search '<topic> in:title'`.
 Mention all of them, or say in one line which you left out.
 
 ## 4. Confirm
+
+A draft that waited (a plannotator review, a popup, a worker) gets the thread or DM tail read again (`oldest` = draft time) right before the send popup: a newer message from Greg or the other side → turn the draft into a follow-up or drop it in one sentence (a027b74e).
 
 Per the popup rules in `adhd-actions-not-walls.md`: a fresh draft, or one
 changed after his correction, goes out as plain paragraphs ending in "powiedz
