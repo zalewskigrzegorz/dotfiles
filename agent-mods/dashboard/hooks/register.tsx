@@ -134,6 +134,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     $.clock.every(POLL_MS, () => void poll($).catch(() => {}))
     $.clock.every(POLL_MS, () => void pollCrew($).catch(() => {}))
+    // The band counts agents from the first frame, not 15 s after a start or /reload-plugins.
+    void pollCrew($).catch(() => {})
     // validate warns that Claude Code ships /dashboard: a refusal must not skip the polls above.
     await $.command
       .register({ name: 'dashboard', description: 'Open or close the pane with agents, background tasks, items, the PR, standup and retro' })

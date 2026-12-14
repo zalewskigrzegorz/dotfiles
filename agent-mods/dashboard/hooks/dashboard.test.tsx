@@ -205,3 +205,22 @@ test('pane: agents first, finished runs on one line, empty sections named once',
   expect(focused).toEqual([['tuios', 'focus-window', '-s', 's', 'w2']])
   await pane.unmount()
 })
+
+test('the band counts agents right after start, before the first 15 s poll', async ($, on) => {
+  const clock = mock.clock(on)
+  const listed = { agents: [{ window_id: 'w1', session: 's', name: 'worker', state: 'working', parent: { agent_session_id: 'S' } }] }
+  on('session.id', () => ({ value: 'S' }))
+  on('env.get', () => ({ value: undefined }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('command.register', () => ({ value: { command: 'dashboard' } }))
+  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'list-agents' ? JSON.stringify(listed) : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>beneath</Text>
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.advance(1) // lets the start's own poll settle; the 15 s timer stays far off
+  const line = await $.ui.mount({ ...LINE, surface: 'terminal' })
+  expect((await line.find({ type: 'Button', key: 'dashboard' }))?.text).toContain('1 agent')
+  await line.unmount()
+})
