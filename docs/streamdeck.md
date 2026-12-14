@@ -360,6 +360,16 @@ is stored for analytics: category only, no names or paths). Tools: device/profil
 gitignored because backups carry tokens): the AI can delete profiles. Layout changes only
 after Greg approves a mockup.
 
+## State after the 2026-12-14 refresh
+
+Applied through the built-in MCP (backup `backups/ProfilesV3-2026-12-14-pre-apply.tar.gz`, gitignored): four empty pages
+at the front of `1.Main` (Office, Salon i kuchnia, Sypialnia i łazienka, Reszta domu), renames (Spotify, Slack, Meeting,
+two test pages), a `Slack status` folder on the Setup page (native Set Status / Pause Notification keys). The profile holds
+at most **10 pages** and is full; the MCP cannot reorder existing pages. Homey Pro Plus, MuteDeck, Insta360 Webcam and Essentials
+for Spotify report `ai_ready: false`, so their keys are wired by hand: steps in bazgroly
+`dotfiles/notes/2026-12-14-streamdeck-gui-steps.md`, target layout in `dotfiles/specs/2026-12-14-streamdeck-layout.html`.
+Homey Pro Plus also ships Run Flow, Display Device Status and Display Sensor Value (manifest via MCP).
+
 ## Reproducing the profile (chezmoi)
 
 Source of truth: the exported `+` profile tracked as JSON under
