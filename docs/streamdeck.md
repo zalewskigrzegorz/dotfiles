@@ -345,13 +345,18 @@ hand after a wipe:
 `com.elgato.keycreator` and `com.elgato.tutorial` ship inside the app
 (`Contents/Resources/Distributables`) and reinstall themselves — don't bother removing them.
 
-## Editing the layout — GUI only (streamdeck-mcp DEPRECATED)
+## Editing the layout — Elgato's built-in MCP (2026-12-14)
 
-**Edit in the Elgato GUI by hand.** See the 2026-06-19 pivot at the top: the
-`streamdeck-mcp` writes get overwritten by the app's own state, so MCP-written
-pages disappear. The MCP (`uvx streamdeck-mcp`, project-scoped in `.mcp.json`) is
-kept **only for reading** the current profile (`streamdeck_read_profiles` /
-`streamdeck_read_page`) — never for writing the layout.
+The community `uvx streamdeck-mcp` is **removed** (wrote profile files the app overwrote;
+since 2026-12-14 it also crashes on `mcp 2.x`, `'Server' object has no attribute 'list_tools'`).
+
+Stream Deck **8.0** ships its own MCP: Preferences → AI → **HTTP server** on (port 29001),
+registered as `streamdeck` in `agent-mcp/mcp-servers.json.tmpl` (`http://127.0.0.1:29001/mcp`).
+The app must be open. Every tool needs a `generation_start` id first (its `task_description`
+is stored for analytics: category only, no names or paths). Tools: device/profile/page
+(`layer_*`)/action/plugin/marketplace, 41 in total. Back up first (`dot_config/streamdeck/backups/`,
+gitignored because backups carry tokens): the AI can delete profiles. Layout changes only
+after Greg approves a mockup.
 
 ## Reproducing the profile (chezmoi)
 
