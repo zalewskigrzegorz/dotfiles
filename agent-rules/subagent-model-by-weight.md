@@ -29,7 +29,7 @@ E.g. a Slack digest or dealer mail 0 → Sonnet medium; a PR review merging two 
 
 ## Rules
 
-1. **Every spawn names the model** (`Agent(model: …)`, `tuios start-agent … -- --model <m>`; guard denies a spawn without one) and the spawn line states the score: "PR review #31204: 5 pkt → Opus high". Never rely on inheritance or a skill's frontmatter; `subagent_type: "fork"` always inherits, so no forks for bulk work.
+1. **Every spawn names the model** (`Agent(model: …)`, `tuios start-agent … -- --model <m> --effort <e>`; guard denies a spawn without one) and the spawn line states the score: "PR review #31204: 5 pkt → Opus high". Never rely on inheritance or a skill's frontmatter; `subagent_type: "fork"` always inherits, so no forks for bulk work.
 2. **Decide once. Never `/model` on a running agent**; a task that outgrows its score finishes on its model, the overrun goes into the next brief's score.
 3. **No popup for the model**; the score answers it.
 4. **Skills that spawn agents score the same way** (`research`, `research-deep`, `efficient-frontier`, `superpowers:*` dispatch/execute/review skills, any prompt template); "the most capable available model" in a skill is no exception.

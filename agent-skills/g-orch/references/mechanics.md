@@ -17,7 +17,7 @@ States (`list-agents`): `working`, `idle`, `done` (finished, not looked at),
 ```bash
 ws=$(tuios list-workspaces -s "$TUIOS_SESSION" --json | jq '[.workspaces[] | select(.window_count==0) | .workspace] | min')
 tuios start-agent claude --name naming-analysis -s "$TUIOS_SESSION" --workspace "$ws" --cwd "$PWD" \
-  --grants read,write --prompt "$(cat brief.md)" -- --model sonnet    # args after -- go to claude
+  --grants read,write --prompt "$(cat brief.md)" -- --model sonnet --effort medium    # args after -- go to claude
 tuios wait-for agent-state -s "$TUIOS_SESSION" -w naming-analysis --until needs_input,idle,done --timeout 1500000   # run_in_background
 tuios capture-pane -s "$TUIOS_SESSION" -w naming-analysis --scrollback --lines 40 --trim | tail -20
 ```
@@ -54,7 +54,7 @@ cd "$WORK_PROJECT_DIR" && workctl --branch <branch> [--base origin/<ref>] --acti
 | All agents + states | `tuios list-agents --all-sessions --json` (`.agents[] → session, window_id, state, cwd`) |
 | One agent's state | `tuios get-agent-state -s <s> -w <w> --json` |
 | Scrollback (raw text) | `tuios capture-pane -s <s> -w <w> --scrollback --lines 40 --trim \| tail -20` |
-| Start an agent | `tuios start-agent claude --name <slug> -s <s> --workspace <first empty> --cwd <dir> --prompt "<brief>" -- --model <m>` (after `wt-full` only with `--no-claude`) |
+| Start an agent | `tuios start-agent claude --name <slug> -s <s> --workspace <first empty> --cwd <dir> --prompt "<brief>" -- --model <m> --effort <e>` (after `wt-full` only with `--no-claude`) |
 | `--cwd` (critical) | The repo the worker works in; a task with no repo uses `~/Code/dotfiles`. Never `~` or another untrusted folder: Claude stops on the folder-trust prompt, `start-agent` prints `prompt is not_sent`, and the window dies. Spawn output without "typed and taken" = no worker, never `crew add` it. |
 | Brief a running agent | `tuios queue -s <s> -w <w> "<text>"`: submitted once it rests, never over a waiting prompt |
 | Short blocking question | `tuios ask-agent -s <s> -w <w> --from "$TUIOS_PANE_ID" "<q>"` (default timeout 5 min: `run_in_background`, or mail) |

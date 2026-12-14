@@ -312,10 +312,11 @@ First `scripts/crew ls`: at the cap, `reap` or wait. Then:
 ws=$(tuios list-workspaces -s <session> --json | jq '[.workspaces[] | select(.window_count==0) | .workspace] | min')
 [ "$ws" != null ] || { echo "no empty workspace in <session>"; exit 1; }
 tuios start-agent claude --name <slug> -s <session> --workspace "$ws" --cwd <dir> --grants <read,write|admin> \
-  --prompt "$(cat brief.md)" -- --model <opus|sonnet> [--permission-mode auto]   # auto unless greg-where says mac-active
+  --prompt "$(cat brief.md)" -- --model <opus|sonnet> --effort <low|medium|high> [--permission-mode auto]   # auto unless greg-where says mac-active
 tuios list-agents -s <session> --json | jq -c '.agents[] | {window_id,state}'   # working → the brief landed
 scripts/crew add --grants <same list as start-agent> <window-id> <model> <task>
 ```
+`claude --effort` is a real flag (`claude --help`); always pass the effort the score gives.
 
 - **`crew add --grants` records the grants** (tuios shows no pane's grants but
   its own): `crew resume` starts the new pane with them, so an admin worker
@@ -334,7 +335,7 @@ scripts/crew add --grants <same list as start-agent> <window-id> <model> <task>
   <session> -w <window> "$(cat brief.md)"`. `wt-full` already runs Claude on
   the default model (Opus high): an Opus brief goes there, nothing else
   starts. Sonnet → `workctl … --no-claude` + `start-agent … --workspace <first
-  empty> -- --model sonnet`. One Claude per session, never a second next to it.
+  empty> -- --model sonnet --effort <e>`. One Claude per session, never a second next to it.
 - One spawn line for the batch: "5 agentów: 2× Opus (PR, review), 3× Sonnet
   (maile, Slack), ETA ~15 min", the model read from the agent's banner.
 - `sprawa set agent=` takes a full window UUID from the current session or an
