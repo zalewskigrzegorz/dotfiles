@@ -190,7 +190,10 @@ export const register: Register = on => {
     const below = await next(e)
     return (
       <Box flexDirection="column">
-        <Button key="qpanel" plain hotkey="q" label="pytania" onPress={() => void toggle($)}>
+        <Box>
+          {/* "\\" focuses the band, then the letter presses its Button. */}
+          <Text dimColor>{'\\ '}</Text>
+          <Button key="qpanel" plain hotkey="q" label="pytania" onPress={() => void toggle($)}>
           {open.length > 0 && (
             <Text backgroundColor={C.gold} color={C.base} bold>
               {' ● '}
@@ -200,7 +203,8 @@ export const register: Register = on => {
           {open.length > 0 && today.length > 0 && <Text>  </Text>}
           {today.length > 0 && <Text color={C.lavender}>{plural(today.length, 'decyzja', 'decyzje', 'decyzji')} dziś</Text>}
           <Text color={C.pink}>  ▸ otwórz</Text>
-        </Button>
+          </Button>
+        </Box>
         {below}
       </Box>
     )

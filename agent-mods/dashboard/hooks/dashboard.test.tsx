@@ -41,6 +41,7 @@ test('one line sums up every mod, a press toggles one pane with all the details'
   const text = (await line.find({ type: 'Button', key: 'dashboard' }))?.text ?? ''
   for (const part of ['◐ 1 ⧗ 1 ✓ 1', '#7 ✓12', '✗1', '⏳2', 'dirty', '󰝖 3', '󰋚 8']) expect(text).toContain(part)
   expect(text).not.toContain('details')
+  expect(await line.find({ type: 'Text', text: /^\\/ })).toBeDefined() // the key that focuses the band
   expect(await line.find({ type: 'Text', text: /beneath/ })).toBeDefined()
   await line.press({ key: 'dashboard' })
   expect(panes).toEqual(['dashboard'])

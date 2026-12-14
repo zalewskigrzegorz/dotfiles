@@ -142,6 +142,8 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         {/* "o" is pr-band's open, and two plugins on one hotkey press neither. */}
+        <Box>
+          <Text dimColor>{'\\ '}</Text>
         <Button key="dashboard" plain hotkey="d" label="dashboard" onPress={() => void toggle($)}>
           <Text>🦄 </Text>
           {all.length > 0 && (
@@ -174,6 +176,7 @@ export const register: Register = on => {
           {running > 0 && <Text color={C.cyan}>⚙ {running}</Text>}
           {failed > 0 && <Text color={C.red}> ✗{failed}</Text>}
         </Button>
+        </Box>
         {below}
       </Box>
     )

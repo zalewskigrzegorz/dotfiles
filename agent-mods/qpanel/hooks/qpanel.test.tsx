@@ -73,6 +73,7 @@ test('the band says loudly how many questions wait, in words, not digits', async
   expect(text).toContain('2 PYTANIA CZEKAJĄ')
   expect(text).toContain('1 decyzja dziś')
   expect(text).not.toContain('(1)')
+  expect(await line.find({ type: 'Text', text: /^\\/ })).toBeDefined() // the key that focuses the band
   expect(await line.find({ type: 'Text', text: /beneath/ })).toBeDefined()
   await line.unmount()
 })
