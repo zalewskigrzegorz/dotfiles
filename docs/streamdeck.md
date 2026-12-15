@@ -386,6 +386,11 @@ Homey Pro Plus also ships Run Flow, Display Device Status and Display Sensor Val
   the playing Music Assistant queue to that player. Open needs the `.sh` extension; an extensionless script never ran.
   Token: `~/.local/state/dotfiles/secrets/music-assistant-token` (MA → Ustawienia → Profil → Długotrwałe tokeny dostępu).
   Log: `~/.local/state/ma-deck/log`. The browser target is MA's web player, present only while the MA page is open.
+- **Volume dial (Głośniki, dial 1):** plugin "Home Assistant" (`de.perdoctus.streamdeck.homeassistant`, free, admin
+  long-lived token typed into its Access Token field, Server URL `http://192.168.50.10:8123`). Rotation and press call the
+  HA script `script.deck_volume` (`ticks`: ±2 % per tick on every playing Music Assistant player, 0 = play/pause). HA has
+  the Music Assistant integration since 2026-12-15; MA's browser player is not exposed to HA, so the dial skips it.
+  A template condition must return a boolean (`| count > 0`): a list renders as false and the script silently does nothing.
 
 ## Reproducing the profile (chezmoi)
 
