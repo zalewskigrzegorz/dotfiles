@@ -194,6 +194,7 @@ restore_password_field() {
 
 restore_document "WEEKLY_PROJECT_UPDATE_SCRIPT" "$secret_dir/weekly-slack-board-update.nu"
 restore_password_field "GITLEAKS_PRIVATE_CONFIG" "$secret_dir/gitleaks-private.toml"
+restore_password_field "MUSIC_ASSISTANT_TOKEN" "$secret_dir/music-assistant-token"
 
 # Work identifiers (org/team/roster/Slack IDs) live OUTSIDE the public repo.
 # Three consumers, three formats — all backed by 1Password documents:

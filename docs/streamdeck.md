@@ -384,7 +384,8 @@ Homey Pro Plus also ships Run Flow, Display Device Status and Display Sensor Val
 - **Meeting page** runs on the Insta360 plugin (gimbal H/V, zoom, AI tracking, presets), set up by Greg.
 - **Głośniki:** system **Open** keys run `~/bin/ma-deck.sh to <player_id>` (source `bin/ma-deck.sh`), which transfers
   the playing Music Assistant queue to that player. Open needs the `.sh` extension; an extensionless script never ran.
-  Token: `~/.local/state/dotfiles/secrets/music-assistant-token` (MA → Ustawienia → Profil → Długotrwałe tokeny dostępu).
+  Token: `~/.local/state/dotfiles/secrets/music-assistant-token` (MA → Ustawienia → Profil → Długotrwałe tokeny dostępu),
+  backed by `MUSIC_ASSISTANT_TOKEN` in the 1Password `Dotfiles` vault and restored by `run_after_05`.
   Log: `~/.local/state/ma-deck/log`. The browser target is MA's web player, present only while the MA page is open.
 - **Volume dial (Głośniki, dial 1):** plugin "Home Assistant" (`de.perdoctus.streamdeck.homeassistant`, free, admin
   long-lived token typed into its Access Token field, Server URL `http://192.168.50.10:8123`). Rotation and press call the
