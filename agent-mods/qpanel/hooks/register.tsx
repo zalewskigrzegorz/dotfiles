@@ -194,15 +194,15 @@ export const register: Register = on => {
           {/* "\\" focuses the band, then the letter presses its Button. */}
           <Text dimColor>{'\\ '}</Text>
           <Button key="qpanel" plain hotkey="q" label="pytania" onPress={() => void toggle($)}>
-          {open.length > 0 && (
-            <Text backgroundColor={C.gold} color={C.base} bold>
-              {' ● '}
-              {plural(open.length, 'PYTANIE CZEKA', 'PYTANIA CZEKAJĄ', 'PYTAŃ CZEKA')}{' '}
-            </Text>
-          )}
-          {open.length > 0 && today.length > 0 && <Text>  </Text>}
-          {today.length > 0 && <Text color={C.lavender}>{plural(today.length, 'decyzja', 'decyzje', 'decyzji')} dziś</Text>}
-          <Text color={C.pink}>  ▸ otwórz</Text>
+            {open.length > 0 && (
+              <Text backgroundColor={C.gold} color={C.base} bold>
+                {' ● '}
+                {plural(open.length, 'PYTANIE CZEKA', 'PYTANIA CZEKAJĄ', 'PYTAŃ CZEKA')}{' '}
+              </Text>
+            )}
+            {open.length > 0 && today.length > 0 && <Text>  </Text>}
+            {today.length > 0 && <Text color={C.lavender}>{plural(today.length, 'decyzja', 'decyzje', 'decyzji')} dziś</Text>}
+            <Text color={C.pink}>  ▸ otwórz</Text>
           </Button>
         </Box>
         {below}
