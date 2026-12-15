@@ -370,6 +370,23 @@ for Spotify report `ai_ready: false`, so their keys are wired by hand: steps in 
 `dotfiles/notes/2026-12-14-streamdeck-gui-steps.md`, target layout in `dotfiles/specs/2026-12-14-streamdeck-layout.html`.
 Homey Pro Plus also ships Run Flow, Display Device Status and Display Sensor Value (manifest via MCP).
 
+### 2026-12-15 follow-up
+
+- **Pages 1–4 and 5 (WC i Lucy) are filled by the MCP** with Homey Pro Plus actions (`action_place` works despite
+  `ai_ready: false`). The test pages are gone; page 6 is **Głośniki**. 10-page cap: one slot left.
+- **Homey address is `192.168.50.101`** (Ethernet; Wi-Fi `.208` is dead), pinned by a DHCP binding on the ASUS router.
+  A wrong address shows every key as "Homey Unavailable".
+- **API key:** the MCP returns secrets as the literal `[redacted:json-secret]`; copying that into new actions gives
+  "Missing Salt". Copy the encrypted `homeyApiKey` from a working action's `manifest.json` on disk instead.
+- **Plugin quirks:** any boolean other than `onoff` (recuperator `onoff.modifier2`, locks) renders red when true;
+  dials write on every tick with no debounce, so fast spins time out; a dial on an AC with a 0.5 °C step can stall
+  (the device rounds back). Readability: one short `titleTemplate` word, `textSize` 30–36, Material `iconGlyph`, `iconSize` 60.
+- **Meeting page** runs on the Insta360 plugin (gimbal H/V, zoom, AI tracking, presets), set up by Greg.
+- **Głośniki:** system **Open** keys run `~/bin/ma-deck.sh to <player_id>` (source `bin/ma-deck.sh`), which transfers
+  the playing Music Assistant queue to that player. Open needs the `.sh` extension; an extensionless script never ran.
+  Token: `~/.local/state/dotfiles/secrets/music-assistant-token` (MA → Ustawienia → Profil → Długotrwałe tokeny dostępu).
+  Log: `~/.local/state/ma-deck/log`. The browser target is MA's web player, present only while the MA page is open.
+
 ## Reproducing the profile (chezmoi)
 
 Source of truth: the exported `+` profile tracked as JSON under
