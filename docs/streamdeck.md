@@ -391,6 +391,7 @@ Homey Pro Plus also ships Run Flow, Display Device Status and Display Sensor Val
   HA script `script.deck_volume` (`ticks`: ±2 % per tick on every playing Music Assistant player, 0 = play/pause). HA has
   the Music Assistant integration since 2026-12-15; MA's browser player is not exposed to HA, so the dial skips it.
   A template condition must return a boolean (`| count > 0`): a list renders as false and the script silently does nothing.
+  The dial shows `sensor.deck_volume` (template helper: volume of the playing MA player, `brak` when idle), label `{{state}}`.
 
 ## Reproducing the profile (chezmoi)
 
