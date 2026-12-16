@@ -224,3 +224,20 @@ test('the band counts agents right after start, before the first 15 s poll', asy
   expect((await line.find({ type: 'Button', key: 'dashboard' }))?.text).toContain('1 agent')
   await line.unmount()
 })
+
+test('a row of buttons is spaced and wraps between buttons', async ($, on) => {
+  mock.clock(on)
+  on('state.get', (_, e) => ({ value: { value: seeded[`${e.plugin}.${e.key}`], version: 1 } }))
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  type Node = { type?: string; props?: Record<string, unknown>; children?: Node[] }
+  const rows: Node[] = []
+  const walk = (n: Node) => {
+    const kids = n.children ?? []
+    if (n.type === 'Box' && kids.filter(k => k.type === 'Button').length > 1) rows.push(n)
+    kids.forEach(walk)
+  }
+  walk((await pane.drawn()) as Node)
+  expect(rows.length).toBeGreaterThanOrEqual(2) // the PR row and the To do row
+  for (const row of rows) expect(row.props).toMatchObject({ columnGap: 2, flexWrap: 'wrap' })
+  await pane.unmount()
+})

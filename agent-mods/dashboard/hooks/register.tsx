@@ -369,7 +369,7 @@ export const register: Register = on => {
                 <Text color={C.lavender}>
                   󰘬 #{p.number} {p.state === 'MERGED' ? 'merged' : 'closed'}
                 </Text>
-                <Box>
+                <Box columnGap={2} flexWrap="wrap">
                   <Button key="pr-open" plain hotkey="w" label="open in browser" onPress={() => void $.process.run(['open', p.url])} />
                   <Button key="pr-peek" plain hotkey="p" label="PR peek" onPress={run('pr-peek', String(p.number))} />
                 </Box>
@@ -389,7 +389,7 @@ export const register: Register = on => {
                   </Text>
                 </Text>
                 {p.failed.length > 0 && <Text color={C.red}>failed: {cleanChecks(p.failed)}</Text>}
-                <Box>
+                <Box columnGap={2} flexWrap="wrap">
                   <Button key="pr-open" plain hotkey="w" label="open in browser" onPress={() => void $.process.run(['open', p.url])} />
                   <Button key="pr-peek" plain hotkey="p" label="PR peek" onPress={run('pr-peek', String(p.number))} />
                   {p.fail > 0 && (
@@ -414,7 +414,7 @@ export const register: Register = on => {
         {anyNudge && (
           <Box flexDirection="column">
             <Text bold>To do</Text>
-            <Box>
+            <Box columnGap={2} flexWrap="wrap">
               {n.standup > 0 && <Button key="standup" plain hotkey="s" label={`󰝖 standup (${n.standup})`} onPress={run('g-standup')} />}
               {n.retro > 0 && <Button key="retro" plain hotkey="b" label={`󰋚 retro (${n.retro})`} onPress={run('retro-backlog')} />}
             </Box>
