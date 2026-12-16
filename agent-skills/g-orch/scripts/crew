@@ -11,12 +11,12 @@
 #        crew add --card <session:id> <window-id> ...    same as add, taking over that card instead of making one
 # State: ~/.local/state/g-orch/<group>/crew.tsv (window_id, model, task), one per orchestrator group (bin/orch-group);
 # the group is ORCH_GROUP, else the registry entry of this pane (orch-group --pane). Only windows listed there are ever closed.
-# Board trial (ends 2026-12-23): groups in CREW_BOARD_GROUPS (default "work"; set it empty to switch off) also get a tuios task
+# Board trial (ends 2026-12-23): groups in CREW_BOARD_GROUPS (default "work gzyms home"; set it empty to switch off) also get a tuios task
 # card per worker, kept as a 4th column (session:id). The board is only a view: crew.tsv stays the truth, a card failure only warns.
 set -u
 root="${CREW_ROOT:-$HOME/.local/state/g-orch}"
 cap="${CREW_CAP:-5}"
-board_groups="${CREW_BOARD_GROUPS-work}"
+board_groups="${CREW_BOARD_GROUPS-work gzyms home}"
 # --all: a resumed worker that has not reported yet reads `none`, and must not look gone.
 agents=$(tuios list-agents --all --all-sessions --json) || { echo "tuios list-agents failed" >&2; exit 2; }
 

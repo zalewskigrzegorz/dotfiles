@@ -10,6 +10,8 @@ mkdir -p "$TMP/bin" "$TMP/Org/mono" "$TMP/dot"
 export WORK_MONOREPO_DIR="$TMP/Org/mono" WORK_GITHUB_ORG_LOWER=acme ORCH_GROUP_ROOTS="home=$TMP/dot"
 export CREW_ROOT="$TMP/state" ORCH_STATE="$TMP/registry"
 unset CREW_FILE ORCH_GROUP
+# tests 1-13 are about crew.tsv, not cards: keep home card-free here; the board section below unsets this to test the default
+export CREW_BOARD_GROUPS=work
 cat > "$TMP/bin/tuios" <<EOF
 #!/bin/sh
 case "\$1" in
@@ -150,13 +152,15 @@ case "$out" in *"skip   ffff6666 pr-fix: pr-open"*) ;; *) fail "#13 open own PR 
 out=$(PR_STATE=MERGED HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" reap --dry-run) || fail "#13 reap merged"
 case "$out" in *"would remove ffff6666 pr-fix"*) ;; *) fail "#13 merged PR not removable: $out" ;; esac
 
-# --- board cards (group work only): tuios task cards as a view of the crew ---
+# --- board cards (default groups work, gzyms, home): tuios task cards as a view of the crew ---
+unset CREW_BOARD_GROUPS
 git -C "$TMP/dot" remote add origin https://example.invalid/acme/dot.git
 tlog() { cat "$TMP/task.log" 2>/dev/null; }
 W="$CREW_ROOT/work/crew.tsv"; mkdir -p "$CREW_ROOT/work"
 TAB=$'\t'
 
 # 14: a group that is not switched on makes no card call at all: add, keep, reap, resume
+export CREW_BOARD_GROUPS="work gzyms"
 rm -f "$TMP/task.log"; : > "$CREW_ROOT/home/crew.tsv"
 ORCH_GROUP=home "$CREW" add dddd opus walk widget >/dev/null || fail "#14 add"
 ORCH_GROUP=home "$CREW" keep dddd >/dev/null || fail "#14 keep"
@@ -169,6 +173,15 @@ ORCH_GROUP=home "$CREW" reap >/dev/null || fail "#14 reap"
 : > "$CREW_ROOT/work/crew.tsv"
 CREW_BOARD_GROUPS= ORCH_GROUP=work "$CREW" add dddd opus walk widget >/dev/null || fail "#14 switch off"
 [ ! -e "$TMP/task.log" ] || fail "#14 switch off still calls: $(tlog)"
+# the default: work, gzyms and home all get a card, and every card is --ask-first
+unset CREW_BOARD_GROUPS
+for g in work gzyms home; do
+  rm -f "$TMP/task.log"; mkdir -p "$CREW_ROOT/$g"; : > "$CREW_ROOT/$g/crew.tsv"
+  ORCH_GROUP=$g "$CREW" add dddd opus walk widget >/dev/null || fail "#14 default add $g"
+  tlog | grep -q "^task add .*--ask-first" || fail "#14 default: no ask-first card for $g: $(tlog)"
+  [ "$(tlog | grep -c '^task add')" = "$(tlog | grep '^task add' | grep -c -- '--ask-first')" ] || fail "#14 default: $g add without ask-first"
+  tlog | grep -q -e 'dispatch' -e 'set-mode' && fail "#14 default: $g touched a dispatch mode: $(tlog)"
+done
 
 # 15: add in group work makes an --ask-first card for the worker's repository, claims it for the window, keeps the id on the row
 rm -f "$TMP/task.log"; : > "$W"
@@ -236,7 +249,7 @@ tlog | grep -q "^task add" && fail "#20 second card made: $(tlog)"
 tlog | grep -q "^task claim t7 -s dotfiles -w dddd4444" || fail "#20 claim: $(tlog)"
 [ "$(cut -f4 "$W")" = dotfiles:t7 ] || fail "#20 row: $(cat "$W")"
 rm -f "$TMP/task.log"
-(cd "$TMP/dot" && ORCH_GROUP=home "$CREW" todo nope) >/dev/null 2>&1
+(cd "$TMP/dot" && CREW_BOARD_GROUPS="work gzyms" ORCH_GROUP=home "$CREW" todo nope) >/dev/null 2>&1
 [ ! -e "$TMP/task.log" ] || fail "#20 todo in a disabled group: $(tlog)"
 
 echo PASS
