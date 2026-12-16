@@ -22,6 +22,12 @@ J
   ;;
   ls) echo '[{"name":"mono-feat","worktree":{"repo_root":"$TMP/Org/mono"}},{"name":"dotfiles","worktree":{"repo_root":"$TMP/dot"}}]' ;;
   get-window) printf '{"display_name":"%s"}' "\$WINNAME" ;;
+  task) printf '%s\n' "\$*" >> "$TMP/task.log"
+    [ -z "\$TASK_FAIL" ] || { echo "task is refused: no task grant"; exit 1; }
+    case "\$2" in
+      add) echo '{"id":"t7","session":"dotfiles","success":true}' ;;
+      get) printf '{"id":"t7","stage":"%s"}' "\${TASK_STAGE:-doing}" ;;
+    esac ;;
   start-agent) printf '%s\n' "\$*" >> "$TMP/start.args"
     case "\$*" in *"--grants admin"*) [ -z "\$REFUSE_GRANTS" ] || { echo "start-agent is refused: a pane can never give more grants than it holds"; exit 1; } ;; esac
     case "\$*" in *--permission-mode*) [ -z "\$REFUSE_MODE" ] || { echo "start-agent is refused: the new agent asks for permission mode auto, wider than the agent that starts it"; exit 1; } ;; esac
@@ -143,5 +149,94 @@ out=$(HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" reap --dry-run) || 
 case "$out" in *"skip   ffff6666 pr-fix: pr-open"*) ;; *) fail "#13 open own PR not skipped: $out" ;; esac
 out=$(PR_STATE=MERGED HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" reap --dry-run) || fail "#13 reap merged"
 case "$out" in *"would remove ffff6666 pr-fix"*) ;; *) fail "#13 merged PR not removable: $out" ;; esac
+
+# --- board cards (group work only): tuios task cards as a view of the crew ---
+git -C "$TMP/dot" remote add origin https://example.invalid/acme/dot.git
+tlog() { cat "$TMP/task.log" 2>/dev/null; }
+W="$CREW_ROOT/work/crew.tsv"; mkdir -p "$CREW_ROOT/work"
+TAB=$'\t'
+
+# 14: a group that is not switched on makes no card call at all: add, keep, reap, resume
+rm -f "$TMP/task.log"; : > "$CREW_ROOT/home/crew.tsv"
+ORCH_GROUP=home "$CREW" add dddd opus walk widget >/dev/null || fail "#14 add"
+ORCH_GROUP=home "$CREW" keep dddd >/dev/null || fail "#14 keep"
+ORCH_GROUP=home "$CREW" resume dddd 'Greg: 5' >/dev/null || fail "#14 resume"
+: > "$CREW_ROOT/home/crew.tsv"
+ORCH_GROUP=home "$CREW" add dddd opus walk widget >/dev/null || fail "#14 add2"
+ORCH_GROUP=home "$CREW" reap >/dev/null || fail "#14 reap"
+[ ! -e "$TMP/task.log" ] || fail "#14 card call from a disabled group: $(tlog)"
+# the switch: an empty CREW_BOARD_GROUPS turns even work off
+: > "$CREW_ROOT/work/crew.tsv"
+CREW_BOARD_GROUPS= ORCH_GROUP=work "$CREW" add dddd opus walk widget >/dev/null || fail "#14 switch off"
+[ ! -e "$TMP/task.log" ] || fail "#14 switch off still calls: $(tlog)"
+
+# 15: add in group work makes an --ask-first card for the worker's repository, claims it for the window, keeps the id on the row
+rm -f "$TMP/task.log"; : > "$W"
+out=$(ORCH_GROUP=work "$CREW" add dddd opus walk widget) || fail "#15 add"
+tlog | grep -q "^task add .*--ask-first" || fail "#15 no ask-first card: $(tlog)"
+tlog | grep -q -- "--project https://example.invalid/acme/dot.git" || fail "#15 project: $(tlog)"
+tlog | grep -q -- "-s dotfiles" || fail "#15 session: $(tlog)"
+tlog | grep -q "^task claim t7 -s dotfiles -w dddd4444" || fail "#15 claim: $(tlog)"
+[ "$(tlog | grep -c '^task add')" = "$(tlog | grep '^task add' | grep -c -- '--ask-first')" ] || fail "#15 an add without ask-first"
+[ "$(cut -f4 "$W")" = dotfiles:t7 ] || fail "#15 card not on the row: $(cat "$W")"
+case "$out" in *"card dotfiles:t7"*) ;; *) fail "#15 card not reported: $out" ;; esac
+
+# 16: a row without a card id keeps working: ls, keep, reap make no card call
+rm -f "$TMP/task.log"
+printf 'dddd4444\topus\twalk widget\n' > "$W"
+ORCH_GROUP=work "$CREW" ls >/dev/null || fail "#16 ls"
+ORCH_GROUP=work "$CREW" keep dddd >/dev/null || fail "#16 keep"
+grep -q "^dddd4444$TAB"opus"$TAB"'\[keep\] walk widget$' "$W" || fail "#16 keep row: $(cat "$W")"
+printf 'dddd4444\topus\twalk widget\n' > "$W"
+out=$(ORCH_GROUP=work "$CREW" reap) || fail "#16 reap"
+case "$out" in *"closed dddd4444"*) ;; *) fail "#16 not closed: $out" ;; esac
+[ ! -e "$TMP/task.log" ] || fail "#16 card call for a row without card: $(tlog)"
+
+# 17: keep holds the card id, reap closes the card unless tuios already moved it to shipped or done
+printf 'dddd4444\topus\twalk widget\tdotfiles:t7\n' > "$W"
+ORCH_GROUP=work "$CREW" keep dddd >/dev/null || fail "#17 keep"
+[ "$(cut -f4 "$W")" = dotfiles:t7 ] || fail "#17 keep lost the card: $(cat "$W")"
+for st in doing review; do
+  rm -f "$TMP/task.log"; printf 'dddd4444\topus\twalk widget\tdotfiles:t7\n' > "$W"
+  TASK_STAGE=$st ORCH_GROUP=work "$CREW" reap >/dev/null || fail "#17 reap $st"
+  tlog | grep -q "^task stage t7 done -s dotfiles" || fail "#17 card not closed from $st: $(tlog)"
+done
+for st in shipped done; do
+  rm -f "$TMP/task.log"; printf 'dddd4444\topus\twalk widget\tdotfiles:t7\n' > "$W"
+  TASK_STAGE=$st ORCH_GROUP=work "$CREW" reap >/dev/null || fail "#17 reap $st"
+  tlog | grep -q "^task stage" && fail "#17 moved a $st card: $(tlog)"
+done
+
+# 18: resume gives the card to the new window and keeps it on the new row
+rm -f "$TMP/task.log"; printf 'dddd4444\topus\twalk widget\tdotfiles:t7\n' > "$W"
+ORCH_GROUP=work "$CREW" resume dddd 'Greg: 6' >/dev/null || fail "#18 resume"
+tlog | grep -q "^task claim t7 -s dotfiles -w eeee5555-0000-4000-8000-000000000000" || fail "#18 claim: $(tlog)"
+[ "$(cut -f4 "$W")" = dotfiles:t7 ] || fail "#18 card not on the new row: $(cat "$W")"
+
+# 19: a card failure never breaks add, reap or resume: one warning, the crew row is still written and closed
+rm -f "$TMP/task.log"; : > "$W"
+out=$(TASK_FAIL=1 ORCH_GROUP=work "$CREW" add dddd opus walk widget 2>&1) || fail "#19 add: $out"
+case "$out" in *"warning: board"*) ;; *) fail "#19 no warning: $out" ;; esac
+[ "$(cat "$W")" = "dddd4444$TAB"opus"$TAB"'walk widget' ] || fail "#19 row: $(cat "$W")"
+printf 'dddd4444\topus\twalk widget\tdotfiles:t7\n' > "$W"
+out=$(TASK_FAIL=1 ORCH_GROUP=work "$CREW" resume dddd 'Greg: 7' 2>&1) || fail "#19 resume: $out"
+printf 'dddd4444\topus\twalk widget\tdotfiles:t7\n' > "$W"
+out=$(TASK_FAIL=1 ORCH_GROUP=work "$CREW" reap 2>&1) || fail "#19 reap: $out"
+case "$out" in *"closed dddd4444"*) ;; *) fail "#19 not closed: $out" ;; esac
+
+# 20: crew todo puts a not-started task on the board in todo, and add --card takes that card over instead of making a second
+rm -f "$TMP/task.log"; : > "$W"
+out=$(cd "$TMP/dot" && ORCH_GROUP=work "$CREW" todo write the docs) || fail "#20 todo: $out"
+tlog | grep -q "^task add .*--ask-first" || fail "#20 todo card: $(tlog)"
+tlog | grep -q -- "--stage" && fail "#20 todo set a stage: $(tlog)"
+case "$out" in *"card dotfiles:t7"*) ;; *) fail "#20 todo prints no card: $out" ;; esac
+rm -f "$TMP/task.log"
+ORCH_GROUP=work "$CREW" add --card dotfiles:t7 dddd opus walk docs >/dev/null || fail "#20 take over"
+tlog | grep -q "^task add" && fail "#20 second card made: $(tlog)"
+tlog | grep -q "^task claim t7 -s dotfiles -w dddd4444" || fail "#20 claim: $(tlog)"
+[ "$(cut -f4 "$W")" = dotfiles:t7 ] || fail "#20 row: $(cat "$W")"
+rm -f "$TMP/task.log"
+(cd "$TMP/dot" && ORCH_GROUP=home "$CREW" todo nope) >/dev/null 2>&1
+[ ! -e "$TMP/task.log" ] || fail "#20 todo in a disabled group: $(tlog)"
 
 echo PASS

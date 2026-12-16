@@ -7,11 +7,16 @@
 #        crew reap [--dry-run]                           close finished workers, remove their clean, pushed worktrees (never one whose own PR is open)
 #        crew resume <window-id|prefix> <prompt...>      answer a worker's popup: close it, --resume its session with the prompt
 #        crew migrate                                    one-time: split the old global crew.tsv into the group files
+#        crew todo [--project <origin url>] <task...>    board groups only: put a task that has not started on the tuios board (Todo); prints its card
+#        crew add --card <session:id> <window-id> ...    same as add, taking over that card instead of making one
 # State: ~/.local/state/g-orch/<group>/crew.tsv (window_id, model, task), one per orchestrator group (bin/orch-group);
 # the group is ORCH_GROUP, else the registry entry of this pane (orch-group --pane). Only windows listed there are ever closed.
+# Board trial (ends 2026-12-23): groups in CREW_BOARD_GROUPS (default "work"; set it empty to switch off) also get a tuios task
+# card per worker, kept as a 4th column (session:id). The board is only a view: crew.tsv stays the truth, a card failure only warns.
 set -u
 root="${CREW_ROOT:-$HOME/.local/state/g-orch}"
 cap="${CREW_CAP:-5}"
+board_groups="${CREW_BOARD_GROUPS-work}"
 # --all: a resumed worker that has not reported yet reads `none`, and must not look gone.
 agents=$(tuios list-agents --all --all-sessions --json) || { echo "tuios list-agents failed" >&2; exit 2; }
 
@@ -108,6 +113,33 @@ drop() {
 # tuios shows no pane's grants but its own, so the lead records them at spawn (crew add --grants).
 grants_of() { [ -f "$f.grants" ] && awk -F'\t' -v id="$1" '$1==id {print $2; exit}' "$f.grants"; }
 
+# Board cards (trial): every call may fail, none may stop the crew. A card ref is session:id, kept as the row's 4th column.
+board_on() { case " $board_groups " in *" $group "*) return 0 ;; esac; return 1; }
+bwarn() { echo "warning: board: $*" >&2; }
+card_new() { # $1 repo dir or origin url, $2 session, $3 title -> prints the ref
+  local url out cid csess
+  case "$1" in *://*|*@*:*) url="$1" ;; *) url=$(git -C "$1" remote get-url origin 2>/dev/null) ;; esac
+  [ -n "$url" ] || { bwarn "no origin url for $1, no card"; return 1; }
+  out=$(tuios task add --ask-first --project "$url" ${2:+-s "$2"} --json "${3:0:80}" 2>&1 </dev/null) || { bwarn "task add failed: $out"; return 1; }
+  cid=$(printf '%s' "$out" | jq -r '.id // empty' 2>/dev/null); csess=$(printf '%s' "$out" | jq -r '.session // empty' 2>/dev/null)
+  [ -n "$cid" ] || { bwarn "task add gave no id: $out"; return 1; }
+  printf '%s:%s' "${csess:-$2}" "$cid"
+}
+card_claim() { # $1 ref, $2 window id
+  local out
+  out=$(tuios task claim "${1##*:}" -s "${1%:*}" -w "$2" 2>&1 </dev/null) || bwarn "claim $1 failed: $out"
+  return 0
+}
+# A card tuios already moved on (shipped by a merged PR, or done) stays where it is.
+card_close() { # $1 ref
+  local out st
+  out=$(tuios task get "${1##*:}" -s "${1%:*}" --json 2>&1 </dev/null) || { bwarn "card $1: $out"; return 0; }
+  st=$(printf '%s' "$out" | jq -r '.stage // empty' 2>/dev/null)
+  case "$st" in shipped|done) return 0 ;; esac
+  out=$(tuios task stage "${1##*:}" done -s "${1%:*}" 2>&1 </dev/null) || bwarn "closing $1 failed: $out"
+  return 0
+}
+
 # Does the worker's last assistant text wait on Greg? A question, a line opening with ❓, or a kk request:
 # its tuios state is done either way, so only the text tells "finished" from "asked in prose".
 waits_on_greg() { # $1 = agent session id
@@ -127,19 +159,29 @@ waits_on_greg() { # $1 = agent session id
 cmd="${1:-ls}"; [ $# -gt 0 ] && shift
 case "$cmd" in
   add)
-    grants=""; [ "${1:-}" = --grants ] && { grants="${2:-}"; shift 2; }
+    grants=""; takeover=""
+    while [ "${1:-}" = --grants ] || [ "${1:-}" = --card ]; do
+      case "$1" in --grants) grants="${2:-}" ;; --card) takeover="${2:-}" ;; esac; shift 2
+    done
     [ $# -ge 3 ] || { sed -n '3p' "$0" >&2; exit 2; }
     resolve "$1"; model="$2"; shift 2
+    IFS=$'\x1f' read -r s w n wcwd <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | "\(.session)\u001f\(.workspace // "")\u001f\(.name)\u001f\(.cwd // "")"')"
+    task_text=$(printf '%s' "$*" | tr '\t\n' '  ')
+    card=""
+    if board_on; then
+      if [ -n "$takeover" ]; then card="$takeover"; else card=$(card_new "$wcwd" "$s" "$task_text") || card=""; fi
+      [ -z "$card" ] || card_claim "$card" "$id"
+    elif [ -n "$takeover" ]; then bwarn "--card ignored: the board is off for group $group"
+    fi
     drop "$id"; [ -z "$grants" ] || printf '%s\t%s\n' "$id" "$grants" >> "$f.grants"
-    printf '%s\t%s\t%s\n' "$id" "$model" "$(printf '%s' "$*" | tr '\t\n' '  ')" >> "$f"
+    printf '%s\t%s\t%s%s\n' "$id" "$model" "$task_text" "${card:+$'\t'$card}" >> "$f"
     # Workers hold read,write, so their own os-title can't label the tab: the lead (admin) does it.
-    IFS=$'\t' read -r s w n <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | "\(.session)\t\(.workspace // "")\t\(.name)"')"
     [ -n "$n" ] && name_ws "$s" "$w" "$n"
-    echo "registered ${id:0:8} ($model): $* [$(live) live, cap $cap]"
+    echo "registered ${id:0:8} ($model): $* [$(live) live, cap $cap]${card:+ card $card}"
     [ "$(live)" -le "$cap" ] || echo "over the cap: reap before the next spawn" >&2
     ;;
   ls)
-    while IFS=$'\t' read -r id model task; do
+    while IFS=$'\t' read -r id model task card; do
       judge "$id"
       if [ "$verdict" = gone ]; then drop "$id"; continue; fi
       printf '%s | %s | %s | ctx %s%% | %s | %s | -> %s%s | tuios://window/%s\n' "${id:0:8}" "$sess" "$state" "$ctx" "$model" "$task" "$verdict" "${note:+ ($note)}" "$id"
@@ -147,11 +189,11 @@ case "$cmd" in
     echo "$(live) live, cap $cap"
     ;;
   keep)
-    [ $# -ge 1 ] || { sed -n '5p' "$0" >&2; exit 2; }
+    [ $# -ge 1 ] || { sed -n '6p' "$0" >&2; exit 2; }
     resolve "$1"
     row=$(grep "^$id"$'\t' "$f") || { echo "${id:0:8} is not in the crew" >&2; exit 1; }
-    IFS=$'\t' read -r _ model task <<<"$row"
-    drop "$id"; printf '%s\t%s\t[keep] %s\n' "$id" "$model" "${task#\[keep\] }" >> "$f"
+    IFS=$'\t' read -r _ model task card <<<"$row"
+    drop "$id"; printf '%s\t%s\t[keep] %s%s\n' "$id" "$model" "${task#\[keep\] }" "${card:+$'\t'$card}" >> "$f"
     echo "kept ${id:0:8} $task"
     ;;
   reap)
@@ -160,7 +202,7 @@ case "$cmd" in
     # A closed session drops its mail, so the lead reads its own inbox first.
     unread=$(tuios read-agent-messages -w "${TUIOS_PANE_ID:-}" --unread --peek --json 2>/dev/null | jq '.messages | length' 2>/dev/null)
     [ "${unread:-0}" = 0 ] || { echo "read your $unread unread mails first" >&2; exit 1; }
-    while IFS=$'\t' read -r id model task; do
+    while IFS=$'\t' read -r id model task card; do
       judge "$id"
       case "$verdict" in
         gone) drop "$id"; continue ;;
@@ -176,16 +218,17 @@ case "$cmd" in
         env -u TUIOS_PANE_ID tuios close-window -s "$sess" "$id" >/dev/null || { echo "close ${id:0:8} failed" >&2; continue; }
         clear_ws "$sess" "$ws"
       fi
+      [ -z "$card" ] || card_close "$card"
       drop "$id"; echo "${act}d ${id:0:8} $task${note:+ ($note)} (session $sid)"
     done < <(cat "$f")
     ;;
   resume)
     # tuios respond refuses a child's AskUserQuestion ("only the person answers it"), so Greg's
     # answer goes in as the first prompt of the resumed session, in the same workspace.
-    [ $# -ge 2 ] || { sed -n '7p' "$0" >&2; exit 2; }
+    [ $# -ge 2 ] || { sed -n '8p' "$0" >&2; exit 2; }
     resolve "$1"; shift
     row=$(grep "^$id"$'\t' "$f") || { echo "${id:0:8} is not in the crew" >&2; exit 1; }
-    IFS=$'\t' read -r _ model task <<<"$row"
+    IFS=$'\t' read -r _ model task card <<<"$row"
     grants=$(grants_of "$id"); grants="${grants:-read,write}"
     IFS=$'\x1f' read -r s w n cwd sid <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" \
       '.agents[] | select(.window_id == $id) | [.session, (.workspace // "" | tostring), .name, (.cwd // ""), (.agent_session_id // "")] | join("\u001f")')"
@@ -210,9 +253,19 @@ case "$cmd" in
     new=$(printf '%s' "$out" | grep -oE 'Pane [0-9a-f-]{36}' | head -1 | cut -d' ' -f2)
     drop "$id"
     [ -n "$n" ] && name_ws "$s" "$w" "$n"
-    [ -n "$new" ] && printf '%s\t%s\t%s\n' "$new" "$model" "$task" >> "$f"
+    [ -n "$new" ] && printf '%s\t%s\t%s%s\n' "$new" "$model" "$task" "${card:+$'\t'$card}" >> "$f"
+    # tuios let the card go when the old window closed: the new window takes it.
+    [ -n "$new" ] && [ -n "$card" ] && card_claim "$card" "$new"
     [ -n "$new" ] && [ "$grants" != read,write ] && printf '%s\t%s\n' "$new" "$grants" >> "$f.grants"
     echo "resumed ${id:0:8} as ${new:0:8} (session $sid)"
     ;;
-  *) sed -n '2,10p' "$0"; exit 2 ;;
+  todo)
+    board_on || { echo "the board is off for group $group (CREW_BOARD_GROUPS)" >&2; exit 0; }
+    proj=.; [ "${1:-}" = --project ] && { proj="${2:-}"; shift 2; }
+    [ $# -ge 1 ] || { sed -n '10p' "$0" >&2; exit 2; }
+    [ "$proj" != . ] || proj=$(pwd)
+    ref=$(card_new "$proj" "${TUIOS_SESSION:-}" "$*") || exit 1
+    echo "card $ref: $*"
+    ;;
+  *) sed -n '2,11p' "$0"; exit 2 ;;
 esac

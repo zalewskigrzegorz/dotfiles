@@ -199,6 +199,24 @@ scripts/crew resume <window-id> '<prompt>'   # answer a worker's popup: close + 
   --resume <session-id>` under a new window id; it then shows state `none`
   and only `list-agents --all` lists it. Clearing a worker: `tuios queue '/clear'`.
 
+### Board cards (trial until 2026-12-23, group `work` only)
+
+The tuios board (`prefix+i`, then `b`) shows the crew as cards. It is a view:
+`crew.tsv` stays the truth, a card error is one warning and the crew carries on.
+
+- **`crew add` makes the card itself** (stage Doing, held by the worker's window)
+  and `crew reap` closes it, unless tuios moved it to shipped or done already.
+  `crew resume` hands it to the new window. Nothing to do by hand.
+- **A task that has not started yet:** `scripts/crew todo [--project <origin url>] <task in a few words>`
+  puts it in Todo (repository of your cwd by default) and prints `card <session>:<id>`.
+  When you spawn it, `crew add --card <session>:<id> <window-id> …` takes that card
+  instead of making a second.
+- **Cards are always `--ask-first`**: no dispatch mode (pull, auto) ever starts a worker from one.
+  Never change a dispatch mode, resume, pause or verify: those are Greg's.
+- **Switch:** `CREW_BOARD_GROUPS` at the top of `scripts/crew` (default `work`).
+  Empty = board off for every group; `home` and `gzyms` stay off unless listed.
+  A running session needs `CREW_BOARD_GROUPS=` in its env, or the edited script.
+
 ## 1. Read the list, state the reading
 
 One line per item: what, which kind, where it runs, which model, and for an
