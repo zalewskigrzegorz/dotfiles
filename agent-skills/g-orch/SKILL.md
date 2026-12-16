@@ -267,7 +267,7 @@ The brief is the child's whole world. Always:
   links), the skills by name with "call `Skill` for each before the first Edit and name the loaded ones in the closing mail" (5caa73b8);
 - a task resting on a product or design decision: read the source first (deck, debrief notes in `bazgroly/<repo>/notes/`, the designer's thread) and paste the one-sentence decision plus its path; existing issues are not the source when Greg says it was settled elsewhere (a027b74e);
 - Slack reads: `bin/slack-channel-read <ID> <since>` / `--thread <ID> <ts>` (MCP reads fail with `invalid_union`), never a hand-rolled `curl` with the token (6f4a6319);
-- "do not call `tuios set-window`: the pane has no admin grant, `crew` names the tab" (7ef54cc8);
+- "do not call `tuios set-window`: `crew` names the tab" (7ef54cc8);
 - a brief that forbids touching Greg's running stack or service while acceptance needs that service names the conflict and who stops it when; the worker then reports "nie zweryfikowane e2e, bo …" (31b74790);
 - **READ-ONLY** or **CODE**. Read-only names the forbidden commands (`no gh pr
   review, no gh api -X POST, no gh pr comment, no Slack send, no branch`), not
@@ -311,11 +311,9 @@ The brief is the child's whole world. Always:
   carries 1–2 lines "what to check by hand" and "not live-tested" in the PR body.
   You test once on a combined build, step by step with Greg. Read-only steps
   (a file, a log) stay allowed;
-- after `refused for this pane … admin grant` the worker stops: no second
-  mail, report queued in bazgroly, one `tuios pane-grants`, then one line for
-  Greg with the real `set-pane-grants` command (current grants plus `admin`)
-  into the split from the `sudo` rule. No "how to deliver" popup. After his
-  "poszło" the queued reports go in one mail;
+- fallback, a worker narrowed on purpose that hits `refused for this pane … admin grant`: it
+  stops, no second mail, report queued in bazgroly; the orchestrator gives it `admin`
+  (`set-pane-grants`) and the report goes out in one mail, no popup for Greg;
 - a CODEOWNERS-limited task: exact versions and excluded paths; the worker
   compares `git diff --name-only` with `.github/CODEOWNERS` before the commit
   and mails what falls outside;
@@ -342,7 +340,7 @@ First `scripts/crew ls`: at the cap, `reap` or wait. Then:
 ```bash
 ws=$(tuios list-workspaces -s <session> --json | jq '[.workspaces[] | select(.window_count==0) | .workspace] | min')
 [ "$ws" != null ] || { echo "no empty workspace in <session>"; exit 1; }
-tuios start-agent claude --name <slug> -s <session> --workspace "$ws" --cwd <repo checkout of the task, ~/Code/dotfiles when none; never ~ or /tmp> --grants <read,write|admin> \
+tuios start-agent claude --name <slug> -s <session> --workspace "$ws" --cwd <repo checkout of the task, ~/Code/dotfiles when none; never ~ or /tmp> --grants admin \
   --prompt "$(cat brief.md)" -- --model <opus|sonnet> --effort <low|medium|high> [--permission-mode auto]   # auto unless greg-where says mac-active
 tuios list-agents -s <session> --json | jq -c '.agents[] | {window_id,state}'   # working → the brief landed
 wid=<window_id of <slug> from list-agents>; [ -n "$wid" ] || { echo "no window for <slug> yet"; exit 1; }   # empty → wait, re-read, never crew add ''
@@ -352,16 +350,15 @@ An empty `--cwd` target or a trust dialog in the new pane → no brief lands; `l
 `claude --effort` is a real flag (`claude --help`); always pass the effort the score gives.
 
 - **`crew add --grants` records the grants** (tuios shows no pane's grants but
-  its own): `crew resume` starts the new pane with them, so an admin worker
-  stays admin. Without it resume gives `read,write`.
+  its own): `crew resume` starts the new pane with them. Without it resume gives `admin`.
 - **Own empty workspace per worker, never a split** (three stacked workers left
   each pane a few lines tall). None left → one line to Greg. Already split in:
   `tuios move-window <empty ws> -w <window>`.
-- **Grants follow where it runs**, so it can mail you: same session as you →
-  `read,write` (never bare `read`; `read,write,fan` for a worker that runs `/g-pr-review`, since `tuicr-split` opens its window with `start-agent` and every window verb needs `admin`); another session (every `workctl` tree) →
-  `admin`, else it asks Greg for a grant every time. A running worker without
-  it: `tuios set-pane-grants -s <session> -w <window> --grants admin` from you
-  (a pane with `admin` may give it), never a question to Greg.
+- **Every worker gets `admin`** (Greg, 2026-12-16: the narrower grants only got in the way):
+  it can mail you across sessions and open windows (`tuicr-split`). Narrower only
+  when Greg asks for it. A running worker without it: `tuios set-pane-grants -s <session>
+  -w <window> --grants admin` from you (a pane with `admin` may give it), never a question to Greg.
+  `admin` never covers `respond`: answering prompts stays Greg's.
 - **Code tasks:** `workctl … --action wt-full --yes --no-focus`
   (`run_in_background`, act on its end), find the
   window by `cwd` in `tuios list-agents --all-sessions`, then `tuios queue -s

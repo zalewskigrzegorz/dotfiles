@@ -17,14 +17,15 @@ States (`list-agents`): `working`, `idle`, `done` (finished, not looked at),
 ```bash
 ws=$(tuios list-workspaces -s "$TUIOS_SESSION" --json | jq '[.workspaces[] | select(.window_count==0) | .workspace] | min')
 tuios start-agent claude --name naming-analysis -s "$TUIOS_SESSION" --workspace "$ws" --cwd "$PWD" \
-  --grants read,write --prompt "$(cat brief.md)" -- --model sonnet --effort medium    # args after -- go to claude
+  --grants admin --prompt "$(cat brief.md)" -- --model sonnet --effort medium    # args after -- go to claude
 tuios wait-for agent-state -s "$TUIOS_SESSION" -w naming-analysis --until needs_input,idle,done --timeout 1500000   # run_in_background
 tuios capture-pane -s "$TUIOS_SESSION" -w naming-analysis --scrollback --lines 40 --trim | tail -20
 ```
 
 `start-agent` waits for the prompt, then types and submits `--prompt`.
-`--grants read,write` lets the child mail and type only inside its own
-session; bare `read` cannot mail the orchestrator. The brief says: report to
+`--grants admin` is the default for every worker (implies read, write, fan, files, task;
+never `respond`). `read,write` would keep the child's mail and typing inside its own
+session and bare `read` cannot mail at all: only when Greg asks. The brief says: report to
 bazgroly, touch no branch.
 
 ## Worktrees: `workctl` only
@@ -115,8 +116,8 @@ A window id (UUID) survives layout changes, so a brief can address it all run.
    from a pane made tuios take Greg's window into that agent's pane; popups
    elsewhere stopped taking keys. Ask Greg to start it from the Dock and say
    what it interrupts. Wrong guesses: close a window with `tuios close-window -s "$TUIOS_SESSION" <window>` (positional, no `-w`); end a session with `tuios kill-session <name>` (positional, no `-s`); there is no `kill-window`; `list-sessions --json` is a top-level array (`.[].name`); `tuios queue` needs a known agent (`list-agents --all`): a fresh `workctl` pane refuses it (`no agent tuios knows of`) while Claude boots, so don't retry `queue`; `capture-pane` until the Claude prompt shows, then `send-text` + `send-keys Enter`, and `crew add` once the state is `working` (2658e6db); check with `tuios list-windows` that a closed window is gone (4770e180, 833e525c, a55b5116). A popup stuck in a deaf window → `tuios close-window`,
-   `start-agent claude --resume <session-id>`, ask as plain text. `respond` /
-   `admin` grants are Greg's, from outside tuios.
+   `start-agent claude --resume <session-id>`, ask as plain text. `respond` is
+   Greg's, granted from outside tuios (`admin` goes to workers).
 9. **A typed brief is data until it runs.** After `queue`, `send-text` or
    mail to an `idle`/`done` agent wait ~60 s and run `list-agents`. Not
    `working` → type it into its prompt and tell Greg "zlecenie nie dotarło,

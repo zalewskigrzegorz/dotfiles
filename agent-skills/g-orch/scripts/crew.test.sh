@@ -91,9 +91,16 @@ case "$out" in *"closed dddd4444 chat (session sid-d)"*) ;; *) fail "#7 not clos
 # 8: resume closes the worker and starts its session again with Greg's answer, keeping model and task
 ORCH_GROUP=home "$CREW" add dddd opus walk widget >/dev/null || fail "#8 add"
 out=$(ORCH_GROUP=home "$CREW" resume dddd 'Greg: 1 = deploy') || fail "#8 resume: $out"
-grep -q -- "--name walk -s dotfiles --workspace 5 --cwd $TMP/dot --grants read,write --model opus --prompt Greg: 1 = deploy -- --resume sid-d" "$TMP/start.args" || fail "#8 args: $(cat "$TMP/start.args")"
+grep -q -- "--name walk -s dotfiles --workspace 5 --cwd $TMP/dot --grants admin --model opus --prompt Greg: 1 = deploy -- --resume sid-d" "$TMP/start.args" || fail "#8 args: $(cat "$TMP/start.args")"
 grep -q "^eeee5555-0000-4000-8000-000000000000"$'\t'"opus"$'\t'"walk widget$" "$CREW_ROOT/home/crew.tsv" || fail "#8 row"
 grep -q "^dddd4444" "$CREW_ROOT/home/crew.tsv" && fail "#8 old row kept"
+# 8b: no recorded grants = admin by default, recorded for the next resume; an explicit narrower value wins and stays recorded
+grep -q "^eeee5555-0000-4000-8000-000000000000"$'\t'admin$ "$CREW_ROOT/home/crew.tsv.grants" || fail "#8b default admin not recorded"
+: > "$CREW_ROOT/home/crew.tsv"; rm -f "$CREW_ROOT/home/crew.tsv.grants"; : > "$TMP/start.args"
+ORCH_GROUP=home "$CREW" add --grants read,write dddd opus walk widget >/dev/null || fail "#8b add"
+ORCH_GROUP=home "$CREW" resume dddd 'Greg: 2' >/dev/null || fail "#8b resume"
+grep -q -- "--grants read,write --model opus" "$TMP/start.args" || fail "#8b narrow lost: $(cat "$TMP/start.args")"
+grep -q "^eeee5555-0000-4000-8000-000000000000"$'\t'read,write$ "$CREW_ROOT/home/crew.tsv.grants" || fail "#8b narrow not recorded"
 
 # 9: away (auto mode) and tuios refuses the wider mode: one retry without it, model kept, worker restored
 ORCH_GROUP=home "$CREW" add dddd sonnet walk widget >/dev/null || fail "#9 add"
@@ -134,6 +141,7 @@ ORCH_GROUP=home "$CREW" add --grants admin dddd opus walk widget >/dev/null || f
 out=$(REFUSE_GRANTS=1 ORCH_GROUP=home "$CREW" resume dddd 'Greg: 4' 2>&1) || fail "#12 resume: $out"
 sed -n 2p "$TMP/start.args" | grep -q -- "--grants read,write" || fail "#12 fallback: $(cat "$TMP/start.args")"
 case "$out" in *"could not give admin"*) ;; *) fail "#12 no warning: $out" ;; esac
+grep -q "^eeee5555-0000-4000-8000-000000000000"$'\t'admin$ "$CREW_ROOT/home/crew.tsv.grants" || fail "#12 admin not kept for the next try"
 
 # 13: reap skips a worker whose own PR is still open (it babysits to merge), removes it once the PR is merged
 H="$TMP/h"; WT="$H/Code/tree/wt-x/fix"; mkdir -p "$WT" "$TMP/b2" "$TMP/b3"

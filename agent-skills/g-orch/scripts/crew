@@ -195,7 +195,7 @@ case "$cmd" in
     fi
     drop "$id"; [ -z "$grants" ] || printf '%s\t%s\n' "$id" "$grants" >> "$f.grants"
     printf '%s\t%s\t%s%s\n' "$id" "$model" "$task_text" "${card:+$'\t'$card}" >> "$f"
-    # Workers hold read,write, so their own os-title can't label the tab: the lead (admin) does it.
+    # crew names the tab, so a worker never has to call set-window itself.
     [ -n "$n" ] && name_ws "$s" "$w" "$n"
     echo "registered ${id:0:8} ($model): $* [$(live) live, cap $cap]${card:+ card $card}"
     [ "$(live)" -le "$cap" ] || echo "over the cap: reap before the next spawn" >&2
@@ -249,7 +249,7 @@ case "$cmd" in
     resolve "$1"; shift
     row=$(grep "^$id"$'\t' "$f") || { echo "${id:0:8} is not in the crew" >&2; exit 1; }
     IFS=$'\t' read -r _ model task card <<<"$row"
-    grants=$(grants_of "$id"); grants="${grants:-read,write}"
+    grants=$(grants_of "$id"); grants="${grants:-admin}"; want=$grants
     IFS=$'\x1f' read -r s w n cwd sid <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" \
       '.agents[] | select(.window_id == $id) | [.session, (.workspace // "" | tostring), .name, (.cwd // ""), (.agent_session_id // "")] | join("\u001f")')"
     [ -n "$sid" ] || { echo "no session id for ${id:0:8}" >&2; exit 1; }
@@ -276,7 +276,7 @@ case "$cmd" in
     [ -n "$new" ] && printf '%s\t%s\t%s%s\n' "$new" "$model" "$task" "${card:+$'\t'$card}" >> "$f"
     # tuios let the card go when the old window closed: the new window takes it.
     [ -n "$new" ] && [ -n "$card" ] && card_claim "$card" "$new"
-    [ -n "$new" ] && [ "$grants" != read,write ] && printf '%s\t%s\n' "$new" "$grants" >> "$f.grants"
+    [ -n "$new" ] && printf '%s\t%s\n' "$new" "$want" >> "$f.grants"   # $want, so a fallback to read,write retries admin next time
     echo "resumed ${id:0:8} as ${new:0:8} (session $sid)"
     ;;
   todo)
