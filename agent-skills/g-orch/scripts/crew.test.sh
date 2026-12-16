@@ -26,9 +26,15 @@ J
   get-window) printf '{"display_name":"%s"}' "\$WINNAME" ;;
   task) printf '%s\n' "\$*" >> "$TMP/task.log"
     [ -z "\$TASK_FAIL" ] || { echo "task is refused: no task grant"; exit 1; }
+    tsess=dotfiles; twin=""; prev=""
+    for a in "\$@"; do case "\$prev" in -s) tsess="\$a" ;; -w) twin="\$a" ;; esac; prev="\$a"; done
     case "\$2" in
-      add) echo '{"id":"t7","session":"dotfiles","success":true}' ;;
-      get) printf '{"id":"t7","stage":"%s"}' "\${TASK_STAGE:-doing}" ;;
+      add) printf '{"id":"t7","session":"%s","success":true}' "\$tsess" ;;
+      claim) # like tuios: the pane must live in the card's session
+        case "\$twin" in aaaa*) ws=mono-feat ;; bbbb*|dddd*) ws=dotfiles ;; *) ws="\$tsess" ;; esac
+        [ "\$ws" = "\$tsess" ] || { echo "claim-task failed: no window found matching \"\$twin\"."; exit 1; } ;;
+      rm) [ -z "\$TASK_RM_FAIL" ] || { echo "rm refused"; exit 1; } ;;
+      get) printf '{"id":"t7","stage":"%s","title":"the todo title"}' "\${TASK_STAGE:-doing}" ;;
     esac ;;
   start-agent) printf '%s\n' "\$*" >> "$TMP/start.args"
     case "\$*" in *"--grants admin"*) [ -z "\$REFUSE_GRANTS" ] || { echo "start-agent is refused: a pane can never give more grants than it holds"; exit 1; } ;; esac
@@ -135,7 +141,14 @@ git init -q --bare "$TMP/remote.git" && git clone -q "$TMP/remote.git" "$WT" 2>/
   git -C "$WT" -c user.email=t@t -c user.name=t commit -q --allow-empty -m i && git -C "$WT" push -q -u origin HEAD 2>/dev/null || fail "#13 git"
 cat > "$TMP/b2/tuios" <<EOF
 #!/bin/sh
-case "\$1" in list-agents) echo '{"agents":[{"session":"x-fix","window_id":"ffff6666","state":"idle","cwd":"$WT","agent_session_id":"sid-f"}]}' ;; esac
+case "\$1" in
+  list-agents) echo '{"agents":[{"session":"x-fix","window_id":"ffff6666","state":"idle","cwd":"$WT","agent_session_id":"sid-f"}]}' ;;
+  task) printf '%s\n' "\$*" >> "$TMP/task.log"
+    case "\$2" in
+      get) [ -z "\$TASK_GONE" ] || { echo "get-task failed: session x-fix not found."; exit 1; }
+           printf '{"id":"t7","stage":"doing","title":"t"}' ;;
+    esac ;;
+esac
 EOF
 cat > "$TMP/b2/gh" <<'EOF'
 #!/bin/sh
@@ -144,7 +157,8 @@ case "$1" in
   pr) echo "{\"state\":\"${PR_STATE:-OPEN}\",\"author\":{\"login\":\"${PR_AUTHOR:-me}\"},\"reviews\":[]}" ;;
 esac
 EOF
-chmod +x "$TMP/b2/tuios" "$TMP/b2/gh"
+printf '#!/bin/sh\nexit ${WCTL_RC:-0}\n' > "$TMP/b2/workctl"
+chmod +x "$TMP/b2/tuios" "$TMP/b2/gh" "$TMP/b2/workctl"
 : > "$CREW_ROOT/home/crew.tsv"
 HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" add ffff sonnet pr-fix >/dev/null || fail "#13 add"
 out=$(HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" reap --dry-run) || fail "#13 reap"
@@ -251,5 +265,69 @@ tlog | grep -q "^task claim t7 -s dotfiles -w dddd4444" || fail "#20 claim: $(tl
 rm -f "$TMP/task.log"
 (cd "$TMP/dot" && CREW_BOARD_GROUPS="work gzyms" ORCH_GROUP=home "$CREW" todo nope) >/dev/null 2>&1
 [ ! -e "$TMP/task.log" ] || fail "#20 todo in a disabled group: $(tlog)"
+
+# 21: --card from a session other than the worker's: tuios claims only for a pane of the card's own session,
+# so the card is remade in the worker's session (same title), claimed there, and the old Todo card removed
+git -C "$TMP/Org/mono" init -q && git -C "$TMP/Org/mono" remote add origin https://example.invalid/acme/mono.git || fail "#21 git"
+rm -f "$TMP/task.log"; : > "$W"
+out=$(ORCH_GROUP=work "$CREW" add --card dotfiles:t7 aaaa opus fix docs 2>&1) || fail "#21 add: $out"
+case "$out" in *warning*) fail "#21 warned: $out" ;; esac
+tlog | grep -q "^task add .*-s mono-feat .*the todo title" || fail "#21 no card in the worker session: $(tlog)"
+tlog | grep -q "^task claim t7 -s mono-feat -w aaaa1111" || fail "#21 claim: $(tlog)"
+tlog | grep -q "^task claim t7 -s dotfiles" && fail "#21 claimed in the lead's session: $(tlog)"
+tlog | grep -q "^task rm t7 -s dotfiles" || fail "#21 old card not removed: $(tlog)"
+[ "$(cut -f4 "$W")" = mono-feat:t7 ] || fail "#21 row: $(cat "$W")"
+# the old card stays when the new one cannot be made (nothing holds the work then, but nothing is lost)
+rm -f "$TMP/task.log"; : > "$W"
+out=$(TASK_FAIL=1 ORCH_GROUP=work "$CREW" add --card dotfiles:t7 aaaa opus fix docs 2>&1) || fail "#21 add fail: $out"
+tlog | grep -q "^task rm" && fail "#21 removed the old card without a new one: $(tlog)"
+[ -z "$(cut -f4 "$W")" ] || fail "#21 row kept a card nobody holds: $(cat "$W")"
+# a refused rm only warns; the row takes the new card
+rm -f "$TMP/task.log"; : > "$W"
+out=$(TASK_RM_FAIL=1 ORCH_GROUP=work "$CREW" add --card dotfiles:t7 aaaa opus fix docs 2>&1) || fail "#21 add rm fail: $out"
+case "$out" in *"warning: board"*) ;; *) fail "#21 no warning on refused rm: $out" ;; esac
+[ "$(cut -f4 "$W")" = mono-feat:t7 ] || fail "#21 row after refused rm: $(cat "$W")"
+
+# 22: keep leaves the worker's grants alone, and a re-add (no --grants) keeps grants, the [keep] mark and the card
+G="$CREW_ROOT/home/crew.tsv.grants"
+export CREW_BOARD_GROUPS=work
+: > "$CREW_ROOT/home/crew.tsv"; rm -f "$G"; : > "$TMP/start.args"
+ORCH_GROUP=home "$CREW" add --grants admin dddd opus walk widget >/dev/null || fail "#22 add"
+ORCH_GROUP=home "$CREW" keep dddd >/dev/null || fail "#22 keep"
+grep -q "^dddd4444$TAB"admin$ "$G" || fail "#22 keep dropped the grants: $(cat "$G" 2>&1)"
+ORCH_GROUP=home "$CREW" resume dddd 'Greg: 8' >/dev/null || fail "#22 resume"
+grep -q -- "--grants admin" "$TMP/start.args" || fail "#22 kept worker resumed without admin: $(cat "$TMP/start.args")"
+: > "$CREW_ROOT/home/crew.tsv"; : > "$G"
+ORCH_GROUP=home "$CREW" add --grants admin dddd opus walk widget >/dev/null || fail "#22 add2"
+ORCH_GROUP=home "$CREW" keep dddd >/dev/null || fail "#22 keep2"
+ORCH_GROUP=home "$CREW" add dddd opus walk widget again >/dev/null || fail "#22 re-add"
+grep -q "^dddd4444$TAB"admin$ "$G" || fail "#22 re-add dropped the grants: $(cat "$G")"
+grep -q "^dddd4444$TAB"opus"$TAB"'\[keep\] walk widget again$' "$CREW_ROOT/home/crew.tsv" || fail "#22 re-add lost the keep mark: $(cat "$CREW_ROOT/home/crew.tsv")"
+ORCH_GROUP=home "$CREW" add --grants read,write dddd opus walk widget >/dev/null || fail "#22 re-add with grants"
+grep -q "^dddd4444$TAB"read,write$ "$G" || fail "#22 explicit grants not taken: $(cat "$G")"
+[ "$(grep -c '^dddd4444' "$G")" = 1 ] || fail "#22 grants row duplicated: $(cat "$G")"
+unset CREW_BOARD_GROUPS
+# a re-add takes over the worker's existing card, it does not make a second one
+rm -f "$TMP/task.log"; printf 'dddd4444\topus\twalk widget\tdotfiles:t7\n' > "$W"
+ORCH_GROUP=work "$CREW" add dddd opus walk widget again >/dev/null || fail "#22 re-add card"
+tlog | grep -q "^task add" && fail "#22 re-add made a second card: $(tlog)"
+[ "$(cut -f4 "$W")" = dotfiles:t7 ] || fail "#22 re-add lost the card: $(cat "$W")"
+
+# 23: reap of a workctl worker: workctl rm kills the card's session, so the card is gone with it: no warning.
+# A refused removal touches no card and keeps the row.
+rm -f "$TMP/task.log"; printf 'ffff6666\tsonnet\tpr-fix\tx-fix:t7\n' > "$W"
+out=$(TASK_GONE=1 PR_STATE=MERGED HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=work "$CREW" reap 2>&1) || fail "#23 reap: $out"
+case "$out" in *"removed ffff6666"*) ;; *) fail "#23 not removed: $out" ;; esac
+case "$out" in *warning*) fail "#23 warning for a card that went with its session: $out" ;; esac
+[ ! -s "$W" ] || fail "#23 row kept: $(cat "$W")"
+rm -f "$TMP/task.log"; printf 'ffff6666\tsonnet\tpr-fix\tx-fix:t7\n' > "$W"
+out=$(WCTL_RC=1 PR_STATE=MERGED HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=work "$CREW" reap 2>&1) || fail "#23 reap refused: $out"
+case "$out" in *"workctl rm"*failed*) ;; *) fail "#23 refusal not reported: $out" ;; esac
+[ ! -e "$TMP/task.log" ] || fail "#23 touched a card after a refused removal: $(tlog)"
+grep -q "^ffff6666" "$W" || fail "#23 row dropped after a refused removal"
+# the session survives (a plain close): the card ends in done
+rm -f "$TMP/task.log"; printf 'ffff6666\tsonnet\tpr-fix\tx-fix:t7\n' > "$W"
+out=$(PR_STATE=MERGED HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=work "$CREW" reap 2>&1) || fail "#23 reap alive: $out"
+tlog | grep -q "^task stage t7 done -s x-fix" || fail "#23 live-session card not closed: $(tlog)"
 
 echo PASS

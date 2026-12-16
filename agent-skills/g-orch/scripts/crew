@@ -8,7 +8,7 @@
 #        crew resume <window-id|prefix> <prompt...>      answer a worker's popup: close it, --resume its session with the prompt
 #        crew migrate                                    one-time: split the old global crew.tsv into the group files
 #        crew todo [--project <origin url>] <task...>    board groups only: put a task that has not started on the tuios board (Todo); prints its card
-#        crew add --card <session:id> <window-id> ...    same as add, taking over that card instead of making one
+#        crew add --card <session:id> <window-id> ...    same as add, taking over that card (remade in the worker's session if it is in another)
 # State: ~/.local/state/g-orch/<group>/crew.tsv (window_id, model, task), one per orchestrator group (bin/orch-group);
 # the group is ORCH_GROUP, else the registry entry of this pane (orch-group --pane). Only windows listed there are ever closed.
 # Board trial (ends 2026-12-23): groups in CREW_BOARD_GROUPS (default "work gzyms home"; set it empty to switch off) also get a tuios task
@@ -105,8 +105,9 @@ clear_ws() {
   [ "${left:-1}" = 0 ] && name_ws "$1" "$2" ""
   return 0
 }
+drop_row() { grep -v "^$1"$'\t' "$f" > "$f.tmp"; mv "$f.tmp" "$f"; }
 drop() {
-  grep -v "^$1"$'\t' "$f" > "$f.tmp"; mv "$f.tmp" "$f"
+  drop_row "$1"
   [ -f "$f.grants" ] && { grep -v "^$1"$'\t' "$f.grants" > "$f.grants.tmp"; mv "$f.grants.tmp" "$f.grants"; }
   return 0
 }
@@ -125,6 +126,11 @@ card_new() { # $1 repo dir or origin url, $2 session, $3 title -> prints the ref
   [ -n "$cid" ] || { bwarn "task add gave no id: $out"; return 1; }
   printf '%s:%s' "${csess:-$2}" "$cid"
 }
+card_rm() { # $1 ref
+  local out
+  out=$(tuios task rm "${1##*:}" -s "${1%:*}" 2>&1 </dev/null) || bwarn "removing $1 failed: $out"
+  return 0
+}
 card_claim() { # $1 ref, $2 window id
   local out
   out=$(tuios task claim "${1##*:}" -s "${1%:*}" -w "$2" 2>&1 </dev/null) || bwarn "claim $1 failed: $out"
@@ -133,7 +139,8 @@ card_claim() { # $1 ref, $2 window id
 # A card tuios already moved on (shipped by a merged PR, or done) stays where it is.
 card_close() { # $1 ref
   local out st
-  out=$(tuios task get "${1##*:}" -s "${1%:*}" --json 2>&1 </dev/null) || { bwarn "card $1: $out"; return 0; }
+  # workctl rm kills the worker's session and its cards with it: nothing left to close, nothing to warn about.
+  out=$(tuios task get "${1##*:}" -s "${1%:*}" --json 2>&1 </dev/null) || { case "$out" in *"not found"*) ;; *) bwarn "card $1: $out" ;; esac; return 0; }
   st=$(printf '%s' "$out" | jq -r '.stage // empty' 2>/dev/null)
   case "$st" in shipped|done) return 0 ;; esac
   out=$(tuios task stage "${1##*:}" done -s "${1%:*}" 2>&1 </dev/null) || bwarn "closing $1 failed: $out"
@@ -167,10 +174,23 @@ case "$cmd" in
     resolve "$1"; model="$2"; shift 2
     IFS=$'\x1f' read -r s w n wcwd <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | "\(.session)\u001f\(.workspace // "")\u001f\(.name)\u001f\(.cwd // "")"')"
     task_text=$(printf '%s' "$*" | tr '\t\n' '  ')
-    card=""
+    # A re-add of a worker already in the crew keeps its grants, its [keep] mark and its card.
+    IFS=$'\t' read -r _ _ ptask pcard <<<"$(grep "^$id"$'\t' "$f")"
+    [ -n "$grants" ] || grants=$(grants_of "$id")
+    case "$ptask" in "[keep] "*) task_text="[keep] $task_text" ;; esac
+    card=""; old=""
     if board_on; then
-      if [ -n "$takeover" ]; then card="$takeover"; else card=$(card_new "$wcwd" "$s" "$task_text") || card=""; fi
+      [ -n "$takeover" ] || takeover="$pcard"
+      if [ -z "$takeover" ]; then card=$(card_new "$wcwd" "$s" "$task_text") || card=""
+      elif [ "${takeover%:*}" = "$s" ]; then card="$takeover"
+      else
+        # tuios claims only for a pane of the card's own session: remake the card in the worker's, drop the old one.
+        old="$takeover"
+        title=$(tuios task get "${old##*:}" -s "${old%:*}" --json 2>/dev/null </dev/null | jq -r '.title // empty' 2>/dev/null)
+        card=$(card_new "$wcwd" "$s" "${title:-$task_text}") || card=""
+      fi
       [ -z "$card" ] || card_claim "$card" "$id"
+      [ -z "$card" ] || [ -z "$old" ] || card_rm "$old"
     elif [ -n "$takeover" ]; then bwarn "--card ignored: the board is off for group $group"
     fi
     drop "$id"; [ -z "$grants" ] || printf '%s\t%s\n' "$id" "$grants" >> "$f.grants"
@@ -193,7 +213,7 @@ case "$cmd" in
     resolve "$1"
     row=$(grep "^$id"$'\t' "$f") || { echo "${id:0:8} is not in the crew" >&2; exit 1; }
     IFS=$'\t' read -r _ model task card <<<"$row"
-    drop "$id"; printf '%s\t%s\t[keep] %s%s\n' "$id" "$model" "${task#\[keep\] }" "${card:+$'\t'$card}" >> "$f"
+    drop_row "$id"; printf '%s\t%s\t[keep] %s%s\n' "$id" "$model" "${task#\[keep\] }" "${card:+$'\t'$card}" >> "$f"
     echo "kept ${id:0:8} $task"
     ;;
   reap)

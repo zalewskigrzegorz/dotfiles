@@ -204,13 +204,17 @@ scripts/crew resume <window-id> '<prompt>'   # answer a worker's popup: close + 
 The tuios board (`prefix+i`, then `b`) shows the crew as cards. It is a view:
 `crew.tsv` stays the truth, a card error is one warning and the crew carries on.
 
-- **`crew add` makes the card itself** (stage Doing, held by the worker's window)
-  and `crew reap` closes it, unless tuios moved it to shipped or done already.
-  `crew resume` hands it to the new window. Nothing to do by hand.
+- **`crew add` makes the card itself** (held by the worker's window, in the worker's
+  session) and `crew reap` closes it once the worker is gone, unless tuios moved it
+  to shipped or done already. A removed worktree takes its session and card with it:
+  no warning. `crew resume` hands the card to the new window; `crew keep` and a re-add
+  keep its card and grants. The stage is the task's stage: a worker busy on an open
+  PR sits in Review.
 - **A task that has not started yet:** `scripts/crew todo [--project <origin url>] <task in a few words>`
   puts it in Todo (repository of your cwd by default) and prints `card <session>:<id>`.
   When you spawn it, `crew add --card <session>:<id> <window-id> …` takes that card
-  instead of making a second.
+  instead of making a second. A worker in another session (every `workctl` worker) cannot
+  claim a card of yours, so `crew` remakes it there (same title) and removes the old one.
 - **Cards are always `--ask-first`**: no dispatch mode (pull, auto) ever starts a worker from one.
   Never change a dispatch mode, resume, pause or verify: those are Greg's.
 - **Switch:** `CREW_BOARD_GROUPS` at the top of `scripts/crew` (default `work gzyms home`).
