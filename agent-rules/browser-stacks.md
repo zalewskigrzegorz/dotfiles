@@ -13,6 +13,8 @@ alwaysApply: true
 
 Rule of thumb: **his login or his eyes → `browsentic`; down → `vimma`; otherwise → `agent-browser`.** Sites that block `agent-browser` (otomoto.pl, anti-bot classifieds) → `browsentic`. `bsk` was removed 2026-10-30 (Comet stays installed); `claude-in-chrome` is retired and in `permissions.deny`: if its tools show up, turn the extension off (`/chrome` or `chrome://extensions`), never propose either back. macOS only, the lab has no browser.
 
+**A `claude.ai/artifact/…` link is read with `mcp__claude-artifacts__read_artifact`** (`read_shared_artifact` only after its refusal names it), never opened in his browser: the wrapper page is an iframe, so a browser read takes two tabs (wrapper + `frame.claudeusercontent.com`) that land in front of him (2026-12-17). Showing it to Greg is one `openin-vimma`.
+
 **A link Greg should open in a known Vimma workspace goes through the script**: `openin-vimma work|personal|private <url>` (no picker, lands in `1:work`, `2:personal` or `◆ private`). A plain `open` or `open-here <url>` raises OpenIn's picker on his screen and he chooses the workspace himself, so you will not know where it landed. The agent workspace has no route from outside (docs/setapp-apps.md, "OpenIn").
 
 ## Rules inside his logged-in sessions
