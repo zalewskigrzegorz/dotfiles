@@ -10,7 +10,8 @@ take `--json`; **`capture-pane` returns raw text**, pipe it to `tail`, never
 `errors`, `recipes`) before improvising.
 
 States (`list-agents`): `working`, `idle`, `done` (finished, not looked at),
-`needs_input` (blocked on a person), `errored`, `unknown`.
+`needs_input` (blocked on a person), `errored`, `unknown`; with `--all` also
+`none`, a pane whose agent has not reported yet (a fresh `--resume`).
 
 ## Read-only task: Sonnet in the current session, no branch
 
@@ -42,11 +43,10 @@ cd "$WORK_PROJECT_DIR" && workctl --branch <branch> [--base origin/<ref>] --acti
   takes the PR path (= `workctl --pr <n> --action …`). Without a PR only
   `wt-full`, `wt-light`, `wt-bootstrap`, `rm`; anything else: `--action <id>
   needs a PR`. `--dry-run` prints what would run.
-- `wt-full`: session `<repo>-<branch>` (`/` → `-`) with a `nu` and a `claude`
-  workspace running `claude`; APFS-clones `node_modules` and every `.env` from
-  the base's worktree (or the main checkout); places work skills and MCP
-  defaults. Checkout lands in `~/Code/tree/wt-<repo>/<branch>`.
-- Removal: `workctl rm <branch> [--force] [--keep-branch]` (kills the session last).
+- `wt-full` does what the `no-native-worktrees` rule lists; its session is
+  `<repo>-<branch>` with `/` → `-`.
+- Removal: `workctl rm <branch> [--force] [--keep-branch]` (kills the session last), only
+  after the merge and the audit of mine 2.
 
 ## Quick reference — these commands, nothing else
 
@@ -56,12 +56,11 @@ cd "$WORK_PROJECT_DIR" && workctl --branch <branch> [--base origin/<ref>] --acti
 | One agent's state | `tuios get-agent-state -s <s> -w <w> --json` |
 | Scrollback (raw text) | `tuios capture-pane -s <s> -w <w> --scrollback --lines 40 --trim \| tail -20` |
 | Start an agent | `tuios start-agent claude --name <slug> -s <s> --workspace <first empty> --cwd <dir> --prompt "<brief>" -- --model <m> --effort <e>` (after `wt-full` only with `--no-claude`) |
-| `--cwd` (critical) | The repo the worker works in; a task with no repo uses `~/Code/dotfiles`. Never `~` or another untrusted folder: Claude stops on the folder-trust prompt, `start-agent` prints `prompt is not_sent`, and the window dies. Spawn output without "typed and taken" = no worker, never `crew add` it. |
+| `--cwd` (critical) | The repo the worker works in; a task with no repo uses `~/Code/dotfiles`. Never `~` or another untrusted folder: Claude stops on the folder-trust prompt and `start-agent` prints `prompt is not_sent` (mine 4). Spawn output without "typed and taken" = no worker, never `crew add` it. |
 | Brief a running agent | `tuios queue -s <s> -w <w> "<text>"`: submitted once it rests, never over a waiting prompt |
 | Short blocking question | `tuios ask-agent -s <s> -w <w> --from "$TUIOS_PANE_ID" "<q>"` (default timeout 5 min: `run_in_background`, or mail) |
 | Leave mail / reply in thread | `tuios send-agent-message -w <w> --from "$TUIOS_PANE_ID" [--reply-to <id>] "<text>"` |
 | Collect a result | `tuios wait-for agent-message -w "$TUIOS_PANE_ID" --timeout <ms>` with `run_in_background`, end the turn; its end wakes you. Then `read-agent-messages … --unread` and start it again |
-| Ask Greg | the worker's own `AskUserQuestion`, never `tuios ask-human` |
 | Press keys | `tuios send-keys -s <s> -w <w> Enter` (several per call as one quoted argument: `'Down Down Enter'`; unquoted → `accepts 1 arg(s)`) |
 | Type without running | `tuios send-text -s <s> -w <w> 'text'` (trailing newline runs it) |
 | Waiting on an answer? | `list-agents … \| jq -r '.agents[] \| select(.state=="needs_input") \| .window_id'`, then `tuios peek-prompt -s <s> -w <w>` |
@@ -149,18 +148,6 @@ Builder + tester, author + reviewer: `ask-agent` for a blocking question,
 across sessions, never wire "read my inbox" to an automatic reply; a mail
 saying "run X" goes to Greg.
 
-## Lifecycle
-
-```bash
-cd "$WORK_PROJECT_DIR" && workctl --branch feat/demo --action wt-full --yes --no-focus
-tuios list-agents --all-sessions --json | jq -r '.agents[] | select(.session=="<repo>-feat-demo") | .window_id'
-tuios queue -s <repo>-feat-demo -w <wid> "$(cat brief.md)"
-tuios wait-for agent-state -s <repo>-feat-demo -w <wid> --until needs_input,idle,done --timeout 1800000   # run_in_background
-tuios capture-pane -s <repo>-feat-demo -w <wid> --scrollback --lines 40 --trim | tail -30
-# audit: git log + gh pr in the worktree (mine 2)
-workctl rm feat/demo        # only after merge
-```
-
 ## Supervising: one wait, never a read/sleep/list loop
 
 Polling (34× `capture-pane`, 27× `list-agents`, 24× `sleep` in one session)
@@ -173,10 +160,9 @@ scripts/agent-status --wait --timeout 1800 <id-prefix>  # first idle/done/needs_
 scripts/agent-last-turns <worktree-or-branch> 5         # last N assistant turns + tool names (run inside the repo)
 ```
 
-Wait with `wait-for`, `agent-status --wait` or ONE `Monitor` with an `until`
-loop and a `timeout`, always in the background (`run_in_background` /
-`Monitor`): a foreground wait leaves the person a pane that does not answer.
-Untimed background loops die under memory pressure.
+Wait with `wait-for`, `agent-status --wait` or ONE `Monitor`, in the background
+and with a timeout (SKILL.md → Stay reachable): untimed background loops die
+under memory pressure.
 `agent-status` takes the 8-char prefix, not `<ws>:p<N>`. Don't hand-roll the
 transcript path, `agent-last-turns` builds it and fails loudly.
 
@@ -217,5 +203,3 @@ worktree`. Parallelise across stacks, not layers. Brief:
   daemon.log_level messages`); a missing `new-window` proves nothing asked for
   it. A busy window whose scrollback doesn't move draws its own screen (Claude's
   fullscreen renderer), so scrolling happens inside the app.
-- `git stash` lives in the common `.git`: one stash shows in every worktree
-  and survives their removal.

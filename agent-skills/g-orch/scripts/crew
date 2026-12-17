@@ -6,7 +6,6 @@
 #        crew keep <window-id|prefix>                    Greg said to leave it: reap skips it, the cap ignores it
 #        crew reap [--dry-run]                           close finished workers, remove their clean, pushed worktrees (never one whose own PR is open)
 #        crew resume <window-id|prefix> <prompt...>      answer a worker's popup: close it, --resume its session with the prompt
-#        crew migrate                                    one-time: split the old global crew.tsv into the group files
 #        crew todo [--project <origin url>] <task...>    board groups only: put a task that has not started on the tuios board (Todo); prints its card
 #        crew add --card <session:id> <window-id> ...    same as add, taking over that card (remade in the worker's session if it is in another)
 #        crew drop <window-id|prefix>                    forget a lost worker (its window is gone) and close its card; nothing else removes a lost row
@@ -22,23 +21,6 @@ board_groups="${CREW_BOARD_GROUPS-work gzyms home}"
 agents=$(tuios list-agents --all --all-sessions --json) || { echo "tuios list-agents failed" >&2; exit 2; }
 # A pane without the admin grant gets null for --all-sessions: that must not read as "every window is gone".
 printf '%s' "$agents" | jq -e '.agents | type == "array"' >/dev/null 2>&1 || { echo "tuios gave no agent list (does this pane hold admin?)" >&2; exit 2; }
-
-if [ "${1:-}" = migrate ]; then
-  old="$root/crew.tsv"
-  [ -f "$old" ] || { echo "nothing to migrate"; exit 0; }
-  while IFS=$'\t' read -r id model task; do
-    sess=$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id==$id) | .session')
-    [ -n "$sess" ] || { echo "dropped ${id:0:8} $task (window gone)"; continue; }
-    g=$(orch-group --session "$sess")
-    # A live worker in no group stays listed, so someone closes it by hand.
-    if [ -n "$g" ]; then dest="$root/$g/crew.tsv"; else dest="$root/orphans.tsv"; fi
-    mkdir -p "$(dirname "$dest")" && touch "$dest"
-    grep -q "^$id"$'\t' "$dest" || printf '%s\t%s\t%s\n' "$id" "$model" "$task" >> "$dest"
-    if [ -n "$g" ]; then echo "${id:0:8} -> $g"; else echo "orphan ${id:0:8} $task (session $sess, no group): close by hand"; fi
-  done < "$old"
-  mv "$old" "$old.migrated"
-  exit 0
-fi
 
 group="${ORCH_GROUP:-}"
 [ -n "$group" ] || group=$(orch-group --pane "${TUIOS_PANE_ID:-}")
@@ -140,6 +122,7 @@ count() { # $1 = live | kept
 }
 is_open() { printf '%s' "$agents" | jq -e --arg id "$1" 'any(.agents[]; .window_id == $id)' >/dev/null; }
 resolve() { # $1 = id or prefix, $2 = open: only a window that exists (else a lost row of the crew file matches too) -> id, or exit 1
+  [ -n "$1" ] || { echo "no window id given" >&2; exit 1; }   # an empty prefix matches every window
   id=$({ printf '%s' "$agents" | jq -r '.agents[].window_id'; [ "${2:-}" = open ] || cut -f1 "$f"; } | awk -v p="$1" 'index($0, p) == 1' | sort -u)
   [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l | tr -d ' ')" = 1 ] || { echo "no single window matches '$1'" >&2; exit 1; }
 }
@@ -314,7 +297,7 @@ case "$cmd" in
     done < <(cat "$f")
     ;;
   drop)
-    [ $# -ge 1 ] || { sed -n '12p' "$0" >&2; exit 2; }
+    [ $# -ge 1 ] || { sed -n '11p' "$0" >&2; exit 2; }
     resolve "$1"
     row=$(grep "^$id"$'\t' "$f") || { echo "${id:0:8} is not in the crew" >&2; exit 1; }
     IFS=$'\t' read -r _ model task card <<<"$row"
@@ -370,10 +353,10 @@ case "$cmd" in
   todo)
     board_on || { echo "the board is off for group $group (CREW_BOARD_GROUPS)" >&2; exit 0; }
     proj=.; [ "${1:-}" = --project ] && { proj="${2:-}"; shift 2; }
-    [ $# -ge 1 ] || { sed -n '10p' "$0" >&2; exit 2; }
+    [ $# -ge 1 ] || { sed -n '9p' "$0" >&2; exit 2; }
     [ "$proj" != . ] || proj=$(pwd)
     ref=$(card_new "$proj" "${TUIOS_SESSION:-}" "$*") || exit 1
     echo "card $ref: $*"
     ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  *) sed -n '2,11p' "$0"; exit 2 ;;
 esac

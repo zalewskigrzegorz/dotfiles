@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for scripts/crew: one crew file per orchestrator group, and the one-time migrate.
+# Tests for scripts/crew: one crew file per orchestrator group, its verdicts and its board cards.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 CREW="$HERE/crew"
@@ -59,24 +59,6 @@ grep -q "^bbbb2222" "$CREW_ROOT/home/crew.tsv" || fail "#2 row not in home"
 orch-group --register work p
 TUIOS_PANE_ID=p WINNAME="Food order" "$CREW" add aaaa opus fix >/dev/null || fail "#3 add"
 grep -q "^aaaa1111" "$CREW_ROOT/work/crew.tsv" || fail "#3 row not in work"
-
-# 4: migrate splits the old global file by the worker's session, drops gone windows
-rm -rf "$CREW_ROOT"; mkdir -p "$CREW_ROOT"
-printf 'aaaa1111\topus\tfix\nbbbb2222\tsonnet\tdocs\ngone9999\tsonnet\told\ncccc3333\tsonnet\tside\n' > "$CREW_ROOT/crew.tsv"
-out=$("$CREW" migrate) || fail "#4 migrate"
-[ "$(cut -f1 "$CREW_ROOT/work/crew.tsv")" = aaaa1111 ] || fail "#4 work file"
-[ "$(cut -f1 "$CREW_ROOT/home/crew.tsv")" = bbbb2222 ] || fail "#4 home file"
-grep -rq gone9999 "$CREW_ROOT"/*/crew.tsv && fail "#4 gone row kept"
-[ -e "$CREW_ROOT/crew.tsv.migrated" ] && [ ! -e "$CREW_ROOT/crew.tsv" ] || fail "#4 old file not renamed"
-
-# 5: a live worker in no group is kept as an orphan and named, not silently dropped
-grep -q "^cccc3333" "$CREW_ROOT/orphans.tsv" || fail "#5 orphan not kept"
-case "$out" in *"orphan cccc3333"*) ;; *) fail "#5 orphan not reported: $out" ;; esac
-
-# 6: a re-run after an interrupted migrate adds no duplicates
-cp "$CREW_ROOT/crew.tsv.migrated" "$CREW_ROOT/crew.tsv"
-"$CREW" migrate >/dev/null || fail "#6 rerun"
-[ "$(wc -l < "$CREW_ROOT/work/crew.tsv" | tr -d ' ')" = 1 ] || fail "#6 duplicate rows"
 
 # 7: reap skips an idle worker in a shared checkout with fresh dirty files, closes it once clean, names its session
 git -C "$TMP/dot" init -q && git -C "$TMP/dot" -c user.email=t@t -c user.name=t commit -q --allow-empty -m i || fail "#7 git"
@@ -454,6 +436,10 @@ CREW_BOARD_GROUPS= shipls >/dev/null || fail "#27 ls board off"
 out=$(SHIP_FAIL=1 shipls) || fail "#27 ls ship fail: $out"
 case "$out" in *"warning: board: ship status x-fix:t7"*) ;; *) fail "#27 no warning: $out" ;; esac
 case "$out" in *"ffff6666 | x-fix"*"1 live, cap 10"*) ;; *) fail "#27 a failed refresh broke ls: $out" ;; esac
+# the same worker seen outside ~/Code/tree (a shared checkout) asks nothing
+rm -f "$TMP/ship.log"; printf 'ffff6666\tsonnet\tpr-fix\tx-fix:t7\n' > "$W"
+HOME="$TMP" PATH="$TMP/b2:$PATH" ORCH_GROUP=work "$CREW" ls >/dev/null 2>&1 || fail "#27 ls shared checkout"
+[ ! -e "$TMP/ship.log" ] || fail "#27 refreshed a worker outside ~/Code/tree"
 
 # 28: the cap is 10 for every group; CREW_CAP still overrides it
 : > "$H24"
@@ -461,5 +447,10 @@ out=$(CREW_BOARD_GROUPS= ORCH_GROUP=home "$CREW" add dddd opus walk) || fail "#2
 case "$out" in *"[1 live, cap 10]"*) ;; *) fail "#28 default cap: $out" ;; esac
 out=$(CREW_CAP=3 CREW_BOARD_GROUPS= ORCH_GROUP=home "$CREW" ls) || fail "#28 ls"
 case "$out" in *"1 live, cap 3"*) ;; *) fail "#28 CREW_CAP ignored: $out" ;; esac
+
+# 29: an empty id is no prefix: with one window open it would match that window
+: > "$H24"
+out=$(HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" add '' sonnet task 2>&1) && fail "#29 an empty id registered a window: $out"
+[ ! -s "$H24" ] || fail "#29 row written for an empty id: $(cat "$H24")"
 
 echo PASS
