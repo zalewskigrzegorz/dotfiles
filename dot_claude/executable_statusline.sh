@@ -218,13 +218,13 @@ if [ -n "$TUIOS_SESSION" ] && command -v tuios >/dev/null 2>&1; then
   [ -n "$og_g" ] && { orch_seg=$(orch-group --name "$og_g" 2>/dev/null) || orch_seg="ORCH $og_g"; }
   if [ -n "$orch_seg" ]; then
     num_seg=$'\033[38;2;255;215;0m'"${B}${orch_seg}${N} "
-    # Workers against the cap, counted as `crew ls` counts them: crew.tsv rows minus [keep].
-    # shortcut: a closed window stays counted until the next `crew ls` drops it.
+    # Workers against the cap, counted as `crew ls` counts them: crew.tsv rows minus [keep] and minus the lost ones.
+    # shortcut: a closed window stays counted until the next `crew ls` marks it lost in crew.tsv.sids.
     crew_f="${CREW_ROOT:-$HOME/.local/state/g-orch}/$og_g/crew.tsv"
     crew_n=0 crew_k=""
-    [ -f "$crew_f" ] && read -r crew_n crew_k < <(awk -F'\t' 'NF { if ($3 ~ /^\[keep\] /) k++; else n++ } END { print n+0, k+0 }' "$crew_f")
+    [ -f "$crew_f" ] && read -r crew_n crew_k < <(cat "$crew_f.sids" 2>/dev/null | awk -F'\t' 's { if ($4 == "lost") l[$1]; next } NF && !($1 in l) { if ($3 ~ /^\[keep\] /) k++; else n++ } END { print n+0, k+0 }' s=1 - s=0 "$crew_f")
     [ "$crew_k" = 0 ] && crew_k=""
-    crew_seg="${SEP}${CYAN}󰀎 ${crew_n}/${CREW_CAP:-5}${crew_k:+ +${crew_k}}${N}"
+    crew_seg="${SEP}${CYAN}󰀎 ${crew_n}/${CREW_CAP:-10}${crew_k:+ +${crew_k}}${N}"
   elif [ -n "${TUIOS_PANE_ID:-}" ]; then
     num_seg=$'\e]8;;'"$TUIOS_PANE_ID"$'\e\\'"${sess_c}${B}${TUIOS_PANE_ID:0:4}${N}"$'\e]8;;\e\\'" "
   fi

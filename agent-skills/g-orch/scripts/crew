@@ -9,16 +9,19 @@
 #        crew migrate                                    one-time: split the old global crew.tsv into the group files
 #        crew todo [--project <origin url>] <task...>    board groups only: put a task that has not started on the tuios board (Todo); prints its card
 #        crew add --card <session:id> <window-id> ...    same as add, taking over that card (remade in the worker's session if it is in another)
+#        crew drop <window-id|prefix>                    forget a lost worker (its window is gone) and close its card; nothing else removes a lost row
 # State: ~/.local/state/g-orch/<group>/crew.tsv (window_id, model, task), one per orchestrator group (bin/orch-group);
 # the group is ORCH_GROUP, else the registry entry of this pane (orch-group --pane). Only windows listed there are ever closed.
 # Board trial (ends 2026-12-23): groups in CREW_BOARD_GROUPS (default "work gzyms home"; set it empty to switch off) also get a tuios task
 # card per worker, kept as a 4th column (session:id). The board is only a view: crew.tsv stays the truth, a card failure only warns.
 set -u
 root="${CREW_ROOT:-$HOME/.local/state/g-orch}"
-cap="${CREW_CAP:-5}"
+cap="${CREW_CAP:-10}"
 board_groups="${CREW_BOARD_GROUPS-work gzyms home}"
 # --all: a resumed worker that has not reported yet reads `none`, and must not look gone.
 agents=$(tuios list-agents --all --all-sessions --json) || { echo "tuios list-agents failed" >&2; exit 2; }
+# A pane without the admin grant gets null for --all-sessions: that must not read as "every window is gone".
+printf '%s' "$agents" | jq -e '.agents | type == "array"' >/dev/null 2>&1 || { echo "tuios gave no agent list (does this pane hold admin?)" >&2; exit 2; }
 
 if [ "${1:-}" = migrate ]; then
   old="$root/crew.tsv"
@@ -45,12 +48,53 @@ fi
 f="${CREW_FILE:-$root/$group/crew.tsv}"
 mkdir -p "$(dirname "$f")" && touch "$f" || exit 2
 
+# One GraphQL call per worker: bin/pr-state wants a PR number and knows neither the author nor who spoke last,
+# and work-pr classify needs a second call for the threads. parent: the PR of a fork lives upstream.
+pr_query='query($owner:String!,$name:String!,$b:String!){viewer{login} repository(owner:$owner,name:$name){...R parent{...R}}}
+fragment R on Repository{
+ open:pullRequests(headRefName:$b,states:OPEN,first:1,orderBy:{field:CREATED_AT,direction:DESC}){nodes{state author{login} body reviewDecision mergeStateStatus
+  reviews(last:100){nodes{author{login} submittedAt}}
+  reviewThreads(first:100){nodes{isResolved comments(last:1){nodes{author{login}}}}}
+  comments(last:30){nodes{author{login __typename}}}
+  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{... on CheckRun{name conclusion} ... on StatusContext{context state}}}}}}}}}
+ closed:pullRequests(headRefName:$b,states:[MERGED,CLOSED],first:1,orderBy:{field:CREATED_AT,direction:DESC}){nodes{state}}}'
+# -> state, mine, reviewed by me since $t, feedback, note. The review-policy block at the top of a PR body lists what
+# is still missing as "- **<kind>:** ..." lines (met ones start with a tick); the rule id in the last brackets is noise.
+pr_facts='.data.viewer.login as $me
+  | [.data.repository | ., .parent | select(.)]
+  | (([.[].open.nodes[]] + [.[].closed.nodes[]])[0] // {}) as $pr
+  | [$pr.reviewThreads.nodes[]? | select(.isResolved | not)] as $open
+  | [$pr.commits.nodes[]?.commit.statusCheckRollup.contexts.nodes[]?
+      | select((.conclusion // .state) | IN("FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR")) | .name // .context] | unique as $red
+  | [$pr.comments.nodes[]? | select(.author.__typename != "Bot") | .author.login] as $said
+  | [($pr.body // "" | gsub("\r"; "") | split("<!-- review-policy-v1 -->")[1] // "" | split("<details>")[0] // "" | split("\n")[]
+      | select(startswith("- **")) | .[2:] | gsub("[*`]"; "") | sub(" \\([^()]*\\)$"; ""))] as $needs
+  | [$pr.state // "",
+     ($pr.author.login == $me),
+     any($pr.reviews.nodes[]?; .author.login == $me and .submittedAt >= $t),
+     ($pr.reviewDecision == "CHANGES_REQUESTED" or any($open[]; .comments.nodes[-1].author.login != $me)),
+     ([$pr.reviewDecision // "NO_REVIEW",
+       ($open | length | select(. > 0) | "\(.) thread\(if . == 1 then "" else "s" end)"),
+       $pr.mergeStateStatus,
+       ($red | select(length > 0) | "red: " + (.[:4] | join(" ")) + (if length > 4 then " +\(length - 4)" else "" end)),
+       ($said | select(length > 0 and .[-1] != $me) | "unanswered comment"),
+       ($needs | select(length > 0) | "needs " + (join("; ") | .[:200]))
+      ] | map(select(.)) | join(", "))
+    ] | map(tostring) | join("\u001f")'
+pr_head() { # $1 = local branch -> the name it has on the remote
+  local m; m=$(git -C "$cwd" config "branch.$1.merge") && printf '%s' "${m#refs/heads/}" || printf '%s' "$1"
+}
+
 judge() { # $1 = window id -> sess state cwd ctx branch note verdict
+  judge_state "$1"
+  # A kept worker is judged like any other: the mark only stops reap, it must not hide a question or a PR.
+  case "$verdict:$task" in lost:*) ;; *":[keep] "*) note="$verdict${note:+: $note}"; verdict=kept ;; esac
+}
+judge_state() {
   sess=""; branch=""; note=""
   IFS=$'\t' read -r sess state cwd ctx sid <<<"$(printf '%s' "$agents" | jq -r --arg id "$1" \
     '.agents[] | select(.window_id==$id) | [.session, .state, (.cwd // "-"), ((.context.percent // "-")|tostring), (.agent_session_id // "-")] | @tsv')"
-  [ -n "$sess" ] || { verdict=gone; return; }
-  case "$task" in "[keep] "*) verdict=kept; return ;; esac
+  [ -n "$sess" ] || { verdict=lost; state=gone; sess=-; ctx=-; sid=$(side_of 2); cwd=$(side_of 3); note="resume: ${sid:-unknown}, cwd: ${cwd:-unknown}"; return; }
   case "$state" in
     working) verdict=busy; return ;;
     idle|done) ;;
@@ -66,33 +110,37 @@ judge() { # $1 = window id -> sess state cwd ctx branch note verdict
     verdict=close; return ;;
   esac
   branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
-  local dirty ahead pr
+  local dirty ahead pr mine reviewed feedback facts
   dirty=$(git -C "$cwd" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
   ahead=$(git -C "$cwd" rev-list --count '@{u}..HEAD' 2>/dev/null || echo no-upstream)
   if [ "$dirty" != 0 ] || [ "$ahead" != 0 ]; then verdict=unpushed; note="dirty=$dirty unpushed=$ahead"; return; fi
-  pr=$(cd "$cwd" && timeout 15 gh pr view "$branch" --json state,author,reviews 2>/dev/null)
-  prstate=$(printf '%s' "$pr" | jq -r '.state // empty' 2>/dev/null)
+  # A failed gh must never read as "no PR": reap would remove the worktree.
+  pr=$(cd "$cwd" && timeout 15 gh api graphql -F owner='{owner}' -F name='{repo}' -f b="$(pr_head "$branch")" -f query="$pr_query" 2>&1) &&
+    pr=$(printf '%s' "$pr" | jq -r --arg t "$(date -u -r "$(stat -f %B "$cwd")" +%Y-%m-%dT%H:%M:%SZ)" "$pr_facts" 2>&1) ||
+    { verdict=pr-unknown; note="pr: not checked: $(printf '%s' "$pr" | tail -1 | cut -c1-80)"; return; }
+  IFS=$'\x1f' read -r prstate mine reviewed feedback facts <<<"$pr"
   if [ "$prstate" = OPEN ]; then
     # Someone else's PR = a review worker: its draft waits for Greg's :submit, so it stays
     # until his review lands on GitHub after the worktree was made (or crew keep).
-    [ -n "${me:-}" ] || me=$(timeout 15 gh api user -q .login 2>/dev/null)
-    since=$(date -u -r "$(stat -f %B "$cwd")" +%Y-%m-%dT%H:%M:%SZ)
-    if printf '%s' "$pr" | jq -e --arg me "${me:-}" --arg t "$since" \
-      '.author.login != $me and ([.reviews[] | select(.author.login == $me and .submittedAt >= $t)] | length == 0)' >/dev/null; then
-      verdict=awaits-greg; note="review not submitted"; return
-    fi
-    # Our own open PR: its worker babysits it to merge or close (CI, conflicts, notes), so it is not done yet.
-    if printf '%s' "$pr" | jq -e --arg me "${me:-}" '.author.login == $me' >/dev/null; then
-      verdict=pr-open; note="babysitting to merge or close"; return
+    if [ "$mine" = false ] && [ "$reviewed" = false ]; then verdict=awaits-greg; note="review not submitted"; return; fi
+    # Our own open PR: its worker babysits it to merge or close, so it is not done yet. Feedback on it
+    # while the worker rests (judge got this far only for idle/done) means nobody is on it.
+    if [ "$mine" = true ]; then
+      verdict=pr-open; [ "$feedback" = false ] || verdict=pr-feedback
+      note="$facts"; return
     fi
   fi
   verdict=remove; note="PR ${prstate:-none}"
   case "$prstate" in MERGED|CLOSED) rmflag="" ;; *) rmflag="--keep-branch" ;; esac
 }
 
-live() { grep -vc $'\t\\[keep\\] ' "$f"; }
-resolve() { # $1 = id or prefix -> id, or exit 1
-  id=$(printf '%s' "$agents" | jq -r --arg p "$1" '.agents[] | select(.window_id|startswith($p)) | .window_id')
+# Lost rows (window gone) hold no worker, so they count neither as live nor as kept.
+count() { # $1 = live | kept
+  printf '%s' "$agents" | jq -r '.agents[].window_id' | awk -F'\t' -v want="$1" 'NR==FNR {up[$1]; next} $1 in up {k = ($3 ~ /^\[keep\] /) ? "kept" : "live"; n += (k == want)} END {print n+0}' - "$f"
+}
+is_open() { printf '%s' "$agents" | jq -e --arg id "$1" 'any(.agents[]; .window_id == $id)' >/dev/null; }
+resolve() { # $1 = id or prefix, $2 = open: only a window that exists (else a lost row of the crew file matches too) -> id, or exit 1
+  id=$({ printf '%s' "$agents" | jq -r '.agents[].window_id'; [ "${2:-}" = open ] || cut -f1 "$f"; } | awk -v p="$1" 'index($0, p) == 1' | sort -u)
   [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l | tr -d ' ')" = 1 ] || { echo "no single window matches '$1'" >&2; exit 1; }
 }
 # The tab keeps its name after the window closes, so the next worker there showed under a stale label.
@@ -108,8 +156,19 @@ clear_ws() {
 drop_row() { grep -v "^$1"$'\t' "$f" > "$f.tmp"; mv "$f.tmp" "$f"; }
 drop() {
   drop_row "$1"
-  [ -f "$f.grants" ] && { grep -v "^$1"$'\t' "$f.grants" > "$f.grants.tmp"; mv "$f.grants.tmp" "$f.grants"; }
+  local x
+  for x in "$f.grants" "$f.sids"; do [ -f "$x" ] && { grep -v "^$1"$'\t' "$x" > "$x.tmp"; mv "$x.tmp" "$x"; }; done
   return 0
+}
+# What brings a lost worker back, recorded while its window lives: id, session id, cwd, and "lost" once ls missed the window
+# (the statusline reads that mark, it has no agent list of its own).
+side_of() { [ -f "$f.sids" ] && awk -F'\t' -v id="$id" -v n="$1" '$1==id {print $n; exit}' "$f.sids"; } # $1 = column, of $id
+side_put() { # $1 id, $2 session id, $3 cwd, $4 lost or empty
+  local id="$1" s="$2" c="$3"
+  # A pane whose agent has not reported (or just quit) has no session id: keep the one it had.
+  case "$s" in ""|-) s=$(side_of 2) ;; esac
+  touch "$f.sids"
+  { grep -v "^$1"$'\t' "$f.sids"; printf '%s\t%s\t%s%s\n' "$1" "$s" "$c" "${4:+$'\t'$4}"; } > "$f.sids.tmp"; mv "$f.sids.tmp" "$f.sids"
 }
 # tuios shows no pane's grants but its own, so the lead records them at spawn (crew add --grants).
 grants_of() { [ -f "$f.grants" ] && awk -F'\t' -v id="$1" '$1==id {print $2; exit}' "$f.grants"; }
@@ -146,6 +205,13 @@ card_close() { # $1 ref
   out=$(tuios task stage "${1##*:}" done -s "${1%:*}" 2>&1 </dev/null) || bwarn "closing $1 failed: $out"
   return 0
 }
+# tuios learns of a PR only from its own ship commands, and g-pr opens it with gh: without this read the card stays in doing after the merge.
+card_sync() { # $1 ref, $2 session, $3 window id
+  local out
+  case "$(tuios task get "${1##*:}" -s "${1%:*}" --json 2>/dev/null </dev/null | jq -r '.stage // empty' 2>/dev/null)" in shipped|done) return 0 ;; esac
+  out=$(timeout 15 tuios ship status -s "$2" -w "$3" --refresh 2>&1 </dev/null) || bwarn "ship status $1: ${out:-no answer in 15 s}"
+  return 0
+}
 
 # Does the worker's last assistant text wait on Greg? A question, a line opening with ❓, or a kk request:
 # its tuios state is done either way, so only the text tells "finished" from "asked in prose".
@@ -171,8 +237,8 @@ case "$cmd" in
       case "$1" in --grants) grants="${2:-}" ;; --card) takeover="${2:-}" ;; esac; shift 2
     done
     [ $# -ge 3 ] || { sed -n '3p' "$0" >&2; exit 2; }
-    resolve "$1"; model="$2"; shift 2
-    IFS=$'\x1f' read -r s w n wcwd <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | "\(.session)\u001f\(.workspace // "")\u001f\(.name)\u001f\(.cwd // "")"')"
+    resolve "$1" open; model="$2"; shift 2
+    IFS=$'\x1f' read -r s w n wcwd wsid <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | "\(.session)\u001f\(.workspace // "")\u001f\(.name)\u001f\(.cwd // "")\u001f\(.agent_session_id // "")"')"
     task_text=$(printf '%s' "$*" | tr '\t\n' '  ')
     # A re-add of a worker already in the crew keeps its grants, its [keep] mark and its card.
     IFS=$'\t' read -r _ _ ptask pcard <<<"$(grep "^$id"$'\t' "$f")"
@@ -195,18 +261,24 @@ case "$cmd" in
     fi
     drop "$id"; [ -z "$grants" ] || printf '%s\t%s\n' "$id" "$grants" >> "$f.grants"
     printf '%s\t%s\t%s%s\n' "$id" "$model" "$task_text" "${card:+$'\t'$card}" >> "$f"
+    side_put "$id" "$wsid" "$wcwd"
     # crew names the tab, so a worker never has to call set-window itself.
     [ -n "$n" ] && name_ws "$s" "$w" "$n"
-    echo "registered ${id:0:8} ($model): $* [$(live) live, cap $cap]${card:+ card $card}"
-    [ "$(live)" -le "$cap" ] || echo "over the cap: reap before the next spawn" >&2
+    echo "registered ${id:0:8} ($model): $* [$(count live) live, cap $cap]${card:+ card $card}"
+    [ "$(count live)" -le "$cap" ] || echo "over the cap: reap before the next spawn" >&2
     ;;
   ls)
     while IFS=$'\t' read -r id model task card; do
       judge "$id"
-      if [ "$verdict" = gone ]; then drop "$id"; continue; fi
-      printf '%s | %s | %s | ctx %s%% | %s | %s | -> %s%s | tuios://window/%s\n' "${id:0:8}" "$sess" "$state" "$ctx" "$model" "$task" "$verdict" "${note:+ ($note)}" "$id"
+      mark=""; link=" | tuios://window/$id"
+      [ "$verdict" != lost ] || { mark=lost; link=""; }   # a dead window is nowhere to jump to
+      side_put "$id" "$sid" "$cwd" "$mark"
+      printf '%s | %s | %s | ctx %s%% | %s | %s | -> %s%s%s\n' "${id:0:8}" "$sess" "$state" "$ctx" "$model" "$task" "$verdict" "${note:+ ($note)}" "$link"
+      case "$cwd" in "$HOME"/Code/tree/*) [ -z "$card" ] || [ "$verdict" = lost ] || ! board_on || card_sync "$card" "$sess" "$id" & ;; esac
     done < <(cat "$f")
-    echo "$(live) live, cap $cap"
+    wait   # the card reads above, side by side
+    kept=$(count kept)
+    echo "$(count live) live$([ "$kept" = 0 ] || echo " + $kept kept"), cap $cap"
     ;;
   keep)
     [ $# -ge 1 ] || { sed -n '6p' "$0" >&2; exit 2; }
@@ -225,7 +297,6 @@ case "$cmd" in
     while IFS=$'\t' read -r id model task card; do
       judge "$id"
       case "$verdict" in
-        gone) drop "$id"; continue ;;
         close|remove) act=$verdict ;;
         *) echo "skip   ${id:0:8} $task: $verdict${note:+ ($note)}"; continue ;;
       esac
@@ -242,6 +313,18 @@ case "$cmd" in
       drop "$id"; echo "${act}d ${id:0:8} $task${note:+ ($note)} (session $sid)"
     done < <(cat "$f")
     ;;
+  drop)
+    [ $# -ge 1 ] || { sed -n '12p' "$0" >&2; exit 2; }
+    resolve "$1"
+    row=$(grep "^$id"$'\t' "$f") || { echo "${id:0:8} is not in the crew" >&2; exit 1; }
+    IFS=$'\t' read -r _ model task card <<<"$row"
+    ! is_open "$id" || { echo "${id:0:8} still has its window: crew reap closes it" >&2; exit 1; }
+    judge "$id"
+    drop "$id"
+    # The worker resumed by hand may hold the card by now (crew add --card).
+    [ -z "$card" ] || cut -f4 "$f" | grep -qxF "$card" || card_close "$card"
+    echo "dropped ${id:0:8} $task ($note)"
+    ;;
   resume)
     # tuios respond refuses a child's AskUserQuestion ("only the person answers it"), so Greg's
     # answer goes in as the first prompt of the resumed session, in the same workspace.
@@ -249,6 +332,10 @@ case "$cmd" in
     resolve "$1"; shift
     row=$(grep "^$id"$'\t' "$f") || { echo "${id:0:8} is not in the crew" >&2; exit 1; }
     IFS=$'\t' read -r _ model task card <<<"$row"
+    if ! is_open "$id"; then
+      judge "$id"
+      echo "${id:0:8} is lost, its window is gone ($note). Start it in an empty workspace with: tuios start-agent claude … --cwd '$cwd' -- --model $model --resume ${sid:-<unknown>}, then crew add ${card:+--card $card }<new window> $model $task, then crew drop ${id:0:8}" >&2; exit 1
+    fi
     grants=$(grants_of "$id"); grants="${grants:-admin}"; want=$grants
     IFS=$'\x1f' read -r s w n cwd sid <<<"$(printf '%s' "$agents" | jq -r --arg id "$id" \
       '.agents[] | select(.window_id == $id) | [.session, (.workspace // "" | tostring), .name, (.cwd // ""), (.agent_session_id // "")] | join("\u001f")')"
@@ -274,6 +361,7 @@ case "$cmd" in
     drop "$id"
     [ -n "$n" ] && name_ws "$s" "$w" "$n"
     [ -n "$new" ] && printf '%s\t%s\t%s%s\n' "$new" "$model" "$task" "${card:+$'\t'$card}" >> "$f"
+    [ -n "$new" ] && side_put "$new" "$sid" "$cwd"
     # tuios let the card go when the old window closed: the new window takes it.
     [ -n "$new" ] && [ -n "$card" ] && card_claim "$card" "$new"
     [ -n "$new" ] && printf '%s\t%s\n' "$new" "$want" >> "$f.grants"   # $want, so a fallback to read,write retries admin next time
@@ -287,5 +375,5 @@ case "$cmd" in
     ref=$(card_new "$proj" "${TUIOS_SESSION:-}" "$*") || exit 1
     echo "card $ref: $*"
     ;;
-  *) sed -n '2,11p' "$0"; exit 2 ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
 esac

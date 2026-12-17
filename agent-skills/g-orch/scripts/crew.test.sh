@@ -15,7 +15,7 @@ export CREW_BOARD_GROUPS=work
 cat > "$TMP/bin/tuios" <<EOF
 #!/bin/sh
 case "\$1" in
-  list-agents) cat <<'J'
+  list-agents) jq --arg hide "\$HIDE" 'del(.agents[] | select(.window_id == \$hide))' <<'J'
 {"agents":[{"session":"mono-feat","window_id":"aaaa1111","state":"working","cwd":"$TMP/Org/mono"},
            {"session":"dotfiles","window_id":"bbbb2222","state":"working","cwd":"$TMP/dot"},
            {"session":"apps","window_id":"cccc3333","state":"idle","cwd":"/"},
@@ -151,20 +151,29 @@ cat > "$TMP/b2/tuios" <<EOF
 #!/bin/sh
 case "\$1" in
   list-agents) echo '{"agents":[{"session":"x-fix","window_id":"ffff6666","state":"idle","cwd":"$WT","agent_session_id":"sid-f"}]}' ;;
+  ship) printf '%s\n' "\$*" >> "$TMP/ship.log"; [ -z "\$SHIP_FAIL" ] || { echo "ship is refused"; exit 1; } ;;
   task) printf '%s\n' "\$*" >> "$TMP/task.log"
     case "\$2" in
       get) [ -z "\$TASK_GONE" ] || { echo "get-task failed: session x-fix not found."; exit 1; }
-           printf '{"id":"t7","stage":"doing","title":"t"}' ;;
+           printf '{"id":"t7","stage":"%s","title":"t"}' "\${TASK_STAGE:-doing}" ;;
     esac ;;
 esac
 EOF
 cat > "$TMP/b2/gh" <<'EOF'
 #!/bin/sh
-case "$1" in
-  api) echo me ;;
-  pr) echo "{\"state\":\"${PR_STATE:-OPEN}\",\"author\":{\"login\":\"${PR_AUTHOR:-me}\"},\"reviews\":[]}" ;;
-esac
+# One GraphQL answer, shaped as the query in crew asks for it.
+echo call >> "$GH_LOG"
+[ -z "$GH_FAIL" ] || { echo "gh: HTTP 502" >&2; exit 1; }
+jq -nc --arg s "${PR_STATE:-OPEN}" --arg a "${PR_AUTHOR:-me}" --arg d "$PR_DECISION" --arg b "$PR_BODY" \
+  --argjson threads "${PR_THREADS:-[]}" --argjson checks "${PR_CHECKS:-[]}" --argjson comments "${PR_COMMENTS:-[]}" '
+  {state: $s, author: {login: $a}, body: $b, reviewDecision: (if $d == "" then null else $d end), mergeStateStatus: "BLOCKED",
+   reviews: {nodes: []}, reviewThreads: {nodes: $threads}, comments: {nodes: $comments},
+   commits: {nodes: [{commit: {statusCheckRollup: {contexts: {nodes: $checks}}}}]}} as $pr
+  | {data: {viewer: {login: "me"}, repository: {parent: null,
+      open: {nodes: (if $s == "OPEN" then [$pr] else [] end)},
+      closed: {nodes: (if $s == "MERGED" or $s == "CLOSED" then [$pr] else [] end)}}}}'
 EOF
+export GH_LOG="$TMP/gh.log"
 printf '#!/bin/sh\nexit ${WCTL_RC:-0}\n' > "$TMP/b2/workctl"
 chmod +x "$TMP/b2/tuios" "$TMP/b2/gh" "$TMP/b2/workctl"
 : > "$CREW_ROOT/home/crew.tsv"
@@ -337,5 +346,120 @@ grep -q "^ffff6666" "$W" || fail "#23 row dropped after a refused removal"
 rm -f "$TMP/task.log"; printf 'ffff6666\tsonnet\tpr-fix\tx-fix:t7\n' > "$W"
 out=$(PR_STATE=MERGED HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=work "$CREW" reap 2>&1) || fail "#23 reap alive: $out"
 tlog | grep -q "^task stage t7 done -s x-fix" || fail "#23 live-session card not closed: $(tlog)"
+
+# 24: a worker whose window is gone stays in the list as lost, with what its resume needs; only drop removes it
+export CREW_BOARD_GROUPS=work
+H24="$CREW_ROOT/home/crew.tsv"; : > "$H24"; rm -f "$H24.sids" "$H24.grants"
+ORCH_GROUP=home "$CREW" add --grants admin dddd opus walk widget >/dev/null || fail "#24 add"
+out=$(HIDE=dddd4444 ORCH_GROUP=home "$CREW" ls) || fail "#24 ls"
+case "$out" in *"dddd4444 | - | gone | ctx -% | opus | walk widget | -> lost (resume: sid-d, cwd: $TMP/dot)"*) ;; *) fail "#24 lost not listed: $out" ;; esac
+case "$out" in *"0 live, cap 10"*) ;; *) fail "#24 lost counts to the cap: $out" ;; esac
+grep -q "^dddd4444" "$H24" || fail "#24 lost row dropped by ls"
+[ "$(cut -f4 "$H24.sids")" = lost ] || fail "#24 lost not marked for the statusline: $(cat "$H24.sids")"
+out=$(HIDE=dddd4444 ORCH_GROUP=home "$CREW" reap) || fail "#24 reap"
+case "$out" in *"skip   dddd4444 walk widget: lost"*) ;; *) fail "#24 reap silent on lost: $out" ;; esac
+grep -q "^dddd4444" "$H24" || fail "#24 lost row dropped by reap"
+# the window is back (a missed read): an ordinary live row again
+out=$(ORCH_GROUP=home "$CREW" ls) || fail "#24 ls back"
+case "$out" in *"-> close"*"1 live, cap 10"*) ;; *) fail "#24 not live again: $out" ;; esac
+[ -z "$(cut -f4 "$H24.sids")" ] || fail "#24 still marked lost: $(cat "$H24.sids")"
+# a live worker is no business of drop
+out=$(ORCH_GROUP=home "$CREW" drop dddd 2>&1) && fail "#24 dropped a live worker: $out"
+grep -q "^dddd4444" "$H24" || fail "#24 live row dropped"
+# add must not register a window that is not there
+out=$(HIDE=dddd4444 ORCH_GROUP=home "$CREW" add dddd opus again 2>&1) && fail "#24 added a lost window: $out"
+# resume cannot know the workspace of a lost worker: it starts nothing and prints the way back
+: > "$TMP/start.args"
+out=$(HIDE=dddd4444 ORCH_GROUP=home "$CREW" resume dddd 'Greg: 9' 2>&1) && fail "#24 resumed a lost worker: $out"
+case "$out" in *"--resume sid-d"*) ;; *) fail "#24 no way back: $out" ;; esac
+[ ! -s "$TMP/start.args" ] || fail "#24 started an agent for a lost worker"
+out=$(HIDE=dddd4444 ORCH_GROUP=home "$CREW" drop ddd) || fail "#24 drop: $out"
+case "$out" in *"dropped dddd4444 walk widget"*"sid-d"*) ;; *) fail "#24 drop not reported: $out" ;; esac
+[ ! -s "$H24" ] && [ ! -s "$H24.sids" ] && [ ! -s "$H24.grants" ] || fail "#24 drop left something"
+# ls records a worker added before this file existed; a kept worker can be lost too
+printf 'dddd4444\topus\t[keep] walk widget\n' > "$H24"; rm -f "$H24.sids"
+ORCH_GROUP=home "$CREW" ls >/dev/null || fail "#24 ls old row"
+out=$(HIDE=dddd4444 ORCH_GROUP=home "$CREW" ls) || fail "#24 ls kept lost"
+case "$out" in *"-> lost (resume: sid-d"*"0 live, cap 10"*) ;; *) fail "#24 kept lost: $out" ;; esac
+unset CREW_BOARD_GROUPS
+# drop closes the card, unless another row (the resumed worker) took it over
+rm -f "$TMP/task.log"; printf 'dddd4444\topus\twalk widget\tdotfiles:t7\n' > "$W"
+HIDE=dddd4444 ORCH_GROUP=work "$CREW" drop dddd >/dev/null || fail "#24 drop card"
+tlog | grep -q "^task stage t7 done -s dotfiles" || fail "#24 card not closed: $(tlog)"
+rm -f "$TMP/task.log"; printf 'dddd4444\topus\twalk\tdotfiles:t7\nbbbb2222\topus\twalk\tdotfiles:t7\n' > "$W"
+HIDE=dddd4444 ORCH_GROUP=work "$CREW" drop dddd >/dev/null || fail "#24 drop shared card"
+tlog | grep -q "^task stage" && fail "#24 closed a card another worker holds: $(tlog)"
+[ "$(cut -f1 "$W")" = bbbb2222 ] || fail "#24 wrong row dropped: $(cat "$W")"
+# no agent list (a pane without admin gets null) is not "every window is gone": stop before any verdict
+printf 'dddd4444\topus\twalk widget\n' > "$H24"; mkdir -p "$TMP/b3"
+printf '#!/bin/sh\necho "{\\"agents\\":null}"\n' > "$TMP/b3/tuios"; chmod +x "$TMP/b3/tuios"
+for c in ls "drop dddd" reap; do
+  out=$(PATH="$TMP/b3:$PATH" ORCH_GROUP=home "$CREW" $c 2>&1); rc=$?
+  [ "$rc" = 2 ] || fail "#24 $c without an agent list rc=$rc: $out"
+done
+grep -q "^dddd4444" "$H24" || fail "#24 row dropped without an agent list"
+
+# 25: keep does not hide the state: the real verdict stands in brackets, and reap still skips it
+export CREW_BOARD_GROUPS=work
+say $'Wynik.\n\nCzy zmergować?'
+printf 'dddd4444\topus\t[keep] walk\nbbbb2222\topus\tdocs\n' > "$H24"
+out=$(ORCH_GROUP=home "$CREW" ls) || fail "#25 ls"
+case "$out" in *"-> kept (needs-you: last message asks Greg)"*) ;; *) fail "#25 kept hides the question: $out" ;; esac
+case "$out" in *"1 live + 1 kept, cap 10"*) ;; *) fail "#25 footer: $out" ;; esac
+rm -f "$TMP/proj/p/sid-d.jsonl"
+out=$(ORCH_GROUP=home "$CREW" reap) || fail "#25 reap"
+case "$out" in *"skip   dddd4444 [keep] walk: kept (close)"*) ;; *) fail "#25 reap: $out" ;; esac
+grep -q "^dddd4444" "$H24" || fail "#25 kept row reaped"
+
+# 26: an open PR of ours says what happens on it, from one gh call; feedback has its own verdict; a failed gh is never a clean PR
+prls() { : > "$GH_LOG"; printf 'ffff6666\tsonnet\tpr-fix\n' > "$H24"; HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" "$@"; }
+th() { jq -nc --arg l "$1" --argjson r "$2" '{isResolved: $r, comments: {nodes: [{author: {login: $l}}]}}'; }
+out=$(PR_DECISION=REVIEW_REQUIRED PR_THREADS="[$(th me false),$(th bob true)]" \
+  PR_CHECKS='[{"name":"lint","conclusion":"FAILURE"},{"context":"e2e","state":"ERROR"},{"name":"ok","conclusion":"SUCCESS"}]' prls ls) || fail "#26 ls"
+case "$out" in *"-> pr-open (REVIEW_REQUIRED, 1 thread, BLOCKED, red: e2e lint)"*) ;; *) fail "#26 pr-open note: $out" ;; esac
+[ "$(wc -l < "$GH_LOG" | tr -d ' ')" = 1 ] || fail "#26 more than one gh call: $(cat "$GH_LOG")"
+out=$(PR_THREADS="[$(th bob false),$(th me false)]" prls ls) || fail "#26 ls threads"
+case "$out" in *"-> pr-feedback (NO_REVIEW, 2 threads, BLOCKED)"*) ;; *) fail "#26 open thread is no feedback: $out" ;; esac
+out=$(PR_DECISION=CHANGES_REQUESTED prls ls) || fail "#26 ls changes"
+case "$out" in *"-> pr-feedback (CHANGES_REQUESTED, BLOCKED)"*) ;; *) fail "#26 changes requested is no feedback: $out" ;; esac
+out=$(PR_DECISION=CHANGES_REQUESTED prls reap --dry-run) || fail "#26 reap"
+case "$out" in *"skip   ffff6666 pr-fix: pr-feedback"*) ;; *) fail "#26 reap: $out" ;; esac
+out=$(PR_COMMENTS='[{"author":{"login":"me","__typename":"User"}},{"author":{"login":"bob","__typename":"User"}},{"author":{"login":"ci","__typename":"Bot"}}]' prls ls) || fail "#26 ls comment"
+case "$out" in *"-> pr-open (NO_REVIEW, BLOCKED, unanswered comment)"*) ;; *) fail "#26 conversation comment: $out" ;; esac
+out=$(PR_COMMENTS='[{"author":{"login":"bob","__typename":"User"}},{"author":{"login":"me","__typename":"User"}}]' prls ls) || fail "#26 ls answered"
+case "$out" in *"-> pr-open (NO_REVIEW, BLOCKED)"*) ;; *) fail "#26 answered comment: $out" ;; esac
+body=$'<!-- review-policy-v1 -->\r\n### Review required\r\n\r\n- **Human review:** `@acme/team-a` (`rule-a`)\r\n- \xe2\x9c\x85 **Human review:** `@acme/team-b`\r\n- **Check:** `Bot` waiting\r\n\r\n<details>\r\n- **not this**\r\n</details>'
+out=$(PR_BODY="$body" prls ls) || fail "#26 ls policy"
+case "$out" in *"-> pr-open (NO_REVIEW, BLOCKED, needs Human review: @acme/team-a; Check: Bot waiting)"*) ;; *) fail "#26 policy block: $out" ;; esac
+out=$(PR_AUTHOR=bob PR_DECISION=CHANGES_REQUESTED prls ls) || fail "#26 ls foreign"
+case "$out" in *"-> awaits-greg (review not submitted)"*) ;; *) fail "#26 someone else's PR: $out" ;; esac
+out=$(GH_FAIL=1 prls ls) || fail "#26 ls gh fail"
+case "$out" in *"-> pr-unknown (pr: not checked"*) ;; *) fail "#26 gh failure: $out" ;; esac
+out=$(GH_FAIL=1 prls reap) || fail "#26 reap gh fail"
+case "$out" in *"skip   ffff6666 pr-fix: pr-unknown"*) ;; *) fail "#26 reaped without knowing the PR: $out" ;; esac
+out=$(PR_STATE=NONE prls reap --dry-run) || fail "#26 reap none"
+case "$out" in *"would remove ffff6666 pr-fix (PR none)"*) ;; *) fail "#26 no PR: $out" ;; esac
+
+# 27: ls asks tuios to read the PR of a worktree worker with a card, so the card moves on; a moved card, a shared checkout and a board switched off ask nothing
+unset CREW_BOARD_GROUPS
+shipls() { rm -f "$TMP/ship.log"; printf 'ffff6666\tsonnet\tpr-fix\tx-fix:t7\n' > "$W"; HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=work "$CREW" ls 2>&1; }
+out=$(shipls) || fail "#27 ls"
+[ "$(cat "$TMP/ship.log" 2>/dev/null)" = "ship status -s x-fix -w ffff6666 --refresh" ] || fail "#27 no refresh: $(cat "$TMP/ship.log" 2>&1)"
+for st in shipped done; do
+  TASK_STAGE=$st shipls >/dev/null || fail "#27 ls $st"
+  [ ! -e "$TMP/ship.log" ] || fail "#27 refreshed a $st card"
+done
+CREW_BOARD_GROUPS= shipls >/dev/null || fail "#27 ls board off"
+[ ! -e "$TMP/ship.log" ] || fail "#27 refreshed with the board off"
+out=$(SHIP_FAIL=1 shipls) || fail "#27 ls ship fail: $out"
+case "$out" in *"warning: board: ship status x-fix:t7"*) ;; *) fail "#27 no warning: $out" ;; esac
+case "$out" in *"ffff6666 | x-fix"*"1 live, cap 10"*) ;; *) fail "#27 a failed refresh broke ls: $out" ;; esac
+
+# 28: the cap is 10 for every group; CREW_CAP still overrides it
+: > "$H24"
+out=$(CREW_BOARD_GROUPS= ORCH_GROUP=home "$CREW" add dddd opus walk) || fail "#28 add"
+case "$out" in *"[1 live, cap 10]"*) ;; *) fail "#28 default cap: $out" ;; esac
+out=$(CREW_CAP=3 CREW_BOARD_GROUPS= ORCH_GROUP=home "$CREW" ls) || fail "#28 ls"
+case "$out" in *"1 live, cap 3"*) ;; *) fail "#28 CREW_CAP ignored: $out" ;; esac
 
 echo PASS
