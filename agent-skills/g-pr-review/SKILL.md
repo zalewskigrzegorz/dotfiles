@@ -71,8 +71,8 @@ rtk proxy git diff "origin/$BASE_REF"...HEAD > <scratch>/pr.diff   # three dots 
 gh pr diff "$NUMBER" ${REPO_FLAG:+-R "$OWNER/$REPO"}
 ```
 
-**No local checkout by default** (`workctl --action review` starts the agent in
-the repo's main checkout, where other agents work: no `checkout`, `switch` or
+**No local checkout by default** (`workctl --action review` opens the review in its own
+tuios session `<repo>-review-<n>`, cwd = the repo's main checkout, where other agents work: no `checkout`, `switch` or
 `worktree add` there). A full file as the PR has it, for context beyond the diff:
 
 ```bash

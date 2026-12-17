@@ -187,7 +187,7 @@ failed, nothing is known about the PR: run `crew ls` again, never report it as f
   Greg), `fresh` (a shared checkout with files changed in the last 30 min),
   `awaits-greg` (a review worker on someone else's open PR, until Greg's review
   lands on GitHub: a worktree worker's tuicr draft dies with the worktree, and a review worker
-  without one (`workctl --action review`) stays while its `tuicr` window is open). Before a review
+  without one (`workctl --action review`, own session `<repo>-review-<n>`) stays while its `tuicr` window is open; `crew reap` kills that session with the worker). Before a review
   worker goes, one `gh pr view <n> --json state,mergedAt` and a check that
   Greg's review comments are on GitHub; a PR merged before his review gets one
   line to him.
@@ -240,7 +240,7 @@ your group by repo or, without a repo, by work vs private.
 |---|---|---|---|
 | Mail / document draft | kancelaria, dealer, urząd | tab in the personal workspace, `use-spark`, `pdf-form-pl` | 0 → Sonnet medium |
 | Lookup / digest | Slack since Thursday, standup transcript | tab in the work workspace, read-only | 0–1 → Sonnet medium |
-| PR review draft | "explain why this PR is wrong" | tab in the work workspace on `main`, read-only, no worktree (`workctl --pr <n> --action review`) | +2 argue +2 schema +1 history → Opus high |
+| PR review draft | "explain why this PR is wrong" | own session `<repo>-review-<n>` on `main`, read-only, no worktree (`workctl --pr <n> --action review`) | +2 argue +2 schema +1 history → Opus high |
 | Code change | a fix, a filter, a migration | `workctl --branch … --action wt-full`, then the agent | +3 PR (+2 multi-package) → Sonnet high / Opus high |
 | Needs Greg's data | a contract, a form with his PESEL | spawn with what scans and mail hold, placeholders for the rest | 0 → Sonnet medium |
 

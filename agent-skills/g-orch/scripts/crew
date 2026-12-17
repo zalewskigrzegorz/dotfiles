@@ -140,6 +140,17 @@ clear_ws() {
   [ "${left:-1}" = 0 ] && name_ws "$1" "$2" ""
   return 0
 }
+# A review session (workctl --action review) holds the worker and an idle shell: it goes with the worker,
+# unless another agent or a tuicr window is left in it or somebody is attached (a worker retitles its window, so
+# agents are counted, not window names).
+end_review_session() {
+  case "$1" in *-review-[0-9]*) ;; *) return 0 ;; esac
+  tuios list-agents --all-sessions --json 2>/dev/null </dev/null | jq -e --arg s "$1" '[.agents[] | select(.session == $s)] | length == 0' >/dev/null 2>&1 || return 0
+  tuios list-windows -s "$1" --json 2>/dev/null </dev/null | jq -e '[.windows[] | select(.display_name == "tuicr")] | length == 0' >/dev/null 2>&1 || return 0
+  tuios list-clients --json 2>/dev/null </dev/null | jq -e --arg s "$1" '[.[] | select(.session == $s)] | length == 0' >/dev/null 2>&1 || return 0
+  tuios kill-session "$1" >/dev/null 2>&1 </dev/null
+  return 0
+}
 drop_row() { grep -v "^$1"$'\t' "$f" > "$f.tmp"; mv "$f.tmp" "$f"; }
 drop() {
   drop_row "$1"
@@ -295,6 +306,7 @@ case "$cmd" in
         ws=$(printf '%s' "$agents" | jq -r --arg id "$id" '.agents[] | select(.window_id == $id) | .workspace // empty')
         env -u TUIOS_PANE_ID tuios close-window -s "$sess" "$id" >/dev/null || { echo "close ${id:0:8} failed" >&2; continue; }
         clear_ws "$sess" "$ws"
+        end_review_session "$sess"
       fi
       [ -z "$card" ] || card_close "$card"
       drop "$id"; echo "${act}d ${id:0:8} $task${note:+ ($note)} (session $sid)"

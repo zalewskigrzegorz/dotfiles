@@ -2042,6 +2042,13 @@ function selfWorktree(wts: Worktree[]): Worktree | undefined {
 // worktree (a repo's main checkout, often shared by several agents) is left alone.
 function doneCmd(): number {
   const t = selfWorktree(foreignWorktrees("", true));
+  const own = process.env.TUIOS_SESSION ?? "";
+  // A review session (reviewSession) has no worktree: nothing to lose, the session just goes.
+  if (t === undefined && /-review-[0-9]+$/.test(own)) {
+    vacateSession(own, HOME);
+    run("tuios", ["kill-session", own]);
+    return 0;
+  }
   if (t === undefined) die("this session is no worktree — nothing removed (prefix+D closes a session)");
   const dirty = lines(git(t.path, ["status", "--porcelain"]).out);
   const unpushed = lines(git(t.path, ["log", "--oneline", "HEAD", "--not", "--remotes"]).out);
@@ -2226,6 +2233,23 @@ function agentTab(ws: string, cwd: string, intent: string, brief: string): numbe
   return 1;
 }
 
+// A review runs in its own session <repo>-review-<n>, cwd = the main checkout. openSession cannot
+// do it: it names a session after the path, and the main checkout's name is the repo's own session
+// (ORCH, other agents), where a new window would land as a split. A second review of the same PR
+// reuses the session.
+function reviewSession(st: St, focus: boolean): string {
+  const ws = `${st.repoName}-review-${String(st.num)}`;
+  if (!jsonValues(run("tuios", ["ls", "--json"]).out, "name").includes(ws)) {
+    const r = run("tuios", ["new", ws, "--detach", "--cwd", st.root]);
+    if (r.code !== 0) die(`tuios new failed: ${r.err.trim()}`);
+    run("tuios", ["set-workspace-name", "-s", ws, "1", "  nu"]);
+  }
+  run("tuios", ["set-session-name", "-s", ws, `review #${String(st.num)}`]);
+  colorSession(ws, st.root);
+  if (focus) run("tuios", ["switch-session", ws]);
+  return ws;
+}
+
 // mode: clone | none (worktree seed) | nowt (no worktree — bump, review)
 function doAgent(st: St, intent: string, mode: string, ctx: Ctx): number {
   if (ctx.dry) {
@@ -2235,13 +2259,14 @@ function doAgent(st: St, intent: string, mode: string, ctx: Ctx): number {
   if (mode === "nowt") {
     const brief = writeBrief(st, intent);
     if (brief === "") return 1;
+    // A review reads the PR through gh and git fetch, so it starts in the repo's main checkout, not in ~ or a worktree.
+    if (intent === "review" && st.root !== "" && have("tuios")) return agentTab(reviewSession(st, ctx.focus), st.root, intent, brief);
     const ws = process.env.TUIOS_SESSION ?? "";
     if (ws === "") {
       out(`claude (open --raw "${brief}")`);
       return 0;
     }
-    // A review reads the PR through gh and git fetch, so it starts in the repo's main checkout, not in ~ or a worktree.
-    return agentTab(ws, intent === "review" && st.root !== "" ? st.root : ctx.cwd, intent, brief);
+    return agentTab(ws, ctx.cwd, intent, brief);
   }
   const wt = ensureWorktree(st, ctx.focus);
   if (wt.created && mode === "clone") seedClone(st.root, wt.path);
