@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# tuicr-split — open tuicr on its own tuios workspace (the first empty one after
-# the calling agent's) and block until it exits. Greg keeps the agent on one
-# workspace and tuicr on the next. tuicr upstream ships wrappers for
-# tmux/zellij/herdr/cmux only; this is the tuios one, used by g-pr-review.
+# tuicr-split — open tuicr as a split next to the calling agent, on the agent's own
+# tuios workspace, and block until it exits. The window is named "tuicr #<pr>"
+# (from the `pr <n>` args) so the bar tells which PR it belongs to. tuicr upstream
+# ships wrappers for tmux/zellij/herdr/cmux only; this is the tuios one, used by g-pr-review.
 #
 #   tuicr-split <dir> [tuicr args...]      e.g. tuicr-split . pr 1234
 #
@@ -17,28 +17,27 @@ command -v tuicr >/dev/null || { echo "tuicr-split: tuicr not installed (brew in
 dir="$(cd "$dir" && pwd)"
 
 s=(${TUIOS_SESSION:+-s "$TUIOS_SESSION"})
-own="$(tuios get-window "${s[@]}" "$TUIOS_PANE_ID" --json | jq -r '.workspace // empty')" || true
-ws="$(tuios list-workspaces "${s[@]}" --json | jq -r --argjson own "${own:-0}" \
-  '[.workspaces[] | select(.window_count == 0 and .workspace > $own) | .workspace] | first // empty')" || true
-ws="${ws:-$own}"
+ws="$(tuios get-window "${s[@]}" "$TUIOS_PANE_ID" --json | jq -r '.workspace // empty')" || true
+
+name=tuicr; prev=""
+for a in "$@"; do [ "$prev" = pr ] && name="tuicr #$a"; prev="$a"; done
 
 # new-window needs the admin grant (so do split-window and popup). A pane with
 # read,write,fan has no window verb, but start-agent runs any program, so fall
 # back to it: the tuicr pane takes the caller's own grants.
-w="$(tuios new-window "${s[@]}" tuicr ${ws:+--workspace "$ws"} --cwd "$dir" --no-focus --print-id -- tuicr "$@" 2>/dev/null)" || w=""
+w="$(tuios new-window "${s[@]}" "$name" ${ws:+--workspace "$ws"} --cwd "$dir" --no-focus --print-id -- tuicr "$@" 2>/dev/null)" || w=""
 if [ -z "$w" ]; then
-  w="$(tuios start-agent "${s[@]}" tuicr --name tuicr ${ws:+--workspace "$ws"} --cwd "$dir" --no-wait --print-id -- "$@" 2>/dev/null)" || w=""
+  w="$(tuios start-agent "${s[@]}" "$name" --name "$name" ${ws:+--workspace "$ws"} --cwd "$dir" --no-wait --print-id -- "$@" 2>/dev/null)" || w=""
 fi
 [ -n "$w" ] || { echo "tuicr-split: new-window needs the admin grant and start-agent the fan grant; this pane holds $(tuios pane-grants --json 2>/dev/null | jq -r '.grants | join(",")')" >&2; exit 1; }
 echo "window=$w"
-[ "$ws" != "$own" ] && tuios set-workspace-name "${s[@]}" "$ws" tuicr >/dev/null 2>&1 || true
-tuios send-agent-message "${s[@]}" -w human --from "$TUIOS_PANE_ID" --subject "tuicr czeka na workspace ${ws:-?} (${TUIOS_SESSION:-?})" \
-  "Review otwarty w oknie tuicr na workspace ${ws:-?}. Wyjdź z tuicr, żeby agent poszedł dalej." >/dev/null || true
+tuios send-agent-message "${s[@]}" -w human --from "$TUIOS_PANE_ID" --subject "$name czeka (${TUIOS_SESSION:-?})" \
+  "Review otwarty w oknie \"$name\" obok agenta, na workspace ${ws:-?}. Wyjdź z tuicr, żeby agent poszedł dalej." >/dev/null || true
 
 # A detached session (workctl review in the background) has no viewport: the
-# window comes up 80x24 floating and the after-new-window hook fails with
-# "needs an attached client". Tile it once Greg is looking at that workspace,
-# then stop; set-layout acts on the session's current workspace only.
+# window comes up 80x24 floating, next to the agent, and the after-new-window
+# hook fails with "needs an attached client". Tile it once Greg is looking at
+# that workspace, then stop; set-layout acts on the session's current workspace only.
 ( while tuios get-window "${s[@]}" "$w" --json 2>/dev/null | jq -e '.success' >/dev/null; do
     cur="$(tuios list-workspaces "${s[@]}" --json 2>/dev/null | jq -r '.current_workspace')"
     [ "$cur" = "${ws:-}" ] && tuios set-layout --tiling true "${s[@]}" >/dev/null 2>&1 && break
@@ -53,4 +52,3 @@ kill "$tiler" 2>/dev/null || true
 [ "$code" = 0 ] || tuios capture-pane "${s[@]}" -w "$w" --scrollback --trim 2>/dev/null | tail -20 >&2 || true
 # A new-window program leaves its window behind after it exits.
 tuios close-window "${s[@]}" "$w" >/dev/null 2>&1 || true
-[ "$ws" != "$own" ] && tuios set-workspace-name "${s[@]}" "$ws" >/dev/null 2>&1 || true

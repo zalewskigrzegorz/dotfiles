@@ -90,7 +90,7 @@ judge_state() {
       while IFS= read -r p; do [ -n "$(find "$p" -maxdepth 0 -mmin -30 2>/dev/null)" ] && echo x; done | wc -l | tr -d ' ')
     if [ "${fresh:-0}" != 0 ]; then verdict=fresh; note="$fresh files in $cwd changed <30 min: crew keep, or close by hand"; return; fi
     # A review worker has no worktree: the tuicr window it opened is Greg's unsent draft.
-    if tuios list-windows -s "$sess" --json 2>/dev/null </dev/null | jq -e '[.windows[] | select(.display_name == "tuicr")] | length > 0' >/dev/null 2>&1; then
+    if tuios list-windows -s "$sess" --json 2>/dev/null </dev/null | jq -e '[.windows[] | select(.display_name | startswith("tuicr"))] | length > 0' >/dev/null 2>&1; then
       verdict=awaits-greg; note="tuicr open, draft not sent"; return
     fi
     verdict=close; return ;;
@@ -146,7 +146,7 @@ clear_ws() {
 end_review_session() {
   case "$1" in *-review-[0-9]*) ;; *) return 0 ;; esac
   tuios list-agents --all-sessions --json 2>/dev/null </dev/null | jq -e --arg s "$1" '[.agents[] | select(.session == $s)] | length == 0' >/dev/null 2>&1 || return 0
-  tuios list-windows -s "$1" --json 2>/dev/null </dev/null | jq -e '[.windows[] | select(.display_name == "tuicr")] | length == 0' >/dev/null 2>&1 || return 0
+  tuios list-windows -s "$1" --json 2>/dev/null </dev/null | jq -e '[.windows[] | select(.display_name | startswith("tuicr"))] | length == 0' >/dev/null 2>&1 || return 0
   tuios list-clients --json 2>/dev/null </dev/null | jq -e --arg s "$1" '[.[] | select(.session == $s)] | length == 0' >/dev/null 2>&1 || return 0
   tuios kill-session "$1" >/dev/null 2>&1 </dev/null
   return 0

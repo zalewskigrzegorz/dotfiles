@@ -133,7 +133,7 @@ over-mocking).
 - **Anchor**: `line` must be in the diff (right side; `LEFT` for removed).
   Un-anchorable → review-level comment. Cluster duplicates (P4).
 
-## B3. Open tuicr on its own workspace
+## B3. Open tuicr next to the agent
 
 Greg reviews in **tuicr**: he reads, edits or deletes the drafts and sends
 himself. The popup flow lives at tag `g-pr-review-popups` (`git checkout
@@ -150,8 +150,8 @@ tuicr review list --repo "$OWNER/$REPO" | jq -e --arg s "$SLUG" '.[] | select(.s
 
 Sessions are per PR: a second PR needs its own `tuicr-split`, and check
 `tuicr review list --all` before any `review add`. `tuicr-split` opens a
-`tuicr` workspace (first empty after the agent's, never a split) and mails
-Greg's Inbox the number. It needs `admin` (`new-window`) or `fan` (`start-agent`
+`tuicr #<n>` window as a split in the agent's own workspace (never a new
+workspace) and mails Greg's Inbox the number. It needs `admin` (`new-window`) or `fan` (`start-agent`
 fallback): a `read,write` pane fails with the grants it holds, so say so to the
 orchestrator in one line. No `TUIOS_PANE_ID` or `tuicr-split` fails → one line,
 popup flow from the tag.
