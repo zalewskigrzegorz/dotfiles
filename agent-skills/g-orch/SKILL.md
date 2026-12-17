@@ -158,11 +158,19 @@ resume. `scripts/crew migrate` once splits the old global file:
 
 ```bash
 scripts/crew add [--grants <list>] <window-id> <model> <task in a few words>
-scripts/crew ls                  # id | session | state | ctx | model | task | -> verdict (needs-you: its last message asks Greg) | tuios://window/<full id>
+scripts/crew ls                  # id | session | state | ctx | model | task | -> verdict (note) | tuios://window/<full id>
 scripts/crew reap [--dry-run]    # closes finished workers, removes their clean pushed worktrees
 scripts/crew keep <window-id>    # Greg said "zostawiamy": reap skips it, the cap ignores it
 scripts/crew resume <window-id> '<prompt>'   # answer a worker's popup: close + --resume with the prompt
+scripts/crew drop <window-id>    # forget a lost worker and close its card; the only way a lost row goes away
 ```
+
+Verdicts that need you: `needs-you` (its last message asks Greg), `pr-feedback` (its open
+PR has changes requested or a thread someone else spoke last in, and the worker rests),
+`lost` (its window is gone; the row stays with session id and cwd). `pr-open` carries the
+PR's state in brackets: review decision, open threads, merge state, red checks, what the
+review policy still wants. `kept (…)` is a kept worker's real verdict. `pr-unknown` = `gh`
+failed, nothing is known about the PR: run `crew ls` again, never report it as fine.
 
 - **The file is the only list.** `crew add` in the same call as every spawn.
   After a compaction, a resume or "co z agentami", `crew ls` is the first call.
@@ -171,13 +179,13 @@ scripts/crew resume <window-id> '<prompt>'   # answer a worker's popup: close + 
   workspace after the window (workers can't), `crew reap` clears the name once
   the tab is empty. A manual `move-window` needs a `tuios set-workspace-name`
   too. Non-crew tabs are never touched.
-- **At most 5 live workers** (`CREW_CAP`). At the cap the next task waits for a
+- **At most 10 live workers** (`CREW_CAP`), kept and lost ones not counted. At the cap the next task waits for a
   `reap`. No reuse through `/clear`: a finished worker is closed, the next
   task gets a fresh one.
 - **Close on hand-back**, worktree included: once the worker's mail is read and
   its result is with Greg, `crew reap` in the same turn. A clean pushed tree
   goes with `workctl rm`, a read-only worker's window is closed. A PR worker
-  whose own PR is still open stays (`pr-open`): it babysits to merge or close
+  whose own PR is still open stays (`pr-open`, `pr-feedback`): it babysits to merge or close
   (Brief), and `reap` takes it only after that. Dirty or unpushed stays, `reap` says why: one
   line to Greg. A review worker on someone else's open PR stays
   (`awaits-greg`) until Greg's review lands on GitHub after its worktree was
@@ -209,7 +217,8 @@ The tuios board (`prefix+i`, then `b`) shows the crew as cards. It is a view:
   to shipped or done already. A removed worktree takes its session and card with it:
   no warning. `crew resume` hands the card to the new window; `crew keep` and a re-add
   keep its card and grants. The stage is the task's stage: a worker busy on an open
-  PR sits in Review.
+  PR sits in Review. `crew ls` has tuios re-read the PR of every worktree worker, so a
+  merged one moves to shipped.
 - **A task that has not started yet:** `scripts/crew todo [--project <origin url>] <task in a few words>`
   puts it in Todo (repository of your cwd by default) and prints `card <session>:<id>`.
   When you spawn it, `crew add --card <session>:<id> <window-id> …` takes that card
@@ -225,7 +234,10 @@ The tuios board (`prefix+i`, then `b`) shows the crew as cards. It is a view:
 
 One line per item: what, which kind, where it runs, which model, and for an
 item of another group "→ ORCH <g>" (route it, see Scope). Then spawn; ask
-about the split only when an item is ambiguous. The kinds below fall into
+about the split only when an item is ambiguous. **Every item of your group gets
+`scripts/crew todo` in that same turn, before any spawn**, the ones waiting for a slot
+too: a task that lives only in your context is lost with it. Its spawn then takes
+the card (`crew add --card`). The kinds below fall into
 your group by repo or, without a repo, by work vs private.
 
 | Kind | Example | Where | Score → model |
@@ -283,7 +295,10 @@ The brief is the child's whole world. Always:
 - for every commit or deploy popup: the same call mails you its full preview
   (subject `<slug>: popup`, the human lines, message, `--stat`). A narrow pane
   cuts the popup to "✂ N lines hidden" and `peek-prompt` reads only that;
-- **a PR worker does not stop at the push** (PR #37281 waited on QA approve and `run_e2e` and nobody said so). After `g-pr` it babysits the PR until it is merged or closed, per `babysit-prs` / `g-pr-respond`: CI via `gh-pr-checks-wait` in the background, fix red checks, rebase on conflicts, answer non-blocking review notes. The moment it waits on a human or a gate it cannot pass (QA approve, a required label such as `run_e2e`, a reviewer) it mails `<slug>: blocked`, naming who or what blocks, and you relay it to Greg. It never polls for approval, only for machine state. `<slug>: done` comes only once the PR is merged or closed;
+- **a PR worker does not stop at the push** (PR #37281 waited on QA approve and `run_e2e` and nobody said so). After `g-pr` it babysits the PR until it is merged or closed, per `babysit-prs` / `g-pr-respond`: CI via `gh-pr-checks-wait` in the background, fix red checks, rebase on conflicts, answer non-blocking review notes. The moment it waits on a human or a gate it cannot pass (QA approve, a required label such as `run_e2e`, a reviewer) it mails `<slug>: blocked`, naming who or what blocks, and you relay it to Greg. It never polls for approval, only for machine state; listening for events is not polling. Once the PR is open it keeps this running with `run_in_background`:
+  `gh event listen --resource <PR url> --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.merge_conflict.v1 --timeout 23h`.
+  It ends on the first event: read the PR (`gh pr view`, unresolved threads), act, start it again; exit 8 = timeout, start it again. Events from before the start are not replayed, so read the PR once after every start. Plain conversation comments never arrive: `crew ls` shows you those. `<slug>: done` comes only once the PR is merged or closed;
+- a PR in the work monorepo: "`Read ~/.claude/rules/work-ci-and-rebase.md`, section Merge gate, before `run_e2e` or a `blocked` mail";
 - for code: the **base branch** (a wrong base opens a PR against main), pattern
   files to imitate, where the PR points (`base <branch>`, `Fixes #<n>`), the
   branches and worktrees other agents own, "write the plan to bazgroly `<repo>/plans/` and mail me its path"
@@ -405,6 +420,14 @@ data), then start the watcher again.
 - **A worker that stops before its plan is done gets pushed by you** (`tuios
   queue` the next step, or answer what it waits on). Greg hears about it only
   when it needs his decision or he should jump into that window.
+- **`pr-feedback` in `crew ls` → `tuios queue` to that worker in the same turn** ("new review
+  on your PR: read the open threads, act, start the listener again"), no question to Greg.
+  The same for `unanswered comment` in a `pr-open` note. Skip it only when the worker has
+  mailed that it answered everything and waits for the reviewer: `CHANGES_REQUESTED` stays
+  until they review again.
+- **`lost` in `crew ls` → one line to Greg**: the task and "wznowić?" (a resume by its session id).
+  Yes → `crew resume <id> '<prompt>'` prints the `start-agent … --resume` line for an empty
+  workspace, then `crew add` the new window and `crew drop` the old row. No → `crew drop`.
 - Every PR or branch you relay carries its title or a one-line what-it-does.
 - Slack To-dos are invisible to the Slack MCP: "nie sprawdzone: Slack To-dos",
   then one browsentic read or screenshot.

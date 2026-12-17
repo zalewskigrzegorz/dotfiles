@@ -27,6 +27,13 @@ A 16-commit rebase with ~25 conflicted files once lost a function, a `start.sh` 
 - A PR-only workflow red: check its `on:`, `git archive origin/main <paths>` into scratch and run the same test. Same failure = red on `main`; find the culprit with `git log -S`.
 - `.claude/skills/*/SKILL.md` has a 1500-word prose limit in the docs linter that the bot's "All good" doesn't cover: run the repo's linter config and its `skill-length` rule, move extras to `references/`.
 
+## Merge gate: what a PR still needs
+
+- **How many approvals, and whose, is decided by a script**, not by CODEOWNERS or memory. Its verdict is the block at the very top of the PR body (`<!-- review-policy-v1 -->`). Lines without a tick are what is missing. Policy: `docs/intranet/engineering/review-policy.md`, `tooling/review-policy/README.md`, `.github/approvals.yml` (read from `origin/main`).
+- A `blocked` mail names the missing part exactly as the block does: "1 human approval from `<team>`", "assisted review from `<team>`", "check `<name>`". "Waits for review" is not enough. A substantive push after an approval can void it, so batch fixes before asking.
+- **Required checks:** lint, changeset, e2e. Two can be waived by label: `no-changeset-needed` (only a missing changeset, never a malformed one) and `skip_e2e` (only docs, CI, tooling, tests, or no e2e suite covers the change; a bot then asks for the reason). **A waiver is Greg's decision**: propose it in the mail with the reason, never add the label yourself.
+- **E2E goes last.** The run is paid and must pass on the final commit: add `run_e2e` once, when the approvals are in, every thread is closed and no push is planned. A later commit that touches e2e-relevant code needs it again. The label's traps are in CI waits below.
+
 ## CI waits
 
 - After `gh run rerun`, wait for the new attempt, not the old run id (attempt 1's red badge stays); the status line names the attempt time and the job in progress.
