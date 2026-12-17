@@ -2226,7 +2226,7 @@ function agentTab(ws: string, cwd: string, intent: string, brief: string): numbe
   return 1;
 }
 
-// mode: clone | none (worktree seed) | nowt (no worktree — bump)
+// mode: clone | none (worktree seed) | nowt (no worktree — bump, review)
 function doAgent(st: St, intent: string, mode: string, ctx: Ctx): number {
   if (ctx.dry) {
     out(`[dry-run] pr-brief ${st.num} --repo ${st.repo} --intent ${intent} → ${briefPath(st)}, then a fresh claude tab (worktree: ${mode})`);
@@ -2240,7 +2240,8 @@ function doAgent(st: St, intent: string, mode: string, ctx: Ctx): number {
       out(`claude (open --raw "${brief}")`);
       return 0;
     }
-    return agentTab(ws, ctx.cwd, intent, brief);
+    // A review reads the PR through gh and git fetch, so it starts in the repo's main checkout, not in ~ or a worktree.
+    return agentTab(ws, intent === "review" && st.root !== "" ? st.root : ctx.cwd, intent, brief);
   }
   const wt = ensureWorktree(st, ctx.focus);
   if (wt.created && mode === "clone") seedClone(st.root, wt.path);
@@ -2295,7 +2296,7 @@ function registry(): Row[] {
   const unres = (st: St): string => `${st.unresolved}${st.threadsTruncated ? "+" : ""} unresolved`;
   return [
     row("resolve", "gh", "✅", "resolve all conversations", (st) => st.hasPr && st.unresolved > 0, doResolve, unres, "", NONE, NONE),
-    row("review", "agent", "👀", "review this PR", (st) => st.hasPr && !st.isMine, (st, c) => { claimEyes(st, c); return doAgent(st, "review", "none", c); }, NONE, "", NONE, NONE),
+    row("review", "agent", "👀", "review this PR", (st) => st.hasPr && !st.isMine, (st, c) => { claimEyes(st, c); return doAgent(st, "review", "nowt", c); }, NONE, "", NONE, NONE),
     row("respond", "agent", "💬", "answer reviewers", (st) => st.hasPr && st.isMine && st.unresolved > 0, (st, c) => doAgent(st, "respond", "clone", c), unres, "", NONE, NONE),
     row("fix-ci", "agent", "🔧", "fix failing CI", (st) => st.hasPr && st.isMine && st.failed > 0, (st, c) => doAgent(st, "fix-ci", "clone", c), (st) => `${st.failed} red`, "", NONE, NONE),
     row("babysit", "agent", "🤖", "autonomous pass", (st) => st.hasPr && st.isMine && (st.failed > 0 || st.mergeable === "CONFLICTING"), (st, c) => doAgent(st, "babysit", "clone", c), NONE, "", NONE, NONE),

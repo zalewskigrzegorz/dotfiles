@@ -89,6 +89,10 @@ judge_state() {
     fresh=$(cd "$cwd" 2>/dev/null && git status --porcelain 2>/dev/null | cut -c4- |
       while IFS= read -r p; do [ -n "$(find "$p" -maxdepth 0 -mmin -30 2>/dev/null)" ] && echo x; done | wc -l | tr -d ' ')
     if [ "${fresh:-0}" != 0 ]; then verdict=fresh; note="$fresh files in $cwd changed <30 min: crew keep, or close by hand"; return; fi
+    # A review worker has no worktree: the tuicr window it opened is Greg's unsent draft.
+    if tuios list-windows -s "$sess" --json 2>/dev/null </dev/null | jq -e '[.windows[] | select(.display_name == "tuicr")] | length > 0' >/dev/null 2>&1; then
+      verdict=awaits-greg; note="tuicr open, draft not sent"; return
+    fi
     verdict=close; return ;;
   esac
   branch=$(git -C "$cwd" branch --show-current 2>/dev/null)

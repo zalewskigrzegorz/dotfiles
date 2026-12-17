@@ -36,7 +36,8 @@ MY_REVIEWS="$(gh api "repos/$OWNER/$REPO/pulls/$NUMBER/reviews?per_page=100" --p
     `~/Code/personal/bazgroly/<repo>/analysis/`; reviewers are answered later
     with `g-pr-respond`.
   - **Author away, fix on their branch** (the author is unreachable): after a
-    normal Flow B, when Greg asks to apply the review himself. Push to their
+    normal Flow B, when Greg asks to apply the review himself. This one needs
+    a worktree: stand it up with `workctl --pr <n> --action wt-full`. Push to their
     branch only after a popup. Seed the worktree first (`place-work-skills`,
     `copy-env-from-main.sh`), name a throwaway DB container with a session
     prefix (`<branch>-review-pg`) and remove it at the end; a stale
@@ -66,8 +67,16 @@ review after the verdict).
 BASE_REF="$(gh pr view "$NUMBER" ${REPO_FLAG:+-R "$OWNER/$REPO"} --json baseRefName --jq .baseRefName)"
 git fetch origin "$BASE_REF" --quiet 2>/dev/null || true
 rtk proxy git diff "origin/$BASE_REF"...HEAD > <scratch>/pr.diff   # three dots = merge-base diff
-# USE_LOCAL=false
+# USE_LOCAL=false (the default: no worktree, no checkout)
 gh pr diff "$NUMBER" ${REPO_FLAG:+-R "$OWNER/$REPO"}
+```
+
+**No local checkout by default** (`workctl --action review` starts the agent in
+the repo's main checkout, where other agents work: no `checkout`, `switch` or
+`worktree add` there). A full file as the PR has it, for context beyond the diff:
+
+```bash
+git fetch origin "pull/$NUMBER/head" --quiet && git show "FETCH_HEAD:<path>"   # FETCH_HEAD moves with the next fetch: read all the files you need now
 ```
 
 Read the diff from the file; the rtk filter truncates it otherwise.
@@ -110,7 +119,7 @@ blocking async, caching), **Quality** (DRY/SRP, nesting, magic values, naming,
 error handling, typing), **Testing** (missing coverage, non-asserting, flaky,
 over-mocking).
 
-- A finding hinging on a dependency: `ls <worktree>/node_modules/<pkg>`;
+- A finding hinging on a dependency: `ls <main checkout>/node_modules/<pkg>`;
   missing → `cd <scratch> && npm pack <pkg>@<lockfile version> && tar -xzf
   <pkg>-*.tgz`, read `package/dist` (no `realpath` loop).
 - **Background subagents: after the spawn do not poll** with `Read` or `sleep`. End the turn and read `findings-*.json` once per task-notification. The brief gives a literal absolute scratchpad path to write at the end.
@@ -133,7 +142,7 @@ only once the TUI opened it, so the split comes first. In the background
 (`run_in_background`, returns when Greg quits tuicr; in a REPL-only session `await tools.Bash({command, run_in_background: true})`, never `$` with a timeout, and the window id comes from the task's output file; 26e4d196, 5036727d):
 
 ```bash
-tuicr-split "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" pr "$NUMBER" --repo-url "https://github.com/$OWNER/$REPO"
+tuicr-split "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" pr "$NUMBER" --repo-url "https://github.com/$OWNER/$REPO"   # no checkout needed: tuicr reads the PR from GitHub
 tuios wait-for window-output -w <id> --pattern 'PR Mode' --timeout 60000 >/dev/null   # <id> from the first line, window=<id>
 SLUG="gh:$OWNER/$REPO/pr/$NUMBER"
 tuicr review list --repo "$OWNER/$REPO" | jq -e --arg s "$SLUG" '.[] | select(.slug == $s and .active)' >/dev/null
@@ -191,7 +200,7 @@ path. No Cel/Co robi/Sprawdzone recap (B1.5 already printed it), no unrelated
 status. If the first message has a `Raport:` line (unattended), send the P10
 mail now in the same shape (verdict line first, ≤5 lines, subject
 `PR #<n>: <verdict>`); chat stays in the same shape. B6 keeps the APPROVE
-exception (close worktree, no mail).
+exception (close the worktree when there is one, no mail).
 
 - the verdict you'd pick and why: **Request changes** with any `issue`,
   **Approve** with only nits or nothing, **Comment** with real suggestions.
@@ -242,9 +251,12 @@ Never `:submit` for him, never send drafts via the API instead. A 5xx on
 `:submit`: read `reviews`, "nic nie poszło, `<code>`", he repeats `:submit`.
 API sending only with 0 drafts left and after his word.
 
-## B6. Close the review worktree
+## B6. Close the review worktree (only if one exists)
 
-Only when all hold: toplevel under `~/Code/tree/wt-*`, current branch = PR
+A review without a worktree (the default) has nothing to close: skip B6, say
+nothing. A worktree exists only when Greg asked for one (local tests, the
+author-away override), made with `workctl --pr <n> --action wt-light|wt-full`.
+Then, only when all hold: toplevel under `~/Code/tree/wt-*`, current branch = PR
 head, `git status --porcelain` empty, nothing committed or pushed here (the
 author-away override keeps its tree). Any check fails → say nothing.
 
@@ -339,7 +351,10 @@ gh api --method POST "repos/$OWNER/$REPO/pulls/$NUMBER/reviews/$REVIEW_ID/events
 
 ## Running the PR's tests locally
 
-A fresh review worktree has no built packages: vitest dies on `Failed to
+Only on Greg's explicit request. The review has no worktree, so stand one up
+first: `workctl --pr "$NUMBER" --action wt-light` (`wt-full` when node_modules
+and .env are needed), work in the path `git worktree list --porcelain` shows for the
+PR branch, close it afterwards with B6. A fresh review worktree has no built packages: vitest dies on `Failed to
 resolve import "@<org>/shared"`. Precheck `test -d packages/shared/dist ||
 echo unbuilt`; unbuilt → "unit nie puszczone lokalnie, paczki niezbudowane
 (~3–6 min)", build only when the risk is worth it. One file from
