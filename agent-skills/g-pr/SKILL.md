@@ -45,7 +45,9 @@ a clear convention, or an existing body references it. Otherwise ask, never gues
 User-facing Reunite → `pnpm changeset:reunite --empty`; Realm →
 `pnpm changeset:realm --empty`; copy per
 `docs/intranet/engineering/changelog-process.md`. Not user-facing → no
-changeset, label `no-changeset-needed` (if the label exists).
+changeset. The `no-changeset-needed` label waives a required check, so it is
+Greg's call (`work-ci-and-rebase.md` → Merge gate): add it when he or the brief
+said so, otherwise propose it with the reason.
 
 ## Create vs update
 
