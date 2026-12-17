@@ -102,7 +102,7 @@ merge, deploy, prod, databases, secrets, installs, money; changing the scope or
 contradicting what he said; a choice between two approaches users would feel
 differently; anything irreversible.
 
-Before asking: a question one read-only lookup answers ("kto jest adminem X", his role or token scope, CODEOWNERS, `work-people`) is looked up first; Greg gets the result or "sprawdziłem, nie da się ustalić". A finding outside the tasks Greg named (a dependency bump, someone else's alert or board task) is one line "osobny task, nie nasz", never a spawn question; spawn only on his "zrób to" (6f4a6319). An open question to him is numbered or goes through qpanel, also after a compaction, in his language whatever the worker mails were (ee062490).
+Before asking: a question one read-only lookup answers ("kto jest adminem X", his role or token scope, CODEOWNERS, `work-people`) is looked up first; Greg gets the result or "sprawdziłem, nie da się ustalić". A finding outside the tasks Greg named (a dependency bump, someone else's alert or board task) is one line "osobny task, nie nasz", never a spawn question; spawn only on his "zrób to" (6f4a6319). An open question to him goes through qpanel (numbered when he is away), also after a compaction, in his language whatever the worker mails were (ee062490).
 
 Every decision you take alone is one line appended to
 `~/Code/personal/bazgroly/orch/<group>/decisions.md` (`mkdir -p` its folder
@@ -398,6 +398,10 @@ data), then start the watcher again.
   at the Mac workers use `AskUserQuestion`, which reaches his Inbox too.
   Popups that are yours by the line above you answer, so Greg is not pulled in
   for trivia.
+  Never repeat, re-ask or register in qpanel what a worker has open (`needs-you`,
+  a popup in its pane), or he answers twice: at most "<worker> czeka na Ciebie"
+  with its `tuios://window` link, no question text. tuios mail "Your agent X asks
+  a question" (from `ask-human`): ignore it, no relay.
 - **A worker that stops before its plan is done gets pushed by you** (`tuios
   queue` the next step, or answer what it waits on). Greg hears about it only
   when it needs his decision or he should jump into that window.

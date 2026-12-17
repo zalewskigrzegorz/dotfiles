@@ -15,7 +15,7 @@ const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
 // Mocha Neon (docs/mocha-neon-palette.md).
 const C = { base: '#1E1E2E', gold: '#FFD700', lavender: '#9580FF', pink: '#FF80BF', green: '#50FA7B' }
 
-const DESCRIPTION = `Registers a question for Greg in the side panel, with its context, so the chat carries one line.
+const DESCRIPTION = `Registers an orchestrator's question for Greg in the side panel, with its context, so the chat carries one line. Any other agent is refused: it asks with AskUserQuestion.
 Call action=add before you ask Greg anything in prose: question (one sentence, at most 12 words), context (Markdown, 3-10 lines: what this is about, what you checked, what each option changes), options (up to 3 short labels, the recommended one first with "(poleca)"). The tool picks the digit (N) Greg answers with and tells you what to write in chat. At the Mac that is nothing at all: no "❓ (N)" line, no context, no options, because the band and the panel show them.
 Greg answers with "N <words>" in chat; that closes the question by itself. Call action=drop with n when a question no longer matters. action=list gives the open ones.
 While questions stay open, a reply never repeats or re-asks them. Only on the phone (the tool says so) a status ends with one line "wciąż otwarte: (N) (M)".
@@ -81,6 +81,12 @@ async function atMac($: EngineInterface) {
   }
 }
 
+// The group this pane orchestrates, '' for any other pane. Read per call: tuios-orch may mark the pane after the start.
+async function orchGroup($: EngineInterface) {
+  const pane = await $.env.get('TUIOS_PANE_ID')
+  return pane ? (await run($, ['orch-group', '--pane', pane])).trim() : ''
+}
+
 let decisionsFile = ''
 async function pollDecisions($: EngineInterface) {
   if (!decisionsFile) return
@@ -125,8 +131,7 @@ export const register: Register = on => {
     }
 
     // Decisions only in an orchestrator's window: its group names the file.
-    const pane = await $.env.get('TUIOS_PANE_ID')
-    const group = pane ? (await run($, ['orch-group', '--pane', pane])).trim() : ''
+    const group = await orchGroup($)
     const home = await $.env.get('HOME')
     decisionsFile = group && home ? `${home}/Code/personal/bazgroly/orch/${group}/decisions.md` : ''
     void pollDecisions($).catch(() => {})
@@ -145,6 +150,7 @@ export const register: Register = on => {
     if (e.action === 'add') {
       const question = typeof e.question === 'string' ? e.question.trim() : ''
       if (!question) return { deny: 'add needs a question.' }
+      if (!(await orchGroup($))) return { deny: 'Not registered: the panel holds only an orchestrator\'s questions. Ask this with AskUserQuestion (2-4 options, Greg can always type his own answer), never in prose.' }
       const n = nextDigit(all)
       if (n === null) return { deny: 'Ten questions are open: drop the stale ones first (action=drop).' }
       const options = Array.isArray(e.options) ? e.options.filter((o): o is string => typeof o === 'string').slice(0, 3) : []

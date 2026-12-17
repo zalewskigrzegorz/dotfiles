@@ -12,6 +12,7 @@ const DECISIONS = [
 ].join('\n')
 
 let ask = 'popup'
+let group = 'home\n' // what orch-group --pane prints: empty for a pane that is no orchestrator
 const sent: string[] = []
 async function start([$, on]: Parameters<TestBody>) {
   mock.clock(on, { now: NOW })
@@ -25,7 +26,7 @@ async function start([$, on]: Parameters<TestBody>) {
   on('tool.register', (_, e) => ({ value: { tool: `mcp__qpanel__${e.name}` } }))
   on('command.register', () => ({ value: { command: 'pytania' } }))
   on('process.run', (_, e) => {
-    const out = e.argv[0] === 'greg-where' ? JSON.stringify({ ask }) : e.argv[0] === 'orch-group' ? 'home\n' : DECISIONS
+    const out = e.argv[0] === 'greg-where' ? JSON.stringify({ ask }) : e.argv[0] === 'orch-group' ? group : DECISIONS
     return { value: { exitCode: 0, stdout: out, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -103,6 +104,15 @@ test('at the Mac the chat gets nothing; on the phone the full short form and wha
   expect(text(await $.tool.call({ tool: TOOL, action: 'drop', n: 2 }))).toBe('(2) dropped.')
   expect(text(await $.tool.call({ tool: TOOL, action: 'list' }))).toBe('No open questions.')
   ask = 'popup'
+})
+
+test('a pane that is no orchestrator is sent to AskUserQuestion, nothing is registered', async ($, on) => {
+  await start([$, on])
+  group = ''
+  const r = text(await $.tool.call({ tool: TOOL, action: 'add', question: 'Wysłać?' }).catch(String))
+  group = 'home\n'
+  expect(r).toContain('AskUserQuestion')
+  expect(text(await $.tool.call({ tool: TOOL, action: 'list' }))).toBe('No open questions.')
 })
 
 test('the pane shows the context on a click, and an option answers it', async ($, on) => {
