@@ -66,6 +66,12 @@ async function commit($: EngineInterface, fn: (list: Question[]) => Question[]) 
   await $.store.set(await key($), { at: await $.clock.now(), questions: await read($, questions) } satisfies Saved)
 }
 
+// Closes open question n. Chat and panel both end here: a prompt the plugin submits itself never reaches its own prompt.submit hook.
+async function close($: EngineInterface, n: number, answer: string) {
+  if (!openOnes(await read($, questions)).some(q => q.n === n)) return
+  await commit($, list => list.map(q => (q.n === n && q.status === 'open' ? { ...q, status: 'answered', answer } : q)))
+}
+
 async function run($: EngineInterface, argv: string[]) {
   const r = await $.process.run(argv).catch(() => null)
   return r?.exitCode === 0 ? r.stdout : ''
@@ -182,9 +188,7 @@ export const register: Register = on => {
   // Greg's "N ..." in chat closes question N.
   on('prompt.submit', async ($, e, next) => {
     const a = e.command || e.isMeta ? null : parseAnswer(e.text)
-    if (a && openOnes(await read($, questions)).some(q => q.n === a.n)) {
-      await commit($, list => list.map(q => (q.n === a.n && q.status === 'open' ? { ...q, status: 'answered', answer: a.rest } : q)))
-    }
+    if (a) await close($, a.n, a.rest)
     return next(e)
   })
 
@@ -223,6 +227,7 @@ export const register: Register = on => {
     const open = await read($, expanded)
     const flip = (id: string) => () => void update($, expanded, l => (l.includes(id) ? l.filter(x => x !== id) : [...l, id]))
     const answer = (q: Question, label: string) => async () => {
+      await close($, q.n, label)
       await $.prompt.submit({ text: `${q.n} ${label}`, asUser: true })
     }
     const live = openOnes(all)

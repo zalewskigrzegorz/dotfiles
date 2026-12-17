@@ -133,3 +133,21 @@ test('the pane shows the context on a click, and an option answers it', async ($
   expect(sent).toContain('1 oba (poleca)')
   await ui.unmount()
 })
+
+test('an option pressed in the panel closes its question at once, like an answer typed in chat', async ($, on) => {
+  await start([$, on])
+  await $.tool.call({ tool: TOOL, action: 'add', question: 'Pierwsze?', options: ['tak'] })
+  await $.tool.call({ tool: TOOL, action: 'add', question: 'Drugie?', options: ['szkic (poleca)', 'nie'] })
+  const ui = await $.ui.mount({
+    plugin: 'qpanel',
+    component: 'Pane',
+    requestId: 'qpanel',
+    surface: 'terminal',
+    props: { title: 'Pytania i decyzje', isFocused: true, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
+  } as never)
+  await ui.press({ key: 't-q2-' + NOW })
+  await ui.press({ key: 'o-q2-' + NOW + '-0' })
+  expect(sent).toContain('2 szkic (poleca)')
+  expect(text(await $.tool.call({ tool: TOOL, action: 'list' }))).toBe('(1) Pierwsze?')
+  await ui.unmount()
+})
