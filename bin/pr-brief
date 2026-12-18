@@ -8,7 +8,17 @@
 # NOT called by bin/pr-watch-open any more — that lost its worktree/agent launch in
 # 100f667 and now only opens the browser (left) or gh-dash (right).
 #
-# Standalone (no `work` autoload dependency) — only needs `gh`.
+# Needs only `gh` and workpr.nu (`work-pr newest-checks`, sourced below: a script loads no autoload dirs).
+
+# Same two-copy resolution as bin/pr-watch (repo copy next to this script, else the applied one); the const must be parse-time.
+const WORKPR_REPO = (path self "../dot_config/nushell/autoload/workpr.nu")
+const WORKPR_APPLIED = ($nu.home-dir | path join ".config" "nushell" "autoload" "workpr.nu")
+const WORKPR_NU = (
+    if ($WORKPR_REPO | path exists) { $WORKPR_REPO }
+    else if ($WORKPR_APPLIED | path exists) { $WORKPR_APPLIED }
+    else { "workpr.nu-NOT-FOUND---run-bin-sync-to-apply-dotfiles-then-retry" }
+)
+source $WORKPR_NU
 
 # The agent intents `work pr` can start. Each maps 1:1 onto a skill under
 # agent-skills/, and the brief's framing mirrors what that SKILL.md expects as a
@@ -275,7 +285,7 @@ def main [
     }
     let pr = ($r.stdout | from json)
 
-    let failed = ($pr.statusCheckRollup | where {|c|
+    let failed = (work-pr newest-checks $pr.statusCheckRollup | where {|c|
         (($c | get -o conclusion | default "") == "FAILURE") or (($c | get -o state | default "") == "FAILURE")
     })
     let threads = (review-threads $num $target | where {|t| not $t.isResolved})
