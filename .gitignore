@@ -78,6 +78,7 @@ history.txt
 # Cache and temporary files
 .cache/
 cache/
+__pycache__/
 *.log
 *.tmp
 *.temp
