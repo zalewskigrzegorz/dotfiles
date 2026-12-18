@@ -54,8 +54,8 @@ previous_workspace = ["prefix+,"]
 # private_workspace = ["prefix+shift+p", "ctrl+shift+p"]
 # <leader>, and <leader>/ as LazyVim's buffer picker and grep
 goto_picker = ["prefix+g", "prefix+t", "<leader>,"]
-# prefix+t stays the picker (tuios parity); temporary containers via :tmp
-temporary_tab = []
+# prefix+t stays the picker (tuios parity); temporary tab/pane on prefix+shift+m / prefix+m
+temporary_tab = ["prefix+shift+m"]
 temporary_pane = ["prefix+m"]
 live_grep = ["prefix+f g", "<leader>/"]
 # toggle_sidebar = ["prefix+b"]
