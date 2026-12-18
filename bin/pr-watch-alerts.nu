@@ -9,13 +9,14 @@
 #   ci_start  checks went from none pending to some pending
 # A PR without a previous snapshot (first run, new PR, pre-alerts cache) yields
 # nothing, so nothing rings on stale state. Tests: scripts/test-pr-watch-alerts.nu
+# Needs `work-pr newest-checks` from workpr.nu: the caller sources that first (bin/pr-watch, the test).
 
 const PR_ALERT_PRIORITY = {ci_fail: 0, approval: 1, ci_success: 2, comment: 3, ci_start: 4}
 const PR_ALERT_TITLE = {ci_fail: "CI failed", approval: "Approved", ci_success: "CI passed", comment: "New comment", ci_start: "CI started"}
 
 # Snapshot fields kept in the pr-watch cache for one `gh pr list` row.
 def "pr-alert snapshot" [pr: record, out: int]: nothing -> record {
-    let checks = ($pr | get -o statusCheckRollup | default [])
+    let checks = (work-pr newest-checks ($pr | get -o statusCheckRollup | default []))
     let failed_checks = ($checks | where {|c|
         (($c | get -o conclusion | default "") in ["FAILURE" "TIMED_OUT" "STARTUP_FAILURE"]) or (($c | get -o state | default "") in ["FAILURE" "ERROR"])
     })

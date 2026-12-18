@@ -58,6 +58,21 @@ const WORKPR_BUCKET = {
 
 const WORKPR_ACTIONABLE = ["MERGE" "resolve" "fix CI" "conflict" "changes req" "run e2e"]
 
+# A check re-run under the same name shows up once per run in statusCheckRollup (a failed run that was re-run green
+# stays in the list as FAILURE). Keep the newest run per name (CheckRun) / context (StatusContext), by startedAt.
+# A run with no start yet is queued, so the newest. Same rule as Gzyms (gzyms#49) and workctl.ts readPrView.
+# shortcut: the same job name in two workflows counts once, key on workflowName too if that bites.
+def "work-pr newest-checks" [checks: list]: nothing -> list {
+    $checks
+    | sort-by {|c|
+        let s = ($c | get -o startedAt | default "" | into string)
+        if ($s == "") or ($s starts-with "0001") { "~" } else { $s }
+    }
+    | group-by {|c| $c | get -o name | default ($c | get -o context | default "check") | into string }
+    | values
+    | each {|g| $g | last }
+}
+
 # Pure — no I/O. statusCheckRollup is a UNION of two disjoint shapes:
 # CheckRun (name/status/conclusion/detailsUrl/workflowName) and StatusContext
 # (context/state/targetUrl/description). Reading only `.conclusion` misses
@@ -70,7 +85,7 @@ def "work-pr signals" [
     --unresolved: any = null
     --outstanding: any = null
 ]: nothing -> record {
-    let checks = ($pr | get -o statusCheckRollup | default [])
+    let checks = (work-pr newest-checks ($pr | get -o statusCheckRollup | default []))
     let failed_rows = ($checks | where {|c|
         (($c | get -o conclusion | default "") == "FAILURE") or (($c | get -o state | default "") == "FAILURE")
     })

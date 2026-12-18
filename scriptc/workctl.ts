@@ -972,11 +972,12 @@ function classify(st: St): string {
 function readPrView(st: St): void {
   const jq =
     `def f($k; $v): ["F", $k, ($v // "" | tostring)] | join("${US}"); ` +
+    `def newest: sort_by(if (.startedAt // "") == "" or (.startedAt | startswith("0001")) then "~" else .startedAt end) | group_by(.name // .context // "check") | map(last); ` +
     `f("number"; .number), f("title"; .title), f("url"; .url), f("isDraft"; .isDraft), f("author"; .author.login), ` +
     `f("mergeable"; .mergeable), f("mergeStateStatus"; .mergeStateStatus), f("reviewDecision"; .reviewDecision), ` +
     `f("headRefName"; .headRefName), f("headRefOid"; .headRefOid), f("baseRefName"; .baseRefName), f("isCrossRepository"; .isCrossRepository), ` +
     `(.labels[]? | ["L", .name] | join("${US}")), ` +
-    `(.statusCheckRollup[]? | ["C", (.name // .context // "check"), (.status // ""), (.conclusion // ""), (.state // ""), (.detailsUrl // .targetUrl // "")] | map(tostring) | join("${US}")), ` +
+    `((.statusCheckRollup // []) | newest | .[] | ["C", (.name // .context // "check"), (.status // ""), (.conclusion // ""), (.state // ""), (.detailsUrl // .targetUrl // "")] | map(tostring) | join("${US}")), ` +
     `(.reviewRequests[]? | ["R", (.__typename // ""), (.login // .slug // ""), (.name // "")] | join("${US}")), ` +
     `(.latestReviews[]? | ["V", (.state // ""), (.author.login // "")] | join("${US}"))`;
   const r = run("gh", ["pr", "view", String(st.num), "--repo", st.repo, "--json", VIEW_FIELDS, "--jq", jq]);

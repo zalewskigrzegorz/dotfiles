@@ -2,6 +2,8 @@
 # Tests for bin/pr-watch-alerts.nu. Run: nu scripts/test-pr-watch-alerts.nu
 use std/assert
 
+const WORKPR_NU = (path self "../dot_config/nushell/autoload/workpr.nu")
+source $WORKPR_NU
 const ALERTS_NU = (path self "../bin/pr-watch-alerts.nu")
 source $ALERTS_NU
 
@@ -125,6 +127,28 @@ def test_snapshot [] {
     assert equal (pr-alert snapshot {statusCheckRollup: []} 0).green false
 }
 
+def test_rerun [] {
+    # a check re-run under one name: only its newest run counts, in any list order (real case: required-checklist FAILURE, CANCELLED x3, SUCCESS)
+    let run = {|c, at| {__typename: "CheckRun", name: "req", status: "COMPLETED", conclusion: $c, startedAt: $at}}
+    let fail = (do $run "FAILURE" "2026-12-18T13:13:36Z")
+    let ok = (do $run "SUCCESS" "2026-12-18T13:15:29Z")
+    for rows in [[$fail $ok] [$ok $fail]] {
+        let s = (pr-alert snapshot {statusCheckRollup: $rows} 0)
+        assert equal $s.failed []
+        assert equal $s.green true
+        assert equal (work-pr signals {statusCheckRollup: $rows}).failed 0
+    }
+    # newest fails, an older pass does not hide it
+    assert equal (pr-alert snapshot {statusCheckRollup: [$ok ($fail | upsert startedAt "2026-12-18T14:00:00Z")]} 0).failed ["req"]
+    # a run with no start yet is queued: newest, so pending, not the old failure
+    let queued = {__typename: "CheckRun", name: "req", status: "QUEUED", conclusion: "", startedAt: ""}
+    let s = (work-pr signals {statusCheckRollup: [$queued $fail]})
+    assert equal [$s.failed $s.pending] [0 1]
+    # a status is grouped by context, createdAt shows up as startedAt in gh output; other names stay separate
+    let st = {__typename: "StatusContext", context: "ci/x", state: "FAILURE", startedAt: "2026-12-18T13:00:00Z"}
+    assert equal (work-pr signals {statusCheckRollup: [$st ($st | upsert state "SUCCESS" | upsert startedAt "2026-12-18T13:05:00Z") ($fail | upsert name "other")]}).failed 1
+}
+
 def test_notify_args [] {
     let a = (pr-alert notify-args {"o/r#7": {kind: "ci_fail", text: "e2e (3)", url: "https://x/job/1"}, "o/r#8": {kind: "approval", text: "", url: ""}})
     assert equal $a.0 ["--title" "CI failed: o/r#7" "--id" "pr-watch:o/r#7" "--level" "warning" "--link" "https://x/job/1" "--body" "e2e (3)"]
@@ -149,6 +173,7 @@ def main [] {
         [merge_priority, {|| test_merge_priority }]
         [sound, {|| test_sound }]
         [snapshot, {|| test_snapshot }]
+        [rerun, {|| test_rerun }]
         [notify_args, {|| test_notify_args }]
     ]
     for t in $tests {
