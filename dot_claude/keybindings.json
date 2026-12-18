@@ -9,7 +9,9 @@
         "ctrl+o": "app:toggleTranscript",
         "ctrl+shift+b": "app:toggleBrief",
         "ctrl+shift+o": "app:toggleTeammatePreview",
-        "ctrl+r": "history:search"
+        "ctrl+r": "history:search",
+        "ctrl+\\": "app:diffFileListDown",
+        "ctrl+x d": "app:diffFileListUp"
       }
     },
     {
