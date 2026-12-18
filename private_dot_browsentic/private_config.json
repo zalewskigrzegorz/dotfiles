@@ -17,7 +17,7 @@
     "unattended": "deny",
     "fence": true,
     "rules": {
-      "file-download": "allow"
+      "file-download": "confirm"
     }
   },
   "downloadTtlDays": 14,
