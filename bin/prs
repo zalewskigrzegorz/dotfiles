@@ -79,10 +79,10 @@ def main [
             --author $author
             --repo $r
             --state open
-            --json "number,title,isDraft,reviewDecision,mergeable,statusCheckRollup,headRefName,url"
+            --json "number,title,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefName,url"
             --limit $limit)
         | from json
-        | each {|pr| work-pr classify $pr | insert repo $r }
+        | each {|pr| work-pr classify $pr --repo $r | insert repo $r }
     } | flatten | sort-by rank)
 
     if $json {

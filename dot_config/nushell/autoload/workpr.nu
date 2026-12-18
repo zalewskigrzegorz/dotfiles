@@ -74,11 +74,16 @@ def "work-pr signals" [
     let failed_rows = ($checks | where {|c|
         (($c | get -o conclusion | default "") == "FAILURE") or (($c | get -o state | default "") == "FAILURE")
     })
-    let pending = ($checks | where {|c|
+    # A PENDING status named review/approval waits for a person (a review-policy gate), not a machine:
+    # it is `held`, not `pending`. Whether it blocks is GitHub's call, so `work-pr action` reads it with mergeStateStatus.
+    let held = ($checks | where {|c|
+        (($c | get -o state | default "") == "PENDING") and ((($c | get -o context | default ($c | get -o name | default "")) | into string) =~ "(?i)review|approv")
+    } | length)
+    let pending = (($checks | where {|c|
         let st = ($c | get -o status | default "")
         let state = ($c | get -o state | default "")
         (($st != "") and ($st != "COMPLETED")) or ($state in ["PENDING" "EXPECTED"])
-    } | length)
+    } | length) - $held)
     # e2e never started: a required StatusContext sits EXPECTED while no e2e
     # CheckRun is actually running — "E2E tests: skip by label" skipped it.
     let e2e_expected = ($checks | where {|c| ($c | get -o state | default "") == "EXPECTED"} | length)
@@ -113,6 +118,7 @@ def "work-pr signals" [
             }
         })
         pending: $pending
+        held: $held
         e2e_expected: $e2e_expected
         e2e_running: $e2e_running
         unresolved: $unresolved
@@ -136,6 +142,8 @@ def "work-pr action" [sig: record]: nothing -> string {
     let pending = ($sig | get -o pending | default 0)
     let review = ($sig | get -o reviewDecision | default "")
     let mergeable = ($sig | get -o mergeable | default "")
+    let merge_state = ($sig | get -o mergeStateStatus | default "")
+    let held = ($sig | get -o held | default 0)
     let e2e_expected = ($sig | get -o e2e_expected | default 0)
     let e2e_running = ($sig | get -o e2e_running | default 0)
     let unresolved = ($sig | get -o unresolved)
@@ -146,9 +154,15 @@ def "work-pr action" [sig: record]: nothing -> string {
         else if $mergeable == "CONFLICTING"                  { "conflict" }
         else if $review == "CHANGES_REQUESTED"               { "changes req" }
         else if $review == "REVIEW_REQUIRED"                 { "needs review" }
+        # a review gate still waiting while GitHub blocks the merge: required, so a review is missing
+        else if ($held > 0) and ($merge_state == "BLOCKED")  { "needs review" }
         else if ($e2e_expected > 0) and ($e2e_running == 0)  { "run e2e" }
         else if $pending > 0                                 { "CI…" }
-        else if $mergeable == "MERGEABLE"                    { "MERGE" }
+        # mergeable only means "no conflict"; the merge state is GitHub's verdict on required checks and reviews.
+        # Empty / UNKNOWN is unverified, never MERGE (`work-pr classify --repo` looks it up).
+        else if $merge_state in ["CLEAN" "UNSTABLE" "HAS_HOOKS"] { "MERGE" }
+        # an open conversation alone also reads BLOCKED
+        else if ($merge_state == "BLOCKED") and ($unresolved != null) and ($unresolved > 0) { "resolve" }
         else                                                 { "blocked" }
     )
     # GitHub blocks merge on ANY unresolved conversation → never claim MERGE
@@ -168,13 +182,30 @@ def "work-pr actionable" [action: string]: nothing -> bool {
     $action in $WORKPR_ACTIONABLE
 }
 
+# GitHub's merge verdict for one PR. `gh pr list` reports it as UNKNOWN (computed lazily), `gh pr view` computes it.
+# "" when the lookup fails: unverified, so never MERGE.
+def "work-pr merge-state" [repo: string, num: int]: nothing -> string {
+    let r = (do { ^gh pr view $num --repo $repo --json mergeStateStatus --jq .mergeStateStatus } | complete)
+    if $r.exit_code != 0 { return "" }
+    $r.stdout | lines | where {|l| $l =~ '^[A-Z_]+$'} | last | default ""
+}
+
+# `--repo` lets classify look the merge state up itself, only for a PR that could be MERGE or needs review (no real CI
+# running, no draft, no conflict): a list call leaves it UNKNOWN, and a few such PRs cost a few `gh pr view` calls.
 def "work-pr classify" [
     pr: record
     --me: string = ""
     --unresolved: any = null
     --outstanding: any = null
+    --repo: string = ""
 ]: nothing -> record {
-    let sig = (work-pr signals $pr --me $me --unresolved $unresolved --outstanding $outstanding)
+    mut sig = (work-pr signals $pr --me $me --unresolved $unresolved --outstanding $outstanding)
+    let unknown = ($sig.mergeStateStatus in ["" "UNKNOWN"])
+    let candidate = (($sig.mergeable == "MERGEABLE") and (not $sig.isDraft) and ($sig.failed == 0) and (($sig.pending == 0) or ($sig.held > 0)))
+    if ($repo | is-not-empty) and $unknown and $candidate {
+        let ms = (work-pr merge-state $repo $sig.number)
+        if ($ms | is-not-empty) { $sig = ($sig | upsert mergeStateStatus $ms) }
+    }
     let a = (work-pr action $sig)
     $sig | merge {
         action: $a

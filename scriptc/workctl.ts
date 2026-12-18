@@ -916,6 +916,7 @@ interface St {
   failed: number;
   failedChecks: Check[];
   pending: number;
+  held: number; // a PENDING status named review/approval: waits for a person, GitHub's merge state says if it blocks
   e2eExpected: number;
   e2eRunning: number;
   threadsFetched: boolean;
@@ -935,7 +936,7 @@ function emptySt(): St {
     bootstrap: "", headRefName: "", baseRef: "", worktree: "", isLocalBranch: false, isRemoteBranch: false,
     num: 0, title: "", url: "", headRefOid: "", baseRefName: "", isCrossRepository: false, isDraft: false,
     author: "", isMine: false, mergeable: "", mergeStateStatus: "", reviewDecision: "", labels: [],
-    reviewRequests: [], changesRequestedBy: [], checksTotal: 0, failed: 0, failedChecks: [], pending: 0,
+    reviewRequests: [], changesRequestedBy: [], checksTotal: 0, failed: 0, failedChecks: [], pending: 0, held: 0,
     e2eExpected: 0, e2eRunning: 0, threadsFetched: false, unresolved: 0, unresolvedThreads: [],
     threadsTruncated: false, threadsTotal: 0, stackSize: 0, stackNumber: 0, stackPosition: 0, action: "",
   };
@@ -953,9 +954,14 @@ function classify(st: St): string {
   else if (st.mergeable === "CONFLICTING") base = "conflict";
   else if (st.reviewDecision === "CHANGES_REQUESTED") base = "changes req";
   else if (st.reviewDecision === "REVIEW_REQUIRED") base = "needs review";
+  // a review gate still waiting while GitHub blocks the merge: required, so a review is missing
+  else if (st.held > 0 && st.mergeStateStatus === "BLOCKED") base = "needs review";
   else if (st.e2eExpected > 0 && st.e2eRunning === 0) base = "run e2e";
   else if (st.pending > 0) base = "CI…";
-  else if (st.mergeable === "MERGEABLE") base = "MERGE";
+  // mergeable only says there is no conflict; the merge state is GitHub's verdict on required checks and reviews
+  else if (st.mergeStateStatus === "CLEAN" || st.mergeStateStatus === "UNSTABLE" || st.mergeStateStatus === "HAS_HOOKS") base = "MERGE";
+  // an open conversation alone also reads BLOCKED
+  else if (st.mergeStateStatus === "BLOCKED" && st.threadsFetched && st.unresolved > 0) base = "resolve";
   else base = "blocked";
   return base === "MERGE" && st.threadsFetched && st.unresolved > 0 ? "resolve" : base;
 }
@@ -982,6 +988,7 @@ function readPrView(st: St): void {
   st.checksTotal = 0;
   st.failed = 0;
   st.pending = 0;
+  st.held = 0;
   st.e2eExpected = 0;
   st.e2eRunning = 0;
   for (const line of lines(r.out)) {
@@ -1016,7 +1023,8 @@ function readPrView(st: St): void {
         st.failedChecks.push({ name, url });
       }
       const running = status !== "" && status !== "COMPLETED";
-      if (running || state === "PENDING" || state === "EXPECTED") st.pending += 1;
+      if (state === "PENDING" && /review|approv/i.test(name)) st.held += 1;
+      else if (running || state === "PENDING" || state === "EXPECTED") st.pending += 1;
       if (state === "EXPECTED") st.e2eExpected += 1;
       if (running && /e2e/i.test(name)) st.e2eRunning += 1;
     } else if (k === "R") {
@@ -1559,7 +1567,7 @@ function doBlockers(st: St): number {
   out(`  reviewDecision   : ${st.reviewDecision}`);
   const cap = st.threadsTruncated ? "+ (capped at 100)" : "";
   out(`  unresolved       : ${st.threadsFetched ? `${st.unresolved}${cap}` : "not fetched"}`);
-  out(`  checks           : ${st.failed} failed · ${st.pending} pending · ${st.checksTotal} total`);
+  out(`  checks           : ${st.failed} failed · ${st.pending} pending · ${st.held} review gate · ${st.checksTotal} total`);
   out(`  draft            : ${st.isDraft}`);
   out("");
   const b: string[] = [];
@@ -1572,6 +1580,9 @@ function doBlockers(st: St): number {
   if (st.unresolved > 0) b.push(`${st.unresolved} unresolved conversation(s) — ✅ resolve / 💬 respond`);
   if (st.reviewDecision === "CHANGES_REQUESTED") b.push("changes requested — 🔔 re-review after fixing");
   if (st.reviewDecision === "REVIEW_REQUIRED") b.push("review required — waiting on reviewers");
+  if (st.held > 0 && st.mergeStateStatus === "BLOCKED") b.push(`${st.held} review gate(s) still pending — a required review is missing`);
+  // GitHub's own verdict: nothing above explains it, so do not promise a merge
+  if (b.length === 0 && st.mergeStateStatus !== "" && !["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(st.mergeStateStatus)) b.push(`merge state is ${st.mergeStateStatus}, GitHub blocks the merge`);
   if (b.length === 0) out("no blockers found — 🚀 merge should go through");
   else for (const x of b) out(`✗ ${x}`);
   return 0;
