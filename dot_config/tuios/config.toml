@@ -38,11 +38,14 @@ click_to_type = "double"
 window_button_zoom = true
 pane_background = "off"
 calm = false
+scrollback_lines = 10000
 
 [spotlight]
 enabled = false
 shake = true
 edge = "hard"
+follow = "mouse"
+radius = 10
 
 [appearance.scrollbar]
 style = "track"
@@ -83,3 +86,7 @@ flash_style = "diagonal"
 enabled = true
 while_busy = false
 effect = "random"
+
+[motion]
+workspace = "slide"
+layout = "on"
