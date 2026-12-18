@@ -56,7 +56,7 @@ previous_workspace = ["prefix+,"]
 goto_picker = ["prefix+g", "prefix+t", "<leader>,"]
 # prefix+t stays the picker (tuios parity); temporary containers via :tmp
 temporary_tab = []
-temporary_pane = []
+temporary_pane = ["prefix+m"]
 live_grep = ["prefix+f g", "<leader>/"]
 # toggle_sidebar = ["prefix+b"]
 # toggle_toolbar = ["prefix+u"]
