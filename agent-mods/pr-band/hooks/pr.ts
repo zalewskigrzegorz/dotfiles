@@ -1,6 +1,6 @@
 import type { Peek, Pr } from '../types'
 
-type Check = { name?: string; context?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string }
+type Check = { name?: string; context?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; startedAt?: string }
 type View = { number: number; url: string; state?: string; isDraft?: boolean; mergeStateStatus?: string; reviewDecision?: string; statusCheckRollup?: Check[] }
 type PeekView = View & {
   title?: string
@@ -12,6 +12,19 @@ type PeekView = View & {
 }
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'])
+
+// A re-run check shows up once per run in statusCheckRollup (a failed run re-run green stays as FAILURE/CANCELLED).
+// Keep the newest run per name / context; a run with no start yet is queued, so the newest. Same rule as workpr.nu `work-pr newest-checks`.
+const startKey = (c: Check) => (!c.startedAt || c.startedAt.startsWith('0001') ? '~' : c.startedAt)
+export function newestChecks(checks: Check[]): Check[] {
+  const latest = new Map<string, Check>()
+  for (const c of checks) {
+    const key = c.name ?? c.context ?? 'check'
+    const seen = latest.get(key)
+    if (!seen || startKey(c) >= startKey(seen)) latest.set(key, c)
+  }
+  return [...latest.values()]
+}
 
 // CheckRun has status/conclusion, StatusContext has state.
 export function summarize(view: View): Pr {
@@ -27,7 +40,7 @@ export function summarize(view: View): Pr {
     review: view.reviewDecision ?? '',
     e2eRun: null,
   }
-  for (const c of view.statusCheckRollup ?? []) {
+  for (const c of newestChecks(view.statusCheckRollup ?? [])) {
     const result = c.state ?? (c.status === 'COMPLETED' ? c.conclusion : 'PENDING') ?? 'PENDING'
     if (result === 'PENDING' || result === 'EXPECTED' || result === '') pr.pending += 1
     else if (FAILED.has(result)) {

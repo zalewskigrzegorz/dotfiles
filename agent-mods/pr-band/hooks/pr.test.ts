@@ -21,6 +21,26 @@ test('counts check runs and status contexts', () => {
   expect(needsRebase(pr)).toBe(true)
 })
 
+test('a re-run check counts once, by its newest run', () => {
+  const run = (conclusion: string, startedAt: string) => ({ name: 'req', status: 'COMPLETED', conclusion, startedAt })
+  const fail = run('FAILURE', '2026-12-18T13:13:36Z')
+  const cancelled = run('CANCELLED', '2026-12-18T13:14:21Z')
+  const ok = run('SUCCESS', '2026-12-18T13:15:29Z')
+  for (const rows of [[fail, cancelled, ok], [ok, cancelled, fail]]) {
+    const pr = summarize({ number: 1, url: 'u', statusCheckRollup: rows })
+    expect([pr.pass, pr.fail, pr.pending, pr.failed]).toEqual([1, 0, 0, []])
+  }
+  // the newest run fails: an older pass does not hide it
+  expect(summarize({ number: 1, url: 'u', statusCheckRollup: [ok, run('FAILURE', '2026-12-18T14:00:00Z')] }).failed).toEqual(['req'])
+  // no start yet = queued = newest, so pending rather than the old failure
+  const queued = summarize({ number: 1, url: 'u', statusCheckRollup: [{ name: 'req', status: 'QUEUED' }, fail] })
+  expect([queued.fail, queued.pending]).toEqual([0, 1])
+  // other names stay separate; a status groups by context
+  const st = { context: 'ci/x', state: 'FAILURE', startedAt: '2026-12-18T13:00:00Z' }
+  const mixed = summarize({ number: 1, url: 'u', statusCheckRollup: [st, { ...st, state: 'SUCCESS', startedAt: '2026-12-18T13:05:00Z' }, { ...fail, name: 'other' }] })
+  expect([mixed.pass, mixed.fail, mixed.failed]).toEqual([1, 1, ['other']])
+})
+
 test('no checks yet', () => {
   const pr = summarize({ number: 1, url: 'u' })
   expect([pr.pass, pr.fail, pr.pending, pr.merge]).toEqual([0, 0, 0, ''])

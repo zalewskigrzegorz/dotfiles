@@ -38,15 +38,17 @@ fragment R on Repository{
   reviews(last:100){nodes{author{login} submittedAt}}
   reviewThreads(first:100){nodes{isResolved comments(last:1){nodes{author{login}}}}}
   comments(last:30){nodes{author{login __typename}}}
-  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{... on CheckRun{name conclusion} ... on StatusContext{context state}}}}}}}}}
+  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{... on CheckRun{name conclusion startedAt} ... on StatusContext{context state createdAt}}}}}}}}}
  closed:pullRequests(headRefName:$b,states:[MERGED,CLOSED],first:1,orderBy:{field:CREATED_AT,direction:DESC}){nodes{state}}}'
 # -> state, mine, reviewed by me since $t, feedback, note. The review-policy block at the top of a PR body lists what
 # is still missing as "- **<kind>:** ..." lines (met ones start with a tick); the rule id in the last brackets is noise.
-pr_facts='.data.viewer.login as $me
+# A re-run check is listed once per run: only the newest run per name counts (no start yet = queued = newest). Same rule as workpr.nu `work-pr newest-checks`.
+pr_facts='def newest: sort_by(.startedAt // .createdAt // "" | if . == "" or startswith("0001") then "~" else . end) | group_by(.name // .context // "check") | map(last);
+  .data.viewer.login as $me
   | [.data.repository | ., .parent | select(.)]
   | (([.[].open.nodes[]] + [.[].closed.nodes[]])[0] // {}) as $pr
   | [$pr.reviewThreads.nodes[]? | select(.isResolved | not)] as $open
-  | [$pr.commits.nodes[]?.commit.statusCheckRollup.contexts.nodes[]?
+  | [[$pr.commits.nodes[]?.commit.statusCheckRollup.contexts.nodes[]?] | newest | .[]
       | select((.conclusion // .state) | IN("FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR")) | .name // .context] | unique as $red
   | [$pr.comments.nodes[]? | select(.author.__typename != "Bot") | .author.login] as $said
   | [($pr.body // "" | gsub("\r"; "") | split("<!-- review-policy-v1 -->")[1] // "" | split("<details>")[0] // "" | split("\n")[]

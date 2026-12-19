@@ -400,6 +400,11 @@ out=$(PR_DECISION=REVIEW_REQUIRED PR_THREADS="[$(th me false),$(th bob true)]" \
   PR_CHECKS='[{"name":"lint","conclusion":"FAILURE"},{"context":"e2e","state":"ERROR"},{"name":"ok","conclusion":"SUCCESS"}]' prls ls) || fail "#26 ls"
 case "$out" in *"-> pr-open (REVIEW_REQUIRED, 1 thread, BLOCKED, red: e2e lint)"*) ;; *) fail "#26 pr-open note: $out" ;; esac
 [ "$(wc -l < "$GH_LOG" | tr -d ' ')" = 1 ] || fail "#26 more than one gh call: $(cat "$GH_LOG")"
+# a check re-run green stays in the rollup as FAILURE: only its newest run counts, in any order
+out=$(PR_CHECKS='[{"name":"req","conclusion":"SUCCESS","startedAt":"2026-12-18T13:15:29Z"},{"name":"req","conclusion":"FAILURE","startedAt":"2026-12-18T13:13:36Z"},{"name":"lint","conclusion":"FAILURE","startedAt":"2026-12-18T13:10:00Z"}]' prls ls) || fail "#26 ls rerun"
+case "$out" in *"-> pr-open (NO_REVIEW, BLOCKED, red: lint)"*) ;; *) fail "#26 re-run check counted as red: $out" ;; esac
+out=$(PR_CHECKS='[{"name":"req","conclusion":"SUCCESS","startedAt":"2026-12-18T13:15:29Z"},{"name":"req","conclusion":"FAILURE","startedAt":"2026-12-18T14:00:00Z"}]' prls ls) || fail "#26 ls rerun fail"
+case "$out" in *"red: req)"*) ;; *) fail "#26 newest failing run hidden: $out" ;; esac
 out=$(PR_THREADS="[$(th bob false),$(th me false)]" prls ls) || fail "#26 ls threads"
 case "$out" in *"-> pr-feedback (NO_REVIEW, 2 threads, BLOCKED)"*) ;; *) fail "#26 open thread is no feedback: $out" ;; esac
 out=$(PR_DECISION=CHANGES_REQUESTED prls ls) || fail "#26 ls changes"
