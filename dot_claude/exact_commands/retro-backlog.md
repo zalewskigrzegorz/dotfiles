@@ -1,5 +1,5 @@
 ---
-description: Sweep every pending /retro session (all repos) in one batch on Sonnet, then merge the proposals into one popup. Explicit-invoke command; replaces the per-session nudge.
+description: Sweep every pending /retro session (all repos) in one batch on Sonnet, then merge the proposals into one popup. Run it only when Greg asks; replaces the per-session nudge.
 allowed-tools: Bash(retro-backlog:*), Bash(wc:*), Bash(cat:*), Read, Write, AskUserQuestion, mcp__hindsight__retain
 ---
 

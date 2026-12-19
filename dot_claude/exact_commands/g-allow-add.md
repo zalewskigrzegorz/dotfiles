@@ -1,5 +1,6 @@
 ---
 description: Scan the conversation for Bash/MCP calls that hit a permission prompt, propose the widest safe allowlist patterns in a popup, then edit .chezmoitemplates/claude-settings.json and chezmoi apply so they take effect live. Explicit-invoke command.
+disable-model-invocation: true
 ---
 
 # g-allow-add

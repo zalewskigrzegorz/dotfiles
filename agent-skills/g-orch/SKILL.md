@@ -1,6 +1,12 @@
 ---
 name: g-orch
-description: Greg's standing orchestrators, one per repo group (ORCH work under the company's name, ORCH gzyms, ORCH home). Each takes Greg's tasks for its group, splits them into briefs, spawns tuios agents or worktrees with model and effort per task weight, drives every worker to the end of its plan, decides small things alone and logs them, and brings back results and the decisions only Greg can make. Also one-agent mechanics (spawn, brief, monitor, audit, clean up). Trigger on "ORCH", "orkiestrator", "będziesz moim orchestratorem", "orkiestruj", "rozdziel to agentom", "odpal to agentami", "lista rzeczy do zrobienia na dziś", "/g-orch", a list of 3+ unrelated tasks, "odpal agenta w worktree", "daj mu taska", "sprawdź co robi agent", "czy agent skończył", "zamknij worktree po agencie", "tuios agent", or checking any agent in Greg's tuios sidebar. Mac only.
+description: >-
+  Greg's standing orchestrators (ORCH work, ORCH gzyms, ORCH home) and one-agent
+  mechanics: split tasks into briefs, spawn tuios agents or worktrees with a
+  model per task weight, drive them to done, hand back results and the decisions
+  only Greg makes. Use on "ORCH", "orkiestruj", "rozdziel to agentom", "odpal
+  agenta w worktree", "sprawdź co robi agent", /g-orch, or a list of 3+
+  unrelated tasks. Mac only.
 ---
 
 # g-orch — a standing orchestrator per repo group
@@ -238,7 +244,7 @@ your group by repo or, without a repo, by work vs private.
 
 | Kind | Example | Where | Score → model |
 |---|---|---|---|
-| Mail / document draft | kancelaria, dealer, urząd | tab in the personal workspace, `use-spark`, `pdf-form-pl` | 0 → Sonnet medium |
+| Mail / document draft | kancelaria, dealer, urząd | tab in the personal workspace, `use-spark` (read-only on Spark Plus: the draft goes in chat), `pdf-form-pl` | 0 → Sonnet medium |
 | Lookup / digest | Slack since Thursday, standup transcript | tab in the work workspace, read-only | 0–1 → Sonnet medium |
 | PR review draft | "explain why this PR is wrong" | own session `<repo>-review-<n>` on `main`, read-only, no worktree (`workctl --pr <n> --action review`) | +2 argue +2 schema +1 history → Opus high |
 | Code change | a fix, a filter, a migration | `workctl --branch … --action wt-full`, then the agent | +3 PR (+2 multi-package) → Sonnet high / Opus high |
@@ -287,6 +293,8 @@ The brief is the child's whole world. Always:
   effects outside the repo: <flags, Slack, prod, none>>'` (mechanics mine 7);
   the slug names the sender. When "missing" holds what Greg asked about, close
   the gap yourself;
+- `references/worker-mail.md` pasted in full (who does the work, mail across
+  sessions, the `admin` grant fallback, delivered is not read);
 - for every commit or deploy popup: the same call mails you its full preview
   (subject `<slug>: popup`, the human lines, message, `--stat`). A narrow pane
   cuts the popup to "✂ N lines hidden" and `peek-prompt` reads only that;

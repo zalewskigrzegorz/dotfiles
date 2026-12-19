@@ -1,5 +1,9 @@
 ---
-description: Greg's plain-text Polish brief of what waits on him in Slack (DMs, mentions, threads, #dev and #general) and in mail (all Spark accounts), plus today's calendar and one line of home/weather. Audio via ElevenLabs only on request (`/brief tts`). Explicit-invoke command.
+description: >-
+  Greg's plain-text Polish brief of what waits on him in Slack (DMs, mentions,
+  threads, #dev and #general) and in mail (all Spark accounts), plus today's
+  calendar and one line of home/weather. Audio via ElevenLabs only on request
+  (`/brief tts`). Run it only when Greg asks for his brief.
 ---
 
 # brief

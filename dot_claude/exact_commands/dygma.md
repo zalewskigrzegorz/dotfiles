@@ -1,5 +1,8 @@
 ---
-description: Edit or inspect Greg's Dygma Defy keyboard layout (Bazecor). Loads the full decode/edit workflow on demand — not a skill, so it stays out of context until invoked.
+description: >-
+  Edit or inspect Greg's Dygma Defy keyboard layout (Bazecor): files, decoder
+  and the edit workflow. Use for any question or change about a key, layer or
+  superkey on the Dygma.
 ---
 
 # /dygma — Dygma Defy layout

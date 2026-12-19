@@ -17,10 +17,9 @@
         "{{ .chezmoi.homeDir }}/.config/nushell/env.nu"
       ]
     },
-    {{/* console-ninja + wallaby MCP stay out (removed 2026-08-05, re-checked
-         2026-10-13): both read from the VS Code / Cursor extension, and Greg's
-         editor is (neo)vim. Wallaby runs headless through the wallaby-cli skill
-         (`wallaby-skill`); Console Ninja has no standalone mode. */}}
+    {{/* console-ninja + wallaby MCP stay out (removed 2026-08-05): both read
+         from the VS Code / Cursor extension, and Greg's editor is (neo)vim.
+         The wallaby-cli skill and npm CLI went too (2026-12-19, unused). */}}
     "mcp-debugger": {
       "command": "npx",
       "args": ["-y", "@debugmcp/mcp-debugger", "stdio"]

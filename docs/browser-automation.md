@@ -8,7 +8,8 @@ with the harness and pairs via the Chrome extension, so the only repo-side gate
 is `mcp__claude-in-chrome__*` in `permissions.deny`
 (`.chezmoitemplates/claude-settings.json`) — that blocks calls but the tools
 still load if the extension is paired. Untrack-able off-switch (lives in
-`~/.claude.json` → `claudeInChromeDefaultEnabled`): `/chrome` → turn off
+`~/.claude.json` → `claudeInChromeDefaultEnabled`, set to `false` 2026-12-19 when
+the stage that forced it to `true` was deleted): `/chrome` → turn off
 "Enabled by default", or disable the extension (`fcoeoabgfenejglbffodgkkbkcdhcgfn`)
 in `chrome://extensions`. Don't re-add it.
 

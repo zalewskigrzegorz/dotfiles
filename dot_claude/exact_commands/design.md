@@ -1,6 +1,7 @@
 ---
 description: Design work — logo, corporate identity, slides, banners, icons, social photos, brand voice, design tokens. Explicit-invoke; not a skill.
 argument-hint: "[design-type] [context]"
+disable-model-invocation: true
 ---
 
 # /design
@@ -22,7 +23,7 @@ argument-hint: "[design-type] [context]"
 | Brand identity, voice, assets | `brand/GUIDE.md` |
 | Design tokens, specs, CSS vars | `design-system/GUIDE.md` |
 | Cross-domain routing notes | `references/design-routing.md` |
-| shadcn/ui + Tailwind implementation | invoke the `ui-styling` **skill** — that one is still a skill, not payload |
+| Web pages, UI implementation (components, layout, styling) | invoke the `hallmark` **skill** — a skill, not payload |
 
 ## Generators
 

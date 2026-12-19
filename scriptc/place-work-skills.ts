@@ -84,6 +84,10 @@ function loadWorkSkills(): string[] {
     "g-epic-sync",
     "g-pr-common",
     "work-board-priority",
+    "g-deslop",
+    "pr-triage-walk",
+    "growthbook-flags",
+    "prod-db-jamsql",
   ];
 
   const secretDir = process.env.DOTFILES_SECRET_DIR || join(home(), ".local/state/dotfiles/secrets");

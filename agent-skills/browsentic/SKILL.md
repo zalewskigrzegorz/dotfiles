@@ -1,11 +1,17 @@
 ---
 name: browsentic
-description: Drive Greg's real, logged-in browser (Vimma) through the Browsentic MCP (mcp__browsentic__*): open, read, click, type, screenshot, search a site, watch a progress bar. Use on "browsentic", "przez browsentic", "wejdź na <site> i pokaż", "zobacz w przeglądarce", "w Vimmie", or when the task needs his session. Down → `vimma` MCP; a public page nobody watches → `agent-browser`.
+description: >-
+  Drive Greg's real, logged-in browser (Vimma) through the Browsentic MCP
+  (mcp__browsentic__*): open, read, click, type, screenshot, search a site,
+  watch a progress bar. Use on "browsentic", "przez browsentic", "wejdź na
+  <site> i pokaż", "zobacz w przeglądarce", "w Vimmie", or when the task needs
+  his session. Down → `vimma` MCP; a public page nobody watches →
+  `agent-browser`.
 ---
 
 # Browsentic
 
-A Bridge on `127.0.0.1:8765` plus an extension in Vimma, driving the tabs Greg sees in his `main` workspace. Which stack when, read-only default, credentials, `SITE_BLOCKED`, closing tabs, `TARGET_NOT_FOUND` and the Vimma fallback: rule `browser-stacks.md`. This skill adds the mechanics.
+A Bridge on `127.0.0.1:8765` plus an extension in Vimma, driving the tabs Greg sees in his `main` workspace. Which stack when, read-only default, credentials, `SITE_BLOCKED`, leaving his tabs alone and the Vimma fallback: rule `browser-stacks.md`. This skill adds the mechanics, including "Down, hung, or a target that isn't there" below.
 
 ## Start
 
@@ -37,6 +43,12 @@ Skip `searchTools` for these. Helper: `const B=(n,i)=>tools["mcp__browsentic__"+
 - `browsers: none paired` → `browsentic pair`, Greg types the code in the side panel → **Connect**.
 - Panel offline: Vimma `about:debugging#/runtime/this-firefox` → Browsentic → Inspect → Console, look for `ws://127.0.0.1:8765`.
 - Logs: `browsentic logs` (`~/.browsentic/daemon.log`).
+
+## Down, hung, or a target that isn't there
+
+- **Down** = `browsentic_status` not connected and `browsentic start` doesn't fix it, or `DAEMON_UNREACHABLE` → the `vimma` MCP (rule `browser-stacks.md`).
+- **`browsentic_status` fails with `DAEMON_UNREACHABLE` while `timeout 15 browsentic status` shows the bridge running and the browser connected** = this session's MCP process hung: don't run `browsentic start`; go to `vimma` and say once "`/mcp` → browsentic → Reconnect"; after his "Reconnected" retry `browsentic_status` at once (03a66382).
+- **After one `TARGET_NOT_FOUND` read the state**: `page_closeTab`'s error lists the open tabs (a missing id is already closed); for an element, `page_getPageInfo`, then a stable selector, never the same `text`+`role` again or a generated `#dialog-<uuid>`.
 
 ## A bar that does nothing when clicked
 

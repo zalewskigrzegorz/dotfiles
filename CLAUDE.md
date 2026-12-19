@@ -30,9 +30,6 @@ Personal dotfiles managed by [chezmoi](https://chezmoi.io). `chezmoi apply` must
 ├── scripts/                        # repo maintenance (not on PATH)
 ├── userscripts/                    # Tampermonkey userscripts for Vimma (installed from raw GitHub URL)
 ├── docs/                           # operational notes
-├── brew/                           # brew-related helpers
-├── legacy/                         # archived configs (do not edit)
-├── private/                        # gitignored secrets staging area
 └── run_*                           # chezmoi lifecycle hooks (see Setup order)
 ```
 
@@ -47,7 +44,7 @@ Personal dotfiles managed by [chezmoi](https://chezmoi.io). `chezmoi apply` must
 | Stage | What it does |
 |---|---|
 | 00 | Homebrew (Mac + Linux) |
-| 05 | restore secrets from `private/` / 1Password (every apply) |
+| 05 | restore secrets, `.chezmoidata/private-work.toml` and the private skills/rules overlay from 1Password (every apply) |
 | 10 | `brew bundle` against the rendered Brewfile |
 | 13 | Mac: Touch ID for `sudo` (`/etc/pam.d/sudo_local` + `pam_reattach`) |
 | 14 | Mac: defaults (Dock, hidden menu bar, Finder). The bar is Gzyms |
@@ -58,7 +55,7 @@ Personal dotfiles managed by [chezmoi](https://chezmoi.io). `chezmoi apply` must
 | 28 | rsync `bin/` → `~/bin` (keeps exec bit; `bin/**` is chezmoi-ignored) |
 | 29 | compile `scriptc/*.ts` → native binaries in `bin/` + `~/bin` |
 | 30 | rsync `agent-skills/` → `~/.claude/skills` |
-| 31 | `agent-rules/*.md` (`alwaysApply: true`) → `~/.claude/CLAUDE.md`; `agent-rules/scoped/*.md` (`paths:`, off the 150k startup budget) → `~/.claude/rules/`. Work-monorepo-only content goes to `scoped/` |
+| 31 | `agent-rules/*.md` (`alwaysApply: true`) → `~/.claude/CLAUDE.md`; `agent-rules/scoped/*.md` (`paths:`, off the 150k startup budget) → `~/.claude/rules/`. Work-monorepo-only content goes to `scoped/`; the private overlay's `scoped/` goes to `~/.claude/rules/` too. A rule that is neither `alwaysApply: true` nor in `scoped/` with `paths:` loads nowhere |
 | 32 / 33 | apply `agent-mcp/mcp-servers.json.tmpl` / `agent-plugins/plugins.json.tmpl` |
 | 34 | Mac: Collie (phone) standalone, `collie start` (`.claude/rules/tuios-config.md`) |
 | 35 | Raycast shim; `gh` extensions (`EXTENSIONS` array) |
@@ -120,7 +117,7 @@ Global Claude config: `dot_claude/` → `~/.claude/`.
 
 ## Secrets & private data
 
-- `private/` — gitignored staging, restored to `~/` by stage 05; `private_dot_ssh/` → `~/.ssh` (0600, templated). Templated secrets use chezmoi's 1Password functions (`docs/secrets.md`). 1Password CLI on Linux comes from apt, not brew.
+- `private_dot_ssh/` → `~/.ssh` (0600, templated). Templated secrets use chezmoi's 1Password functions (`docs/secrets.md`). 1Password CLI on Linux comes from apt, not brew.
 - **Work identifiers (employer, team, roster, Slack IDs, client names) NEVER go in this repo** — it's public. They live in `~/.local/state/dotfiles/secrets/{work-context.md,work.env}` + gitignored `.chezmoidata/private-work.toml`, restored from 1Password. Skills reference *work-context*; scripts read `WORK_*`; templates use `{{ index . "work" ... }}`. Private skills/rules go in the `PRIVATE_AGENT_ASSETS_TAR` overlay, not `agent-skills/`/`agent-rules/`.
 - **A local edit to a restored secret file dies on the next `bin/sync`** (stage 05 runs `op document get --force` every apply; same for the overlay tar). Push first: `op document edit <ITEM> <file> --vault Dotfiles` (names in `docs/secrets.md`), `op document get` to scratch and `cmp`, then sync. The push needs Greg's 1Password approval: when he's away leave the `*.pending.tar`, end with "powiedz zatwierdzę", never re-fire the prompt.
 - `.gitleaks.toml` is public; private identifier rules live in `~/.local/state/dotfiles/secrets/gitleaks-private.toml`. The tracked hooks `scripts/git-hooks/{pre-commit,pre-push}` block when it's missing.

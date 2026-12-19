@@ -25,8 +25,7 @@ These are applied on macOS workstation and Debian homelab:
 ## Homebrew
 
 - **Canonical bundle:** `dot_Brewfile.tmpl` (chezmoi).
-- **Full snapshot (extra formulae, casks with tap prefixes, VS Code pins):** `brew/Brewfile.current`.
-- **Human-readable lists:** `docs/brew-snapshot-20260503.md`.
+- **Drift check:** compare `brew leaves`, `brew list --cask` and `brew tap` with the rendered template (`chezmoi execute-template < dot_Brewfile.tmpl`).
 
 ## GitHub CLI extensions
 
@@ -69,7 +68,6 @@ cloud embedding provider, no external vector DB, no API keys.
 
 These are ignored when `profile = "homelab"`:
 
-- `dot_config/flipperdevices.com`
 - `dot_config/ghostty`
 - `dot_config/spotify-player`
 - `dot_config/svim`
@@ -92,16 +90,10 @@ These were removed from git tracking during the migration:
 - `.config/zed/embeddings/**`
 - `.config/zed/prompts/**`
 
-## Legacy
+## Removed stow-era bootstrap
 
-These are no longer part of the active bootstrap flow:
-
-- `legacy/apply-symlinks.nu`
-- `legacy/import-config.nu`
-- `legacy/fix-macos-path.nu`
-- `legacy/setup.nu`
-- `legacy/migrate-stow-links-to-chezmoi.sh`
-- `.stowrc` removed
+The GNU stow bootstrap scripts and `.stowrc` are gone; the last copies were
+deleted in 3fd12dab (2026-08-18) and live only in git history.
 
 ## Fake drift
 

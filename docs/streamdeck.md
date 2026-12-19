@@ -21,13 +21,13 @@ What we learned the hard way:
 - **Home control = the `Homey Pro` Stream Deck plugin (Adapted AS).** Native, GUI-
   configured, supports **dials** (rotate temp/dim, push = toggle) and **live tiles**.
   Actions: **Toggle Device** (on/off), **Set Device State** (mode/scene), and dial
-  controls. This replaces the old `bin/office-*` scripts *on the deck*. (The free
+  controls. This replaced the old `bin/office-*` scripts (deleted 2026-12-19). (The free
   `Homey Pro` covers it; `Homey Pro Plus` is the paid tier — Greg's Plus purchase
   broke 2026-06-19, awaiting Elgato support, so build on the free plugin.)
 - **AC now has native `onoff` in Homey** (Office/Bedroom/Living/Fun-room AC) — the
   home-lab agent fixed the Tuya→HA→Homey exposure. So Toggle Device works for AC on/off.
-- The `bin/office-*` + `homey-cap` scripts and the HA `switch.klima_*` still stand —
-  they power **Raycast / CLI / cross-machine** control, just not the deck.
+- The `bin/office-*` + `homey-cap` scripts were deleted 2026-12-19 (unused since June:
+  neither the deck nor any Raycast script called them). The HA `switch.klima_*` still stand.
 
 ### AC on a dial, with on/off (Homey Pro dial)
 
@@ -222,26 +222,12 @@ Key map (4×2):
 
 Dials: `Volume` · `Brightness` · **`AC temp`** (rotate = Office AC ±0.5 °C, push = on/off) · `Spotify`.
 
-Keys are wired to the `bin/` scripts (each invoked via Stream Deck "Open"):
-
-| Key | Action | Script | Device |
-|---|---|---|---|
-| Aura light | toggle on/off | `office-light aura` | Office Aura Light |
-| Gaming light | toggle on/off | `office-light gaming` | Gaming Pixel Light |
-| Desk socket | toggle on/off | `office-light desk` | Office desk socket |
-| AC mode | cycle off→cool→heat | `office-ac-mode` | Office AC |
-| CO2/air live | live CO2 readout (API Request, see below) | `office-co2` | Airq |
-| Rekup. boost | ventilation on + fan up | `office-rekup-boost` | Recuperator |
-| Light scene | set a light scene | `homey-cap set <aura-id> lightScenes.light <n>` | Office Aura Light |
-| AC temp (dial) | rotate ±0.5 °C / push toggle | `office-ac-temp +`/`-` | Office AC |
+Historical (June 2026): these keys ran `bin/office-*` scripts through Stream Deck "Open".
+Those scripts are gone; the live Office page uses Homey Pro Plus actions (see
+"State after the 2026-12-14 refresh" below).
 
 `CO2/air live` colors by threshold: green `<800`, yellow `<1200`, red `≥1200`
-(Mocha Neon hex from `docs/mocha-neon-palette.md`). All actions go through the
-**direct Homey API** (no n8n in between).
-
-Base helper for all of these: `homey-cap get|set <deviceId> <capability> [value]`
-(`bin/`, reads token from `~/.config/streamdeck/homey-token`, host from
-`$HOMEY_HOST` or `homey.local`).
+(Mocha Neon hex from `docs/mocha-neon-palette.md`).
 
 ### Dev page — optional, NOT built
 
@@ -301,7 +287,7 @@ Dials: `Garden dim` · — · — · ⬅
 
 ### Full controllable-device inventory (per Homey zone, 2026-06-19)
 
-Source for the map above; pull fresh with `homey-cap` / the Homey API if devices change.
+Source for the map above; pull fresh from the Homey API (or the Homey MCP) if devices change.
 
 | Zone | Devices (controllable) |
 |---|---|
@@ -396,20 +382,29 @@ Homey Pro Plus also ships Run Flow, Display Device Status and Display Sensor Val
 
 ## Reproducing the profile (chezmoi)
 
-Source of truth: the exported `+` profile tracked as JSON under
-`dot_config/streamdeck/` (diffable, not a binary blob) — `chezmoi apply` restores it.
+Source of truth: the live `1.Main` profile (`ProfilesV3/BF190892-A441-4CCD-B151-F2B601D7A0AF.sdProfile`),
+tracked as raw JSON under `dot_config/streamdeck/1.Main.sdProfile/` (diffable, not a binary blob);
+`chezmoi apply` lays it down in `~/.config/streamdeck/1.Main.sdProfile/`. Last snapshot: 2026-12-19.
 
-- `dot_config/streamdeck/1.Main.sdProfile/` — raw `ProfilesV3` profile dir
-  (`manifest.json` + `Profiles/*/manifest.json`).
-- `dot_config/streamdeck/backups/*.streamDeckProfile` — exported profile snapshots
-  as an extra restore path.
+How a snapshot is taken (the app keeps its own state, so this is a copy, never an edit):
 
-> **TBD — source-of-truth format:** raw `ProfilesV3/<uuid>.sdProfile/` JSON (preferred,
-> for diffs) vs the exported `.streamDeckProfile`. Decided after the MCP read-test;
-> the raw JSON dir is the working assumption.
+- Copy `manifest.json`, `Profiles/*/manifest.json` and `Profiles/*/Images/*` from the live dir;
+  keep the app's one-line JSON as is.
+- Blank every `homeyApiKey` (encrypted Homey key, never in git).
+- Slack page and `Slack status` folder: any string equal to a `work.streamdeck.*` value in
+  `.chezmoidata/private-work.toml` (team, channel and DM ids, names, avatar URLs) becomes
+  `{{ index $sd "<key>" | default "" }}` and the file becomes `manifest.json.tmpl`; a new DM or
+  channel needs its key in `DOTFILES_WORK_DATA` first (1Password, `op document edit`).
+- Check: `chezmoi execute-template` of each `.tmpl` equals the live file, and `gitleaks dir`
+  with `.gitleaks.toml` and the private config finds nothing.
 
-To restore on a fresh machine: `chezmoi apply` lays down `dot_config/streamdeck/`,
-then reinstall the plugins above by hand, then (if needed) re-export to confirm.
+`dot_config/streamdeck/backups/` holds `ProfilesV3` tarballs taken before MCP edits; they carry
+tokens, so git and chezmoi both ignore them.
+
+To restore on a fresh machine: `chezmoi apply`, copy `~/.config/streamdeck/1.Main.sdProfile/`
+into `ProfilesV3/<uuid>.sdProfile/` with the app closed, reinstall the plugins above by hand,
+then paste the Homey API key into one Homey Pro Plus action and copy its encrypted
+`homeyApiKey` to the rest (see the 2026-12-15 follow-up).
 
 ## Homey device IDs (zone Office)
 
@@ -429,11 +424,9 @@ then reinstall the plugins above by hand, then (if needed) re-export to confirm.
 
 ## Token mechanism
 
-The Homey Personal Access Token (Bearer) is **never** plaintext in the repo.
+No Homey token is ever plaintext in the repo.
 
-- Staged in `private/streamdeck-homey-token` (gitignored).
-- `run_after_05-restore-private-files.sh.tmpl` restores it to
-  `~/.config/streamdeck/homey-token` at mode `0600`.
-- Scripts read it from `~/.config/streamdeck/homey-token` (override via
-  `$HOMEY_TOKEN_FILE`).
-- Run `bin/gitleaks-dotfiles` before pushing to confirm the token never leaked into a commit.
+- Deck actions keep their encrypted `homeyApiKey` in the live profile only; the repo snapshot blanks it.
+- The 1Password items `HOMEY_TOKEN` / `HOMEY_ID` feed the Gzyms Pollen plugin (`docs/secrets.md`);
+  nothing restores them to `~/.config/streamdeck/` any more.
+- Run `bin/gitleaks-dotfiles` before pushing to confirm no token leaked into a commit.

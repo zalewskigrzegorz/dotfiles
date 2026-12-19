@@ -38,10 +38,10 @@ fi
 # Project-scoped skills: loaded ONLY inside a specific repo (Claude Code reads
 # <repo>/.claude/skills/), NOT globally. Keeping these out of ~/.claude/skills
 # shrinks the always-loaded context in every OTHER repo. Everything not listed
-# here stays global (shared: superpowers, g-commit, humanizer, research, design,
-# personal tools like reminders/use-spark/daily-brief, etc.).
+# here stays global (g-commit, greg-voice, humanizer, personal tools like
+# reminders/use-spark, etc.).
 # ---------------------------------------------------------------------------
-# dygma is a *command* (dot_claude/commands), not a skill, so it is not scoped here.
+# dygma is a *command* (dot_claude/exact_commands), not a skill, so it is not scoped here.
 # WORK_SKILLS (public + private names) come from bin/place-work-skills --list — the
 # single source of truth shared with `work new`/`work pr` (work.nu), so a worktree
 # created LATER gets exactly the set this apply-time sync places. Without that
@@ -68,7 +68,9 @@ RETIRED=(
   design brand design-system
   slack-voice g-datagrip dotfiles-sync
   g-allow-add excalidraw-slides
-  tuios-orchestration
+  tuios-orchestration hyprmac
+  ast-grep efficient-frontier recipe typescript-mcp-server-generator
+  ui-styling wallaby wallaby-cli tuios-peek skill-scope-duplicates
 )
 
 # Guard: a name only counts as retired once its source is actually gone. Without
@@ -101,10 +103,23 @@ PRUNABLE_ALL=("${SCOPED_ALL[@]}" "${RETIRED[@]}")
 PRIVATE_SOURCE="${DOTFILES_SECRET_DIR:-$HOME/.local/state/dotfiles/secrets}/agent-skills"
 
 # --- 1) Global targets: copy everything, then prune the project-scoped ones. ---
+# --delete must leave alone the dirs other tools own in ~/.claude/skills (an
+# excluded path is also protected from deletion):
+#   synced/              Claude Code's account-synced skills (pdf, docx, xlsx, …)
+#   collie-walky-talky/  written by Collie (`collie skill sync`)
+#   <dir>/.upstream-sha  installed and pruned by run_after_30-upstream-skills.sh.
+#                        A hand run of this script wiped security-audit until
+#                        the next full apply (2026-12-16).
 for target in "${HOME}/.claude/skills"; do
   mkdir -p "$target"
+  keep=(--exclude '/synced/' --exclude '/collie-walky-talky/')
+  for stamp in "$target"/*/.upstream-sha; do
+    [[ -f "$stamp" ]] || continue
+    owned="$(basename "$(dirname "$stamp")")"
+    [[ -e "$SOURCE/$owned" ]] || keep+=(--exclude "/$owned/")
+  done
   rsync -a --delete \
-    --exclude '.DS_Store' \
+    --exclude '.DS_Store' "${keep[@]}" \
     "${SOURCE}/" "${target}/"
   if [[ -d "$PRIVATE_SOURCE" ]]; then
     rsync -a --exclude '.DS_Store' "${PRIVATE_SOURCE}/" "${target}/"

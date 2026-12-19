@@ -38,7 +38,7 @@ Screenshots: `~/Code/personal/bazgroly/dotfiles/screenshots/mocha-neon-tier2/<ap
   - **UI Theme:** Settings → Appearance & Behavior → Appearance → Theme → "Catppuccin Mocha" (or "Islands Catppuccin Mocha" — Islands variant adds tab/pane styling).
   - **Editor color scheme:** Settings → Editor → Color Scheme → "Catppuccin Mocha" (NOT Latte/Frappé/Macchiato).
   - Both vanilla Catppuccin pastel → **bumped Mocha Neon accents parked** (would need custom JB plugin .theme.json + Kotlin packaging — out of scope here). ICLS-only override attempts failed to validate in JB 2025.1.
-  - Repo: `dot_config/jetbrains/MochaNeon.icls` (saved for later refinement when bumped JetBrains scheme is feasible).
+  - No JetBrains IDE installed since 2026-09-28; the parked `MochaNeon.icls` and its sync stage were deleted 2026-12-19 (git history has them).
   - Screenshot: `mocha-neon-tier2/datagrip.png`.
 - [ ] **VLC** — manual import (limited theming support). Accept closest approximation. Screenshot: `mocha-neon-tier2/vlc.png`.
 - [x] **Insomnia** — Mocha Neon plugin theme forked from Dracula PRO. Repo source: `dot_config/insomnia/plugins/insomnia-plugin-theme-mocha-neon/`. `run_onchange_after_44-insomnia-plugins-sync` rsyncs every plugin into `~/Library/Application Support/Insomnia/plugins/` on apply. Activate via Preferences → Plugins (ensure `insomnia-plugin-theme-mocha-neon` enabled) → Themes → **Mocha Neon**. Screenshot: `mocha-neon-tier2/insomnia.png`.

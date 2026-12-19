@@ -1,15 +1,10 @@
 ---
 name: work-people
 description: >-
-  Turn a coworker's GitHub login, Slack handle, Slack user ID or bare first
-  name into their full name (and back) from the people matrix this skill keeps
-  fresh (GitHub org + Slack users.list). Use every time you name a coworker:
-  PR authors and reviewers, review comments, "who approved", CODEOWNERS,
-  issue assignees, Slack threads, standups, recaps, digests, agent briefs. A
-  login like `pixelfox42` in a reply to Greg is a bug even when he did not
-  ask about people. Also on "kto to jest <nick>", "who is <login>", "jak się
-  nazywa", "slack id <osoby>", "github login <osoby>", "zaktualizuj listę
-  ludzi", "odśwież macierz", "nowa osoba w firmie".
+  Turn a coworker's GitHub login, Slack handle or ID, or first name into a full
+  name (and back) from the people matrix. Use every time a coworker is named (PR
+  authors, reviewers, approvals, Slack threads, standups, recaps, briefs): a
+  bare login in a reply is a bug. Also "kto to jest <nick>", "odśwież macierz".
 ---
 
 # work-people
@@ -58,6 +53,12 @@ remembering to do it.
 
 When Greg himself uses a nickname ("co z PR-em <imię>?"), resolve it and
 answer with the full name, so you both know it is the same person.
+
+## Naming rules
+
+- Before naming a coworker anywhere (reply, recap, standup, PR or Slack text, agent brief, popup label or `description`) write the full name from the matrix. An unresolvable login stays a login marked "(nie wiem kto to)", never a guessed name.
+- A bare first name is the same bug ("który <imię>?", c56d2e79). A first name from a DM or a quote is not an identity: check the matrix before a draft with a ping; several matches → one popup with full names and roles. A reviewer option says in a few words why that person.
+- In a popup the full name appears once, in `question`; `description` and labels say "reviewer" or the role, never an inflected first name (2f5af49f).
 
 ## Miss: login or name not in the matrix
 

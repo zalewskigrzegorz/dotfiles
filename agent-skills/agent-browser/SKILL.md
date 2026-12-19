@@ -1,6 +1,12 @@
 ---
 name: agent-browser
-description: The UNATTENDED browser — Chrome/CDP on its own profile, accessibility snapshots with @eN refs, cheapest in tokens. Use on "agent browser", "strzel na tę stronę", "sprawdź tę stronę", "zescrapuj", "odpal test na deployu", or any browser job with no login and no watching: fetch or scrape a public page, read the DOM, screenshot, smoke-test a deployed URL. His login, bot-block, captcha, 2FA or him watching → `browsentic`.
+description: >-
+  The UNATTENDED browser — Chrome/CDP on its own profile, accessibility
+  snapshots with @eN refs, cheapest in tokens. Use on "agent browser", "strzel
+  na tę stronę", "sprawdź tę stronę", "zescrapuj", "odpal test na deployu", or
+  any browser job with no login and no watching: fetch or scrape a public page,
+  read the DOM, screenshot, smoke-test a deployed URL. His login, bot-block,
+  captcha, 2FA or him watching → `browsentic`.
 allowed-tools: Bash(agent-browser:*) Bash(npx agent-browser:*)
 ---
 

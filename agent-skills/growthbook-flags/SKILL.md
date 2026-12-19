@@ -1,6 +1,15 @@
 ---
 name: growthbook-flags
-description: Create, inspect, tag and target GrowthBook feature flags on the work stage and prod instances through the REST API, no browser. Use for any feature flag in the work monorepo — "załóż flagę", "dodaj feature flag", "zrób flagę na stage/prodzie", "włącz flagę dla orgi", "sprawdź czy flaga istnieje", "otarguj to po organizationId", "growthbook", "GrowthBook API" — and when apps/api adds a key to the FeatureFlagKey union (a key without a GrowthBook flag silently returns its default forever). Also on "usuń flagę", "GA", "remove feature flag" (see "Removing a flag at GA"). Use before the web UI: the API is faster and avoids the wrong-host and dropped-tags traps.
+description: >-
+  Create, inspect, tag and target GrowthBook feature flags on the work stage and
+  prod instances through the REST API, no browser. Use for any feature flag in
+  the work monorepo — "załóż flagę", "dodaj feature flag", "zrób flagę na
+  stage/prodzie", "włącz flagę dla orgi", "sprawdź czy flaga istnieje", "otarguj
+  to po organizationId", "growthbook", "GrowthBook API" — and when apps/api adds
+  a key to the FeatureFlagKey union (a key without a GrowthBook flag silently
+  returns its default forever). Also on "usuń flagę", "GA", "remove feature
+  flag" (see "Removing a flag at GA"). Use before the web UI: the API is faster
+  and avoids the wrong-host and dropped-tags traps.
 ---
 
 # GrowthBook flags at work

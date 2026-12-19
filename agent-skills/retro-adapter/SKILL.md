@@ -1,6 +1,11 @@
 ---
 name: retro-adapter
-description: Where /retro and /retro-backlog findings land in Greg's chezmoi-managed setup: destinations table, no PR flow in dotfiles, Polish-aware signal filtering, which retro mode to run. Load BEFORE running /retro, /retro:retro, /retro-backlog, classifying retro proposals or materializing an approved learning (new rule, skill update, checkpoint, hook).
+description: >-
+  Where /retro and /retro-backlog findings land in Greg's chezmoi-managed setup:
+  destinations table, no PR flow in dotfiles, Polish-aware signal filtering,
+  which retro mode to run. Load BEFORE running /retro, /retro:retro,
+  /retro-backlog, classifying retro proposals or materializing an approved
+  learning (new rule, skill update, checkpoint, hook).
 ---
 
 # `/retro` adapter

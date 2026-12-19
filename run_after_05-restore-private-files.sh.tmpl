@@ -192,7 +192,6 @@ restore_password_field() {
   fi
 }
 
-restore_document "WEEKLY_PROJECT_UPDATE_SCRIPT" "$secret_dir/weekly-slack-board-update.nu"
 restore_password_field "GITLEAKS_PRIVATE_CONFIG" "$secret_dir/gitleaks-private.toml"
 restore_password_field "MUSIC_ASSISTANT_TOKEN" "$secret_dir/music-assistant-token"
 
@@ -216,18 +215,13 @@ restore_document "WORK_SCOPE_SKILLS" "$secret_dir/work-scope-skills.txt"
 # 30/31 AFTER the public rsync.
 if restore_document "PRIVATE_AGENT_ASSETS_TAR" "$secret_dir/private-agent-assets.tar"; then
   if tar -tf "$secret_dir/private-agent-assets.tar" >/dev/null 2>&1; then
+    # Extract onto a clean tree: a skill or rule renamed or dropped in the tar
+    # must not linger here, or stages 30/31 keep syncing the old copy.
+    rm -rf "${secret_dir:?}/agent-skills" "${secret_dir:?}/agent-rules"
     tar -xf "$secret_dir/private-agent-assets.tar" -C "$secret_dir" --exclude='._*'  # macOS AppleDouble files become junk files on Linux
     echo "Extracted private agent assets overlay."
   fi
 fi
-
-# Stream Deck Office page → Homey Athom cloud API (https://<HOMEY_ID>.connect.athom.com).
-# bin/homey-cap reads the PAT from ~/.config/streamdeck/homey-token (0600) and the
-# Homey ID (connect subdomain) from ~/.config/streamdeck/homey-id. Both live in
-# 1Password items HOMEY_TOKEN / HOMEY_ID (password field), never in the repo.
-mkdir -p "$HOME/.config/streamdeck"
-restore_password_field "HOMEY_TOKEN" "$HOME/.config/streamdeck/homey-token"
-restore_password_field "HOMEY_ID" "$HOME/.config/streamdeck/homey-id"
 
 # Jam SQL Studio MCP bearer token (1P item JAM_SQL, password field). The same
 # token is baked into the Claude user-scope MCP config by agent-mcp sync;

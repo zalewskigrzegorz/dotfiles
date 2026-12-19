@@ -1,6 +1,12 @@
 ---
 name: cast-audio
-description: Play a local audio file (mp3/wav: TTS briefing, recording, announcement) on a home speaker (office, kitchen, living room, any Homey/HA zone). Use on "puść to na głośniku", "zagraj w office/kuchni/salonie", "cast this", "play it on the speaker", or replaying a daily-brief mp3 on a room speaker. Covers the lab audio-store upload, HA play_media for Chromecast, and the Mac AirPlay fallback for pyatv speakers.
+description: >-
+  Play a local audio file (mp3/wav: TTS briefing, recording, announcement) on a
+  home speaker (office, kitchen, living room, any Homey/HA zone). Use on "puść
+  to na głośniku", "zagraj w office/kuchni/salonie", "cast this", "play it on
+  the speaker", or replaying a daily-brief mp3 on a room speaker. Covers the lab
+  audio-store upload, HA play_media for Chromecast, and the Mac AirPlay fallback
+  for pyatv speakers.
 ---
 
 # cast-audio

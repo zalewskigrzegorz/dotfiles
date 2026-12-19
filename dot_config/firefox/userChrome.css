@@ -7,7 +7,7 @@
  * by run_onchange_after_39-firefox-userchrome-sync.sh.tmpl.
  *
  * Tokens follow docs/mocha-neon-palette.md. Edit there first, then run
- * `bin/mocha-neon-reload` (which triggers chezmoi apply).
+ * `bin/sync` (chezmoi apply).
  */
 
 :root {

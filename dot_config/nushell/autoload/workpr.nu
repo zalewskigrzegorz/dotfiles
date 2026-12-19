@@ -12,9 +12,9 @@
 #   a later file sees an earlier file's defs, never the reverse, and the failure
 #   is silent at load time — it only surfaces at call time as
 #   ``Command `work` not found``. `work-pr.nu` sorts BEFORE `work.nu`
-#   (`-` 0x2D < `.` 0x2E), so every `work repo-info` / `work worktree-path` /
-#   `work _seed-untracked` call here would die at runtime. `workpr.nu` sorts
-#   AFTER (`work.` < `workp`), so the primitives in work.nu are visible.
+#   (`-` 0x2D < `.` 0x2E), so every `work repo-info` call here would die at
+#   runtime. `workpr.nu` sorts AFTER (`work.` < `workp`), so the primitives in
+#   work.nu are visible.
 #   Consequence: `work pr` itself lives HERE, not in work.nu — work.nu cannot
 #   call into this file.
 #

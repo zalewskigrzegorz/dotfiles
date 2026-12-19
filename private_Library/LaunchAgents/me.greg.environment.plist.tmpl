@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>me.greg.environment</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>launchctl setenv XDG_CONFIG_HOME "{{ .chezmoi.homeDir }}/.config" &amp;&amp; launchctl setenv XDG_CACHE_HOME "{{ .chezmoi.homeDir }}/.cache" &amp;&amp; launchctl setenv XDG_DATA_HOME "{{ .chezmoi.homeDir }}/.local/share" &amp;&amp; launchctl setenv XDG_STATE_HOME "{{ .chezmoi.homeDir }}/.local/state" &amp;&amp; launchctl setenv XDG_RUNTIME_DIR "{{ .chezmoi.homeDir }}/.local/run" &amp;&amp; launchctl setenv XDG_BIN_HOME "{{ .chezmoi.homeDir }}/.local/bin"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+</dict>
+</plist>

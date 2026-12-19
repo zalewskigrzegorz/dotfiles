@@ -1,13 +1,10 @@
 ---
 name: humanizer
 version: 2.8.0
-description: |
-  Remove signs of AI-generated writing from text. Use when editing or reviewing
-  text to make it sound more natural and human-written. Based on Wikipedia's
-  comprehensive "Signs of AI writing" guide. Detects and fixes patterns including:
-  inflated symbolism, promotional language, superficial -ing analyses, vague
-  attributions, em dash overuse, rule of three, AI vocabulary words, passive
-  voice, negative parallelisms, and filler phrases.
+description: >-
+  Strip AI-writing tells from text that is NOT in Greg's voice: docs, READMEs,
+  someone else's draft. Greg's own outgoing text goes through greg-voice
+  instead, never both.
 license: MIT
 compatibility: claude-code opencode
 allowed-tools:

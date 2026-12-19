@@ -1,6 +1,7 @@
 ---
 description: Read research outline, launch independent agent for each item for deep research. Disable task output.
 allowed-tools: Bash, Read, Write, Glob, WebSearch, Task
+disable-model-invocation: true
 ---
 
 # Research Deep - Deep Research

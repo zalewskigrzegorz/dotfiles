@@ -54,7 +54,7 @@ column is the punch list.
 ## Codepoint lookup tips
 
 - nerd-fonts.com → search by name (`md-clock`, `md-calendar-week`).
-- `bin/glyph-test` (if it exists) — render a codepoint live in your terminal.
+- Render a codepoint live in your terminal: `char --unicode f0150` (nu).
 - Iosevka Nerd Font Mono coverage report: see `~/Library/Fonts/`.
 
 ## Adding a new glyph

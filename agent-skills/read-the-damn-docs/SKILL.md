@@ -1,21 +1,11 @@
 ---
 name: read-the-damn-docs
 description: >-
-  Use when implementing, integrating, upgrading, debugging, or answering
-  anything involving third-party APIs, libraries, frameworks, CLIs, cloud
-  services, SDKs, fast-moving product behavior, requests for latest/current/
-  official behavior, unfamiliar repo docs/specs, errors that may indicate API
-  drift, or high-stakes auth, security, billing, data, migration, deployment,
-  compliance, or privacy behavior. Also the behavior of a physical appliance
-  or its vendor app (Miele MobileStart, Homey/HA device capabilities, firmware
-  modes): a device state or mode is stated only after the vendor docs, else
-  "niezweryfikowane". Also GitHub Actions workflow syntax: `on:`
-  trigger events, activity types, `permissions:`, token scopes — confirm an
-  event exists on the events-that-trigger-workflows page before writing it
-  (`projects_v2_item` from memory cost three failing runs, 2026-09-25).
-  Forces a web-search for current official
-  docs and reading primary docs before assuming from memory. Ported from
-  BuilderIO/skills → skills/read-the-damn-docs (standalone rewrite).
+  Docs before memory: search and read the current official docs before
+  implementing, upgrading, debugging or answering anything about a third-party
+  API, library, CLI, SDK, cloud service, GitHub Actions syntax, or a device or
+  vendor app (Miele, Homey/HA); also "latest/current/official" questions and
+  high-stakes auth, billing, data or deploy behavior.
 ---
 
 # Read The Damn Docs
@@ -30,6 +20,8 @@ docs actually say.
 > `claude-api` skill already owns the docs-first check — let it drive there.
 > This skill covers everything else (every non-LLM third-party API, library,
 > CLI, cloud service, framework).
+
+Ported from BuilderIO/skills → skills/read-the-damn-docs (standalone rewrite).
 
 ## Docs-First Triggers
 
@@ -56,6 +48,13 @@ Read docs before proceeding when any of these hold:
   automation contracts.
 - You catch yourself about to write "usually", "probably", "I think", "from
   memory", or copying code from memory for an external API.
+- A physical appliance or its vendor app (Miele MobileStart, Homey/HA device
+  capabilities, firmware modes): state a device state or mode only after the
+  vendor docs, else say "niezweryfikowane".
+- GitHub Actions workflow syntax: `on:` trigger events, activity types,
+  `permissions:`, token scopes. Confirm an event exists on the
+  events-that-trigger-workflows page before writing it (`projects_v2_item` from
+  memory cost three failing runs, 2026-09-25).
 
 ## What Counts As Docs
 

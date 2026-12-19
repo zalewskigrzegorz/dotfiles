@@ -1,6 +1,10 @@
 ---
 name: skill-scout
-description: Use when a task needs deep knowledge of a specific third-party framework, vendor CLI, API or toolchain that Claude doesn't know well and NO local skill covers (an unfamiliar Terraform provider, a vendor SDK's quirks). Searches skills.sh with `npx skills find` and loads the best match for THIS SESSION ONLY with `npx skills use`. Also on "poszukaj skilla", "znajdź skilla do X", "jest jakiś skill na to", "find a skill for X", "is there a skill for X". Not for routine work (coding in well-known stacks, PRs, commits, dotfiles, Slack, memory) or a mere mention of React/Docker/git. Checking local skills first is mandatory.
+description: >-
+  Find and load a skills.sh skill for THIS SESSION ONLY (`npx skills use`) when
+  a task needs a third-party framework, vendor CLI or API that no local skill
+  covers. Also on "poszukaj skilla", "jest jakiś skill na to", "is there a skill
+  for X". Not for routine stacks, PRs, commits, dotfiles or Slack.
 ---
 
 # skill-scout

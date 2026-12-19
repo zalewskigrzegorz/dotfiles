@@ -1,6 +1,11 @@
 ---
 name: prod-db-jamsql
-description: Production Postgres through the bastion tunnel and the jamsql MCP: confirm the tunnel's region (US/EU) first, read the schema instead of guessing, prove the row is on this connection before any write, open writes Greg runs himself in a Jam SQL tab. Load BEFORE any mcp__jamsql__* call, a bastion tunnel, or a query or UPDATE against prod / prodeu.
+description: >-
+  Production Postgres through the bastion tunnel and the jamsql MCP: confirm the
+  tunnel's region (US/EU) first, read the schema instead of guessing, prove the
+  row is on this connection before any write, open writes Greg runs himself in a
+  Jam SQL tab. Load BEFORE any mcp__jamsql__* call, a bastion tunnel, or a query
+  or UPDATE against prod / prodeu.
 ---
 
 # Prod database via the tunnel — region first, schema second

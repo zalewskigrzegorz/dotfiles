@@ -1,6 +1,7 @@
 ---
 description: Add items (research objects) to existing research outline.
 allowed-tools: Bash, Read, Write, Glob, WebSearch, Task, AskUserQuestion
+disable-model-invocation: true
 ---
 
 # Research Add Items - Supplement Research Objects

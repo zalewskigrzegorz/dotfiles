@@ -13,14 +13,15 @@
 #                          Browsentic daemon when brew deleted its node — bin/browsentic-heal)
 # Legacy labels are explicitly torn down below: claude-watcher / claude-idle-timer
 # fed the removed sketchybar claude_sessions widget, aerospace-watchdog went with
-# AeroSpace (HyprMac since 2026-10-25), hyprmac-bar went once HyprMac wrote state.json itself,
+# AeroSpace, hyprmac-bar went with HyprMac (OmniWM since 2026-12-07),
 # sketchybar-watch / sketchybar-display went when Gzyms replaced SketchyBar (2026-10-30;
-# Gzyms runs from its own LaunchAgent dev.gzyms, installed by ~/Code/personal/gzyms/scripts/install-dev.sh).
+# Gzyms runs from its own LaunchAgent dev.gzyms, installed by ~/Code/personal/gzyms/scripts/install-dev.sh),
+# agent-monitors went with scriptc/agent-monitors.ts (d8ccdddd, 2026-12-19).
 # `run_once_*` per chezmoi semantics — re-runs only when this script's content
 # changes. To force a re-bootstrap (e.g. after editing the plists), bump the
 # version stamp in the comment below.
 #
-# Version: 2026-11-03.1
+# Version: 2026-12-19.1
 set -eu
 
 SRC_DIR="${HOME}/.config/launchd"
@@ -28,7 +29,7 @@ DST_DIR="${HOME}/Library/LaunchAgents"
 mkdir -p "$DST_DIR"
 
 # Tear down legacy claude-* agents if they were installed on this machine.
-for legacy in com.greg.claude-watcher com.greg.claude-idle-timer com.greg.aerospace-watchdog com.greg.hyprmac-bar com.greg.sketchybar-watch com.greg.sketchybar-display; do
+for legacy in com.greg.claude-watcher com.greg.claude-idle-timer com.greg.aerospace-watchdog com.greg.hyprmac-bar com.greg.sketchybar-watch com.greg.sketchybar-display com.greg.agent-monitors; do
   launchctl bootout "gui/$(id -u)/${legacy}" 2>/dev/null || true
   rm -f "${DST_DIR}/${legacy}.plist"
 done

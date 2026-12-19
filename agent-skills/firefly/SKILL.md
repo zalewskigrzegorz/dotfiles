@@ -1,6 +1,11 @@
 ---
 name: firefly
-description: Greg's Firefly III (self-hosted finance ledger on the lab): look up a transaction by id or title, check categories and budgets, import a Moje ING export, read importer logs. Use on "co to za transakcja #4988", "znajdź płatność za …", budgets, categories, "wrzuć eksport z ING do firefly", "firefly import", or an import that "nie widzi końca" / shows errors.
+description: >-
+  Greg's Firefly III (self-hosted finance ledger on the lab): look up a
+  transaction by id or title, check categories and budgets, import a Moje ING
+  export, read importer logs. Use on "co to za transakcja #4988", "znajdź
+  płatność za …", budgets, categories, "wrzuć eksport z ING do firefly",
+  "firefly import", or an import that "nie widzi końca" / shows errors.
 ---
 
 # firefly

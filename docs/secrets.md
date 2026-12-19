@@ -19,20 +19,12 @@ Current local-only files moved there:
 
 Use the 1Password vault `Dotfiles` for local values. The item title should match the environment variable name, and the secret value should be stored in that item's `password` field.
 
-The tracked `dot_config/nushell/autoload/private.nu.tmpl` stays generic. The private variable list lives in ignored local chezmoi data:
+The tracked `dot_config/nushell/autoload/private_private.nu.tmpl` stays generic. The private variable list lives in ignored local chezmoi data:
 
 ```toml
 # .chezmoidata/private-env.toml
 onePasswordVault = "Dotfiles"
 privateEnvVars = ["EXAMPLE_VARIABLE"]
-```
-
-`sync` restores the private weekly script from the `WEEKLY_PROJECT_UPDATE_SCRIPT` document in the 1Password `Dotfiles` vault.
-
-Run it with:
-
-```bash
-bin/weekly-project-update --since YYYY-MM-DD
 ```
 
 ## Work identifiers (org / team / roster / Slack IDs)
@@ -75,22 +67,21 @@ scripts/git-hooks`. A missing private config **blocks** commits and pushes
 (escape hatch: `DOTFILES_SKIP_PRIVATE_GITLEAKS=1`). `bin/gitleaks-dotfiles`
 likewise exits non-zero when the private config is missing.
 
-## Stream Deck → Homey (macOS only)
+## Homey (Gzyms Pollen plugin)
 
-The Stream Deck Office page hits the Homey Athom cloud API
-(`https://<HOMEY_ID>.connect.athom.com`). Two secrets back it, restored by
-`run_after_05` into `~/.config/streamdeck/homey-token` and
-`~/.config/streamdeck/homey-id`:
+The Gzyms `pollen` plugin calls the Homey Athom cloud API
+(`https://<HOMEY_ID>.connect.athom.com`). `dot_config/private_gzyms/config.toml.tmpl`
+reads both values straight from 1Password into the plugin options:
 
-| 1Password item (vault `Dotfiles`) | `password` field holds | Restored to |
-|---|---|---|
-| `HOMEY_TOKEN` | Athom cloud API bearer token | `~/.config/streamdeck/homey-token` |
-| `HOMEY_ID` | Homey cloud ID (subdomain) | `~/.config/streamdeck/homey-id` |
+| 1Password item (vault `Dotfiles`) | `password` field holds |
+|---|---|
+| `HOMEY_TOKEN` | Athom cloud API bearer token |
+| `HOMEY_ID` | Homey cloud ID (subdomain) |
 
-Create both as **Password** items in the `Dotfiles` vault with the value in the
-`password` field (`op://Dotfiles/HOMEY_TOKEN/password`). macOS-only — the lab has
-no Stream Deck, so the "Skipping HOMEY_TOKEN…" notice during `chezmoi apply`
-there is expected and harmless. The Homey **MCP** server
+Both are **Password** items in the `Dotfiles` vault (`op://Dotfiles/HOMEY_TOKEN/password`).
+Nothing restores them to files any more: the `bin/office-*` + `homey-cap` scripts
+that read `~/.config/streamdeck/homey-{token,id}` were removed 2026-12-19 (the
+Stream Deck uses the Homey Pro Plus plugin with its own API key). The Homey **MCP** server
 (`https://mcp.mrglaszki.com/homey/mcp`) is unrelated; it keeps its own credentials
 server-side and does not use these.
 

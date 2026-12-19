@@ -6,6 +6,26 @@ paths: "apps/**, packages/**, local/**, e2e/**, platform/**, nx.json, pnpm-works
 
 The always-on part is `shared-local-docker.md`. Read-only queries need no check from it.
 
+## Before a disruptive step
+
+The check `shared-local-docker.md` asks for. `<co>` = `$WORK_COMPANY` lowercased; postgres is found by this lookup, never a guessed name.
+
+```bash
+pg=$(docker ps --format '{{.Names}}' | rg -- '-postgres-1$')   # LDE: lde-<id>-postgres-1; 0 or >1 hits → stop and ask
+docker exec "$pg" psql -U myuser -d postgres -At -c \
+  "select pid, datname, application_name, state, now()-xact_start, left(query,80)
+   from pg_stat_activity where pid <> pg_backend_pid() and datname is not null"
+ps -axo pid,etime,command | rg -i 'pg_dump|pg_restore|psql|docker (exec|run|compose)' | rg -v rg
+```
+
+- **A full `pnpm start` is heavy** and touches every container: say so first, run once, on failure read the log instead of retrying.
+- **A stopped container whose network is gone** (`docker start` → `network … not found`; `compose up -d` alone keeps the old network): after the check, `docker inspect <c> --format '{{range .Mounts}}{{.Type}} {{.Name}}{{"\n"}}{{end}}'` (data on a named volume = safe), then `docker compose -p <project label> up -d --no-deps --force-recreate <service>`.
+- **`docker build` failing on `Lockfile failed supply-chain policy check` is not flaky**: don't rebuild (~17 min each); report the package and rule from the policy line with the recovery move (pin or bump), retry only after the lockfile changed. Say the ~17 min cost before any rebuild.
+
+## Dependency source
+
+**No `node_modules` in the worktree** (`test -d node_modules` fails): don't probe installed paths (35712b0e, 4dc917ba, 66a8b616). Dependency source: `ls -d <main checkout>/node_modules/.pnpm/<pkg>@*/node_modules/<pkg>` (main checkout = parent of `git rev-parse --git-common-dir`), version from the branch's `pnpm-lock.yaml`; or `npm pack <pkg>@<ver>` into the scratchpad and apply the repo's `patches/<pkg>@<ver>.patch`. Built output of workspace packages (`packages/api-sdk/lib-esm`, `dist`) exists only in the main checkout: `rg --no-ignore -n '<symbol>' <main>/packages/<pkg>/lib-esm`, and say in the verdict "from main checkout, may differ from the PR commit".
+
 ## Reading and seeding the local database
 
 - **The Mac has no `psql`.** Find the container first, `pg=$(docker ps --format '{{.Names}}' | rg -- '-postgres-1$')` (LDE names it `lde-<id>-postgres-1`; 0 or >1 hits → stop and ask, a3b4741f). Always `docker exec "$pg" psql -U myuser -d <db> -At -c "…"`, `create database` for a spec included.
@@ -42,7 +62,7 @@ Before `gh workflow run deploy-env.yml` / `redeploy-env.yml`: `gh run list --wor
 
 **At session start in any `~/Code/tree/wt-*` or tuios worktree, not when a skill misfires:**
 
-1. `test -d node_modules && test -d .husky/_` before the first commit (no install and no need to read dependency source from the worktree: see "No `node_modules` in the worktree" in `ops-traps.md`), else `pnpm install --config.confirmModulesPurge=false` (~40 s; guard denies the other forms). A missing `.husky/_` fails every commit on `husky.sh: No such file`; never `--no-verify`.
+1. `test -d node_modules && test -d .husky/_` before the first commit (no install and no need to read dependency source from the worktree: see "Dependency source" above), else `pnpm install --config.confirmModulesPurge=false` (~40 s; guard denies the other forms). A missing `.husky/_` fails every commit on `husky.sh: No such file`; never `--no-verify`.
 2. `g-pr` missing from the skill list (the team's `pr` would run instead) or a needed `.env` missing → `place-work-skills <worktree>` (no-op outside work repos), then `bash <worktree>/.claude/skills/worktree-dev/scripts/copy-env-from-main.sh` (copies only missing `.env` files, never prints them). Never fall back to the team's same-purpose skill. `/g-pr*` still "Unknown command" → `/exit`, `claude --continue`.
 3. **Built workspace packages.** `ERR_MODULE_NOT_FOUND` / `Cannot find package '@<org>/<pkg>'` in vitest (also before a `*.db.spec.ts` in `apps/api`), or `Failed to resolve import "./generated-async"` (async-API SDK) → build that package's nx target in the background (`pnpm exec nx run <project>:ts:check`, 3–6 min); `pnpm install` doesn't fix it. `apps/ui` component tests need several: one `pnpm exec nx run-many --target=build --projects=<a>,<b>,…`. Stacked worktrees and `apps/ui`: right after `workctl`, `pnpm exec nx run <api project>:ts:check` in the background (the `apps/api` nx project has no `deps:build` target, `Cannot find configuration for task …:deps`; it builds the 21 dependency tasks, ~30 s warm, 3–6 min cold; 6275465f). Run `vitest` in `apps/api` as `rtk proxy pnpm exec vitest run <file>` and only after the nx build finished: a red run during a parallel nx build is a race on `dist`, rerun alone before debugging (6275465f, bc1106ab). A spec that never ran is "nie uruchomiony", not green. Stale variant: a built `lib` lacking a new export fails on the symbol; before a local e2e run build what CI builds (the e2e profile's nx target, ~25 min, background).
 4. **`playwright.env.json`** missing (`Failed to find .rc file`) in an older worktree → `cp -c <main checkout>/<path> <worktree>/<path>`, without printing it.

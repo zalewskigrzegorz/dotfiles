@@ -81,16 +81,12 @@ Single-source-of-truth folders at repo root hold the agent config. `chezmoi appl
 | Folder | Lives in repo as | Pushed to | Rendered by |
 | --- | --- | --- | --- |
 | Skills | `agent-skills/<name>/SKILL.md` | `~/.claude/skills/` | `run_onchange_after_30-agent-skills-sync.sh.tmpl` (rsync) |
-| Rules (global) | `agent-rules/<name>.md` (+ frontmatter) | `~/.claude/CLAUDE.md` (only `alwaysApply: true`) | `run_onchange_after_31-agent-rules-sync.sh.tmpl` |
+| Rules | `agent-rules/<name>.md` (`alwaysApply: true`), `agent-rules/scoped/<name>.md` (`paths:`) | `~/.claude/CLAUDE.md`, `~/.claude/rules/` | `run_onchange_after_31-agent-rules-sync.sh.tmpl` |
 | MCP servers (global) | `agent-mcp/mcp-servers.json.tmpl` | Claude user-scope via `claude mcp add` | `run_onchange_after_32-agent-mcp-sync.sh.tmpl` |
 
 Project-scoped configs are not touched: `<repo>/CLAUDE.md`, `<repo>/.mcp.json` stay per-project.
 
-Add or change shared content, then run `chezmoi apply`. For an ad-hoc skill resync without other chezmoi changes:
-
-```bash
-sync-agent-skills
-```
+Add or change shared content, then run `sync` (`chezmoi apply` with the 1Password session the private overlay needs). Skills only reach `~/.claude/skills` through stage 30, which also places the private and work-scoped skills; don't rsync `agent-skills/` by hand.
 
 See `docs/agents-sync.md` for details (adding a new skill/rule/MCP server, secrets via 1Password, troubleshooting).
 

@@ -1,5 +1,5 @@
 ---
-description: Fill in Greg's daily standup on Slack — gather work-only activity since the last standup (PRs, monorepo commits, meetings, memory), confirm interactively, draft terse bullets, and send to the standup bot DM with his own user token (no "Sent using Claude" footer). Explicit-invoke command.
+description: Fill in Greg's daily standup on Slack — gather work-only activity since the last standup (PRs, monorepo commits, meetings, memory), confirm interactively, draft terse bullets, and send to the standup bot DM with his own user token (no "Sent using Claude" footer). Run it only when Greg asks for his standup.
 ---
 
 # /g-standup

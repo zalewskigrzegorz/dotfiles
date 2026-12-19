@@ -1,6 +1,7 @@
 ---
 description: Add field definitions to existing research outline.
 allowed-tools: Bash, Read, Write, Glob, WebSearch, Task, AskUserQuestion
+disable-model-invocation: true
 ---
 
 # Research Add Fields - Supplement Research Fields

@@ -1,19 +1,12 @@
 ---
 name: greg-voice
-description: |
-  Rewrite outward-facing text into Greg's own voice (casual, point-first, just
-  the meat) and strip AI tells in the SAME pass. The single voice gate for
-  anything another human reads: PR titles/bodies, review comments, replies to
-  reviewers, issues, release notes, Slack messages, replies, status updates,
-  recaps. Run it whenever prose is about to be posted, sent or handed over;
-  Greg should never have to ask. Also on "napisz to po mojemu", "podsumuj to na
-  slacka", "skróć to", "luźniej", "dosadnie", "tylko konkrety", "just the
-  meat", "casual style", "shorten this", or a draft that reads long or stiff.
-  Also e-mails to outside companies and strangers (dealer, bank, urząd,
-  notariusz, kancelaria, sąd, leasing, ubezpieczyciel, kontrahent,
-  sprzedawca; "mail do dealera", "odpisz firmie", "napisz do urzędu", "mail do
-  kancelarii") in the polite Pan/Pani/Państwo register. Never run `humanizer`
-  before or after it.
+description: >-
+  The single voice gate for text another human reads (PR titles and bodies,
+  review comments, Slack, issues, recaps, mail to companies and urzędy in the
+  Pan/Pani register): rewrite it into Greg's casual, point-first voice and strip
+  AI tells in one pass. Run it unasked before anything is posted or sent; also
+  on "napisz to po mojemu", "skróć to", "luźniej". Never together with
+  humanizer.
 license: MIT
 compatibility: claude-code opencode
 allowed-tools:
@@ -182,6 +175,18 @@ still reads synthetic). Overridden by the voice: **em dashes** (keep natural
 pauses), **vary length / no fragments** (short bursts and one-word reactions
 are his), **remove emojis** (keep `:D`, `XD`, `:)`, `:pray:` where they fit).
 Everything else applies.
+
+## What the text may say
+
+Part of every pass (the `external-output-voice` rule).
+
+- **Only his facts and asks.** A mail or message in Greg's name (a mail draft he reads first in chat, a `g-slack` draft, a mail to a notary, court, office or firm) carries no acceptance, offer or promise he did not state (a price, an action he'd take): make it a question to him or leave it out. Unknown facts stay unknown ("nie wiem, czy…"). "Zapytaj X czy …" is a question with no recommendation he did not give; facts you checked go on their own line above the draft.
+- **Customer-facing text** (status page, customer mail, banner) promises only what the source marks public or Greg said. An internal note is not a promise: cut our inferences ("nobody needs to reset anything") or label them `propozycja` (805e0816). "Uprość, bez technicznych detali" swaps jargon for plain words, it doesn't delete facts: every sentence telling the reader to act stays.
+- **A team announcement states no company plan he did not give** ("before lde becomes our default"): a question to him or cut (bb7f0a72).
+- **A request to another team: one thread, one message per ask** ("za dużo informacji! 1 wątek na support i osobne wiadomości", fba8a1cf). The top-level is one sentence on what it is about; each ask is its own thread message opening with what we ask for. Greg owns only the tasks he named; everything else is a request to the reader, and unclear ownership is asked before drafting. Things he attaches himself (screenshot, link) are not mentioned.
+- **Work done with an agent is "I"**; "we" only when he speaks for the team.
+- **A review comment about a finding** gives the effect for a user and one ask; function names and mechanism stay in the verdict to Greg. **A comment with measurements**: the conclusion first, one line per fix with one number, no mechanism.
+- **Telling someone to trace an email**: sender address + subject + timestamp window, never our internal SES `Message-ID` ("id mu przecież nic nie da").
 
 ## Process
 

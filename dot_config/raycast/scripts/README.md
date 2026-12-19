@@ -2,16 +2,15 @@
 
 ## Installation
 
-1. Open Raycast.
-2. Go to **Raycast Settings** → **Extensions** → **Script Commands**.
-3. Click **Add Script Directory**.
-4. Select `~/Code/Labs/shortcuts`.
+Nothing to click: `run_after_35-raycast-scripts-compat.sh.tmpl` runs on every
+chezmoi apply, symlinks each script listed in its loop from
+`~/.config/raycast/scripts` into `~/Code/Labs/shortcuts`, and sets that directory
+as Raycast's only script directory (`scriptCommandsDirectories`). Symlinks, not
+copies, so an edit to a rendered script reaches Raycast without re-running the
+hook. It also deletes the old `~/raycast/script-commands` mirror.
 
-The dotfiles compatibility hook copies rendered scripts from
-`~/.config/raycast/scripts` into `~/Code/Labs/shortcuts` on every chezmoi apply,
-and keeps Raycast configured to use that directory. It also refreshes legacy
-copies in `~/raycast/script-commands` and
-`~/raycast/script-commands/commands/dotfiles`.
+A new script needs both its `executable_<name>` source here and a line in that
+loop; without the line Raycast never sees it.
 
 Scripts that need the work project root are rendered by chezmoi templates from
 the same 1Password-backed pieces used by the Nushell `WORK_PROJECT_DIR`
@@ -21,10 +20,11 @@ expression: `WORKSPACE_DIR`, `WORK_COMPANY`, and `WORK_MAIN_PROJECT`.
 
 - `clearGithubNotification.sh` - mark GitHub notifications as read.
 - `create-new-branch.sh` - update `main` and create a typed branch in the work project.
-- `navi-cheatsheets-nu.nu` - search Navi cheatsheets from Raycast.
-- `resolve-email-alias.sh` - map `maksim009+<tag>@gmail.com` to `<tag>@zinsoft.bulc.club` (argument or clipboard).
+- `read-claude.sh` - speak the focused tuios pane's last Claude answer (`bin/read-claude`, ElevenLabs); run again to stop.
+- `resolve-email-alias.sh` - map a `+tag` Gmail alias to the same tag at the forwarding domain (argument or clipboard).
 - `run-e2e-on-github.sh` - trigger GitHub E2E by toggling the `run_e2e` label.
 - `send-to-rak.sh` - send the clipboard image to the Rak Premium WhatsApp group (`bin/wa-meme`). On the iPhone use WhatsApp in the normal share sheet.
+- `send-to-wife.sh` - send the clipboard (text, URL, image) to the wife's Discord channel with an optional note (`wife-send`).
 
 ## MCP on macOS (Raycast, no repo)
 

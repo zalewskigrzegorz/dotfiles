@@ -1,5 +1,6 @@
 ---
 description: Save the current Claude Code session into MemPalace. Idempotent — won't dupe.
+disable-model-invocation: true
 ---
 
 # /save — archive this session into MemPalace

@@ -88,11 +88,6 @@ def "work repo-info" []: nothing -> record {
     }
 }
 
-# Worktree path: ~/Code/tree/wt-<repo>/<branch>.
-def "work worktree-path" [repo: string, branch: string]: nothing -> path {
-    $env.HOME | path join "Code" "tree" $"wt-($repo)" $branch
-}
-
 # bazgroly dir for the current repo.
 def "work bazgroly-path" []: nothing -> path {
     let in_repo = ((do { ^git rev-parse --show-toplevel } | complete | get exit_code) == 0)
@@ -177,55 +172,6 @@ def "work _apply-layout" [session: string, cwd: path]: nothing -> nothing {
     # lost while reedline starts.
     let r = (do { ^tuios new-window $label -s $session --workspace $ws --cwd $cwd --no-focus -- nu -e claude } | complete)
     if $r.exit_code == 0 { do { ^tuios set-workspace-name -s $session $ws $label } | complete | ignore }
-}
-
-# Path where a branch is already checked out (any worktree), "" if none.
-# Git refuses to check a branch out twice, so create must defer to open when set.
-def "work _checkout-path" [repo_root: path, branch: string]: nothing -> string {
-    let r = (do { ^git -C $repo_root worktree list --porcelain } | complete)
-    if $r.exit_code != 0 { return "" }
-    mut path = ""
-    mut found = ""
-    for line in ($r.stdout | lines) {
-        if ($line | str starts-with "worktree ") { $path = ($line | str replace "worktree " "") }
-        if ($line | str starts-with "branch ") {
-            if (($line | str replace "branch refs/heads/" "") == $branch) { $found = $path }
-        }
-    }
-    $found
-}
-
-# Seed a fresh worktree with untracked env files + node_modules from the parent
-# checkout. git worktrees carry only tracked files, so a new tree has no `.env`
-# and no deps. We clone them via APFS clonefile (`cp -c`: instant, no extra disk,
-# preserves pnpm symlinks) at the same relative paths — handles monorepos (nested
-# node_modules / .env) automatically. Uses git's own ignore list so ONLY env +
-# node_modules are touched, nothing else. Best-effort: never fails the create.
-def "work _seed-untracked" [parent: path, wt_path: path]: nothing -> nothing {
-    let r = (do { ^git -C $parent ls-files --others --ignored --exclude-standard --directory } | complete)
-    if $r.exit_code != 0 { return }
-    let entries = (
-        $r.stdout | lines
-        | where { |e|
-            let rel = ($e | str trim --right --char "/")
-            let base = ($rel | path basename)
-            $base == "node_modules" or $base == ".env" or ($base | str starts-with ".env.") or ($rel | str ends-with ".husky/_")
-        }
-    )
-    if ($entries | is-empty) { return }
-    mut copied = 0
-    for e in $entries {
-        let rel = ($e | str trim --right --char "/")
-        let src = ($parent | path join $rel)
-        let dst = ($wt_path | path join $rel)
-        if not ($src | path exists) { continue }
-        if ($dst | path exists) { continue }
-        mkdir ($dst | path dirname)
-        let c = (do { ^cp -cR $src $dst } | complete)
-        if $c.exit_code != 0 { do { ^cp -R $src $dst } | complete | ignore }
-        $copied += 1
-    }
-    if $copied > 0 { print -e $"🌱 seeded ($copied) untracked path\(s\) \(env + node_modules)" }
 }
 
 # `work new` is a THIN WRAPPER over `workctl` (scriptc/workctl.ts).

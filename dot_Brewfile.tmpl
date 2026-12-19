@@ -7,7 +7,6 @@
 {{- $setapp = . -}}
 {{- end -}}
 tap "oven-sh/bun"
-tap "modem-dev/tap"
 tap "furkankly/tap"
 
 brew "agent-browser"
@@ -51,7 +50,6 @@ brew "just"
 brew "lazydocker"
 brew "lazygit"
 brew "lnav"
-brew "lua"
 brew "mise"
 # mupdf, ocrmypdf, poppler, qpdf, tesseract-lang: pdf-form-pl and Skaner reads
 # (pdftoppm, OCR, merging scans).
@@ -121,9 +119,6 @@ brew "postgresql@14"
 
 {{ if eq .chezmoi.os "darwin" -}}
 tap "crmne/tap"
-tap "mickamy/tap"
-tap "nikitabobko/tap"
-tap "nnnkkk7/tap"
 tap "timrogers/tap"
 tap "vimma-browser/tap"
 tap "zalewskigrzegorz/tap"
@@ -132,15 +127,14 @@ brew "flock"      # macOS lacks flock; on Linux it ships with system util-linux
 brew "choose-gui" # native floating fuzzy picker — bin/dygma-cheats --choose
 brew "colima"     # macOS Docker VM runtime; Linux runs Docker natively (no colima)
 brew "concord"    # Discord TUI client, no Discord app on this Mac
-brew "fswatch"
 brew "gnu-sed"
-brew "nowplaying-cli"
-brew "nss"
+brew "mas"        # Mac App Store CLI
 brew "pam-reattach"
 brew "pngpaste"
 brew "spotify_player"
 brew "switchaudio-osx"
 brew "timrogers/tap/litra"
+brew "xcodegen"   # Xcode projects from project.yml
 
 {{ if eq $profile "workstation" -}}
 brew "libpq"
@@ -171,7 +165,7 @@ cask "zalewskigrzegorz/tap/gzyms" # the menu bar (own app, ~/Code/personal/gzyms
 cask "iina"
 cask "insomnia"
 cask "insta360-link-controller"
-cask "karabiner-elements" # caps lock: tap = ctrl+space (tuios), hold = ctrl+opt+g (Gzyms)
+cask "karabiner-elements" # built-in keyboard: caps tap = ctrl+cmd+l (Gzyms leader), hold = ctrl+cmd+/ (Wooshy); right opt tap = ctrl+space (tuios)
 cask "kindavim"
 cask "music-decoy"
 cask "mutedeck"
@@ -182,6 +176,8 @@ cask "openlogi" # MX Ergo S (Bolt): wheel tilt → back/forward, replaced Logi O
 cask "rapidapi"
 cask "raspberry-pi-imager"
 cask "raycast"
+cask "raycast-agents"
+cask "readdle-spark" # Spark mail; the `spark` CLI (skill use-spark) talks to it
 cask "sf-symbols"
 # slack: MDM-installed (root:admin), see the bitwarden note above.
 cask "crmne/tap/spotifast" # Rust Spotify client, replaced the Electron app (battery drain); needs own Spotify dev app Client ID, stored in its keychain

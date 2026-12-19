@@ -12,9 +12,10 @@
 # Same pattern as run_onchange_after_30 does for agent-skills/.
 #
 # No --delete: ~/bin also holds a few binaries that never came from this repo,
-# and blowing them away is not this script's job.
+# and blowing them away is not this script's job. A script deleted from bin/
+# therefore stays in ~/bin until its name goes on RETIRED below.
 #
-# fingerprint: {{ output "bash" "-c" (printf "cd %q && find bin -type f -print0 2>/dev/null | sort -z | xargs -0 sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1" .chezmoi.sourceDir) }}
+# fingerprint: {{ output "bash" "-c" (printf "cd %q && find bin -type f ! -path '*/__pycache__/*' ! -name '*.ll' -print0 2>/dev/null | sort -z | xargs -0 sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1" .chezmoi.sourceDir) }}
 set -euo pipefail
 
 # chezmoi runs hooks with a minimal PATH; Debian ships no rsync, the lab's comes from linuxbrew.
@@ -30,11 +31,31 @@ fi
 
 mkdir -p "$TARGET_BIN"
 
-# Excludes mirror the per-path bin/ entries that were already in .chezmoiignore:
-# these are built and executed straight out of the source dir, so a copy in
-# ~/bin is either stale or useless.
+# Excludes: temp-watch is built and executed straight out of the source dir;
+# tests/ run from the checkout; __pycache__/ and *.ll (scriptc's LLVM IR) are
+# build droppings. A copy of any of them in ~/bin is stale or useless.
 rsync -a \
   --exclude 'temp-watch' \
+  --exclude 'tests/' \
+  --exclude '__pycache__/' \
+  --exclude '*.ll' \
   "$SOURCE_BIN"/ "$TARGET_BIN"/
+
+# Names this repo once put in ~/bin (or that slipped in before the excludes
+# above). Add a name here in the same commit that deletes bin/<name>.
+RETIRED=(
+  __pycache__ tests agent-monitors agent-monitors.ll pr-watch-open.ll workctl.ll
+  cwq herdr-focus-waiting herdr-peek homey-cap hyprmac-config install-agent-skills-tools
+  mocha-neon-reload nc-dump office-ac-mode office-ac-temp office-co2 office-light
+  office-rekup-boost pr-state recheck-lite sketchybar-diag sketchybar-display-listener
+  sketchybar-patched sketchybar-restart sketchybar-watchdog sketchybar-why
+  sync-agent-skills weekly-project-update
+)
+for name in "${RETIRED[@]}"; do
+  if [[ -e "${TARGET_BIN}/${name}" ]]; then
+    rm -rf "${TARGET_BIN:?}/${name}"
+    echo "bin sync: removed retired ${TARGET_BIN}/${name}"
+  fi
+done
 
 echo "bin sync: $(find "$TARGET_BIN" -maxdepth 1 -type f -perm -u+x | wc -l | tr -d ' ') executable(s) in ${TARGET_BIN}."

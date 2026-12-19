@@ -1,45 +1,23 @@
 #!/usr/bin/env bash
+# Load the me.greg.environment LaunchAgent: it sets the XDG base dirs in launchd
+# so GUI apps read ~/.config too (env.nu sets them for shells).
+#
+# The plist is a managed file (private_Library/LaunchAgents/me.greg.environment.plist.tmpl),
+# so every apply puts it back if it goes missing. This script used to write it
+# from a heredoc with a raw `&&` in the XML: plutil rejects that, `launchctl load`
+# skipped it with exit 0, and launchctl getenv XDG_CONFIG_HOME stayed empty.
+#
+# plist: {{ include "private_Library/LaunchAgents/me.greg.environment.plist.tmpl" | sha256sum }}
 set -euo pipefail
 
 {{ if eq .chezmoi.os "darwin" -}}
-plist_dir="$HOME/Library/LaunchAgents"
-plist_file="$plist_dir/me.greg.environment.plist"
+label="me.greg.environment"
+plist_file="$HOME/Library/LaunchAgents/${label}.plist"
 
-mkdir -p "$plist_dir"
-
-cat > "$plist_file" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-"http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>me.greg.environment</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>/bin/sh</string>
-        <string>-c</string>
-        <string>
-            launchctl setenv XDG_CONFIG_HOME "$HOME/.config" &&
-            launchctl setenv XDG_CACHE_HOME "$HOME/.cache" &&
-            launchctl setenv XDG_DATA_HOME "$HOME/.local/share" &&
-            launchctl setenv XDG_STATE_HOME "$HOME/.local/state" &&
-            launchctl setenv XDG_RUNTIME_DIR "$HOME/.local/run" &&
-            launchctl setenv XDG_BIN_HOME "$HOME/.local/bin"
-        </string>
-    </array>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>ServiceIPC</key>
-    <false/>
-</dict>
-</plist>
-PLIST
-
-if launchctl list | grep -q "me.greg.environment"; then
-  launchctl unload "$plist_file" || true
-fi
-launchctl load "$plist_file"
+plutil -lint -s "$plist_file"
+launchctl bootout "gui/$(id -u)/${label}" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$plist_file"
+echo "[ok] ${label} bootstrapped"
 {{ else -}}
 exit 0
 {{ end -}}

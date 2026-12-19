@@ -7,3 +7,23 @@
 .config/nushell/autoload/zz-herdr-tui-wrappers.nu
 .config/nushell/autoload/zz-tuios-tui-wrappers.nu
 .config/nvim/lua/plugins/herdr-nvim.lua
+# AeroSpace, SketchyBar and HyprMac leftovers (OmniWM + Gzyms now)
+.config/aerospace
+.config/sketchybar
+.config/launchd/com.greg.aerospace-watchdog.plist
+.config/launchd/com.greg.hyprmac-bar.plist
+.config/launchd/com.greg.sketchybar-display.plist
+.config/launchd/com.greg.sketchybar-watch.plist
+.local/share/sketchybar_lua
+Library/Fonts/sketchybar-app-font.ttf
+Library/Application Support/HyprMac
+Code/Labs/shortcuts/restart-aerospace.sh
+# Targets of sources deleted in the 2026-12-19 audit
+.cocoindex_code
+.config/flipperdevices.com
+.config/jetbrains
+.config/mocha-neon/palette.lua
+.config/raycast/scripts/tina-listen.sh
+.config/streamdeck/homey-token
+.config/streamdeck/homey-id
+.local/state/dotfiles/secrets/weekly-slack-board-update.nu

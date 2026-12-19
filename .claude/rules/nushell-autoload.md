@@ -4,8 +4,9 @@ paths:
   - "bin/**/*.nu"
 ---
 
-# Nushell autoload gotchas (`dot_config/nushell/autoload/`, nu 0.115.1)
+# Nushell autoload gotchas (`dot_config/nushell/autoload/`, nu 0.117.0)
 
+- **`nu -c` loads no autoload files**: from Bash, `nu -c 'source ~/.config/nushell/autoload/<file>.nu; <fn> …'` (`which <fn>` is empty without the `source`).
 - **`$nu.home-path` does not exist** — use `$env.HOME`.
 - **`mktemp -d -t <name>` needs an `-XXXXXX` suffix**, e.g. `mktemp -d -t "firefly-import-XXXXXX"`.
 - **`print $"...(ansi green)..."` parses the parenthesised call**, so a stray parenthesis in the literal breaks the whole string.

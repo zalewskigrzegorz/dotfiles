@@ -71,5 +71,4 @@ Target: 4.5:1 contrast for normal text, 3:1 for large text / UI components.
 ## Screenshot inventory
 
 Stored under `~/Code/personal/bazgroly/dotfiles/screenshots/mocha-neon-<app>.png`.
-Re-shoot whenever an app's palette changes — used as visual diff for drift audit
-(`docs/mocha-neon-tier1-audit.md`).
+Re-shoot whenever an app's palette changes — used as visual diff for drift audits.

@@ -33,8 +33,14 @@ Another agent's `chezmoi apply` holds it. One `ps -axo pid,etime,command | rg '[
 
 ## Skills
 
-- **Renaming or retiring:** `rg` the old name across the repo and fix every hit outside `legacy/`. Add it to `RETIRED=(…)` in stage 30 in the commit that deletes its `agent-skills/` dir: `--delete` cleans `~/.claude/skills`, but a copy in a repo's `.claude/skills/` stays without it.
-- **Work skills reach the monorepo only through `bin/place-work-skills`**, never a hand copy.
+Stage 30 splits `agent-skills/`: global → `rsync --delete` into `~/.claude/skills/`; project-scoped (`WORK_SKILLS` from `bin/place-work-skills --list`, `DOTFILES_SKILLS`, `HOMELAB_SKILLS`) → `<repo>/.claude/skills/` plus a `/.claude/skills/<name>/` line in the repo's `.git/info/exclude`, and removed from the global dir. A work skill in `<work-repo>/.claude/skills/` is intended; a copy also in `~/.claude/skills/` is the bug (2026-09-08: eight `g-pr*` loaded twice; hand-deleting the project copies was undone by the next sync, one `bin/sync` fixed it).
+
+- **Renaming or retiring:** `rg` the old name across the repo and fix every hit. Add it to `RETIRED=(…)` in stage 30 in the commit that deletes its `agent-skills/` dir: `--delete` cleans `~/.claude/skills`, but a copy in a repo's `.claude/skills/` stays without it.
+- **Work skills reach the monorepo only through `bin/place-work-skills`**, never a hand copy. A skill for one repo belongs in a bucket, not the global set.
+- **Duplicate in the picker** → `bin/sync` first; check `comm -12 <(ls ~/.claude/skills | sort) <(ls <repo>/.claude/skills | sort)` is empty. Never hand-delete from `<repo>/.claude/skills/` (take the skill out of its bucket) and never hand-edit its lines in `.git/info/exclude` (stage 30 owns them).
+- **Collision with a team-tracked skill → rename yours.** A global and a repo-local skill with the same `name:` both load and `bin/sync` can't fix it; the team's file needs a PR, so rename the global one (team `deslop` → Greg's `g-deslop`), update every reference, `bin/sync`. Compare `name:`, not dir names.
+- **Not from `agent-skills/`, so `--delete` leaves them:** `synced/` (Claude Code's account-synced skills), `collie-walky-talky/` (Collie) and every dir with `.upstream-sha` (`run_after_30-upstream-skills.sh`: third-party skills from upstream main, downloaded only when the SHA moves). A third-party skill without local edits goes into its `UPSTREAM`, not `agent-skills/`.
+- **`use-spark` has no `metadata.version`:** Spark Desktop reinstalls its own `use-spark` over ours when that version is older than its bundled skill (2026-12-17); without it Spark leaves the folder alone. Connecting Claude Code in Spark → Settings → AI Agents installs Spark's copy again; put ours back with `rsync -a --delete ~/Code/dotfiles/agent-skills/use-spark/ ~/.claude/skills/use-spark/` (stage 30 only reruns when `agent-skills/` changes).
 
 ## Before writing "X puts Y first on PATH"
 

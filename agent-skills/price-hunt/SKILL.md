@@ -24,3 +24,7 @@ Allegro (filter "Nowe" unless used is fine) → eBay (shipping shown at checkout
 ## Report
 
 One table: shop, offer (link), total, brutto/netto, source, delivery time, condition; cheapest first, baseline row marked. One line under it: the cheapest real option and the saving. Never add to cart or pay.
+
+## Presenting a comparison
+
+A comparison across shops or quantities (per-unit cost, shipping or duty steps) is one `Artifact`: chart plus table with a marginal-cost column; chat gets one verdict line and the link, opened in a background tab (cb43fc0b).

@@ -1,10 +1,6 @@
 {
   "trustedtaps": [
-    "felixkratz/formulae",
     "furkankly/tap",
-    "keith/formulae",
-    "modem-dev/tap",
-    "nikitabobko/tap",
     "oven-sh/bun",
     "timescam/tap",
     "timrogers/tap"
@@ -13,7 +9,6 @@
     "furkankly/tap/zoetrope",
     "hashicorp/tap/nomad",
     "hashicorp/tap/terraform",
-    "hashicorp/tap/vault",
-    "keith/formulae/reminders-cli"
+    "hashicorp/tap/vault"
   ]
 }

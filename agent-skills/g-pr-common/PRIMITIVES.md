@@ -137,7 +137,6 @@ rationales, tuicr drafts) passes `greg-voice` before Greg sees it.
 ```bash
 SCRIPTS="${G_PR_REVIEW_SCRIPTS:-$(git rev-parse --show-toplevel)/.claude/skills/g-pr-review/scripts}"
 [[ -d "$SCRIPTS" ]] || SCRIPTS="$HOME/.claude/skills/g-pr-review/scripts"
-[[ -d "$SCRIPTS" ]] || SCRIPTS="$HOME/.cursor/skills/g-pr-review/scripts"
 [[ -d "$SCRIPTS" ]] || echo "g-pr-review scripts not found → place-work-skills $(git rev-parse --show-toplevel)"
 ```
 

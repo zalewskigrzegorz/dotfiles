@@ -6,7 +6,7 @@ paths:
   - "run_after_34-collie.sh"
 ---
 
-# tuios config and helper scripts (0.11.1)
+# tuios config and helper scripts (0.13.3)
 
 ## Layout
 

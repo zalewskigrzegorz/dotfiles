@@ -8,7 +8,7 @@ When to use each design sub-skill.
 |-------|---------|-----------|
 | brand | Brand identity, voice, assets | SKILL.md + 10 references + 3 scripts |
 | design-system | Token architecture, specs | SKILL.md + 7 references + 2 scripts |
-| ui-styling | Component implementation | SKILL.md + 7 references + 2 scripts |
+| hallmark | Web pages and UI implementation (the `hallmark` skill, upstream nutlope/hallmark) | skill |
 | logo-design | AI logo generation (55 styles, 30 palettes) | SKILL.md + 4 references + 2 scripts |
 | cip-design | Corporate Identity Program (50 deliverables) | SKILL.md + 3 references + 3 scripts |
 | slides | HTML presentations with Chart.js | SKILL.md + 4 references |
@@ -38,9 +38,9 @@ When to use each design sub-skill.
 - Document state and variants
 
 ### Implementation Tasks
-**→ ui-styling**
+**→ hallmark**
 
-- Add shadcn/ui components
+- Build pages and components
 - Style with Tailwind classes
 - Implement dark mode
 - Create responsive layouts
@@ -94,10 +94,10 @@ When to use each design sub-skill.
 |----------|-------|
 | "What color should this be?" | brand |
 | "How do I create a token for X?" | design-system |
-| "How do I build a button component?" | ui-styling |
+| "How do I build a button component?" | hallmark |
 | "Is this on-brand?" | brand |
 | "Should I use a CSS variable here?" | design-system |
-| "How do I add dark mode?" | ui-styling |
+| "How do I add dark mode?" | hallmark |
 | "Create a logo for my brand" | logo-design |
 | "Generate business card mockups" | cip-design |
 | "Create a pitch deck" | slides |
@@ -121,7 +121,7 @@ When to use each design sub-skill.
 2. design-system → Create tokens
    - Primitive, semantic, component
 
-3. ui-styling → Implement
+3. hallmark → Implement
    - Configure Tailwind, add components
 ```
 
@@ -134,7 +134,7 @@ When to use each design sub-skill.
 2. design-system → Formalize tokens
    - Create three-layer architecture
 
-3. ui-styling → Update code
+3. hallmark → Update code
    - Replace hardcoded values
 ```
 
@@ -144,7 +144,7 @@ When to use each design sub-skill.
 1. design-system → Reference specs
    - Button states, sizes, variants
 
-2. ui-styling → Implement
+2. hallmark → Implement
    - Build with shadcn/ui + Tailwind
 ```
 
@@ -155,7 +155,7 @@ brand
     ↓ (colors, typography)
 design-system
     ↓ (tokens, specs)
-ui-styling
+hallmark
     ↓ (components)
 Application Code
 ```
@@ -184,7 +184,7 @@ npx shadcn@latest add button card input
 Use **all eight** when:
 - Complete brand package from scratch (logo → CIP → presentation)
 
-Use **brand + design-system + ui-styling** when:
+Use **brand + design-system + hallmark** when:
 - Design system setup and implementation
 
 Use **logo-design + cip-design** when:
@@ -202,6 +202,6 @@ Use **icon-design + design-system** when:
 Use **brand + design-system** when:
 - Defining design language without implementation
 
-Use **design-system + ui-styling** when:
+Use **design-system + hallmark** when:
 - Implementing existing brand in code
 - Building component library

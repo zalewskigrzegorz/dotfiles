@@ -1,15 +1,11 @@
 ---
 name: g-slack
-description: |
-  The single gate for sending ANYTHING to Slack on Greg's behalf (post, reply,
-  DM, thread). Voices the text through greg-voice and sends it AS GREG with his
-  user token (no footer), never the claude.ai Slack MCP (it stamps "*Sent
-  using* @Claude"). Trigger on "odpowiedz na slacku", "napisz na slacka",
-  "wyślij na slacka", "odpisz w wątku", "napisz do <person> na slacku", "reply
-  on slack", "send this to <channel>", "post in the thread", "co odpisać", "co odpowiedzieć", "co mam napisać", a
-  pasted Slack thread link, or any Slack
-  message about to leave the machine. NOT for bot-style automation (PR bumps
-  via g-pr-bump, scheduled notifications, daily briefs): those keep the footer.
+description: >-
+  The only way to send anything to Slack as Greg (post, reply, DM, thread):
+  voiced through greg-voice, sent with his user token, never the claude.ai Slack
+  MCP. Use on "odpisz na slacku", "napisz do <osoba> na slacku", "co odpisać",
+  "reply on slack", or a pasted Slack link. Not for bot-style automation
+  (g-pr-bump, briefs).
 license: MIT
 compatibility: claude-code
 allowed-tools:
@@ -22,7 +18,8 @@ allowed-tools:
 
 # /g-slack — send to Slack as Greg
 
-Draft → **greg-voice** → confirm → send **as Greg** with his user token.
+Draft → **greg-voice** → confirm → send **as Greg** with his user token, never
+through the claude.ai Slack MCP (it stamps "*Sent using* @Claude").
 Reads go through the Slack MCP. Which messages are Greg's vs automation: the
 "Slack — send through g-slack" part of `external-output-voice.md` (his reply,
 opinion or decision → here; a mechanical ping → automation, footer fine).
@@ -63,7 +60,8 @@ Ambiguous → ask.
   language first, don't draft in English by default.
 - "Zgłoś autorowi / do teamu, który to zakommitował": map the author to a team
   first. Greg's own team → one line to the author, no "zgłoszenie" header.
-  Another team → the one-thread request flow from `external-output-voice.md`.
+  Another team → the one-thread request flow in `greg-voice` ("A request to
+  another team").
 
 ## 2. Read the context
 

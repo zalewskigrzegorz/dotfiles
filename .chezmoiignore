@@ -3,10 +3,7 @@
 LICENSE
 README.md
 CLAUDE.md
-brew/**
 docs/**
-legacy/**
-logs/**
 backups/**
 backups
 scripts/**
@@ -53,6 +50,9 @@ raycast-extensions/spam/dist/**
 .config/zed/prompts/**
 .config/lnav/**
 .config/atuin/atuin-receipt.json
+# Stream Deck ProfilesV3 tarballs taken before MCP edits: gitignored, they carry tokens.
+.config/streamdeck/backups
+.config/streamdeck/backups/**
 
 {{- $profile := "workstation" -}}
 {{- with (index . "profile") -}}
@@ -60,7 +60,6 @@ raycast-extensions/spam/dist/**
 {{- end }}
 {{ if eq $profile "homelab" -}}
 # The homelab is headless: apply only CLI/shell config.
-.config/flipperdevices.com/**
 .config/ghostty/**
 .config/gzyms/**
 .config/launchd/com.greg.temp-watch.plist

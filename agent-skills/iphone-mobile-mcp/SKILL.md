@@ -1,6 +1,12 @@
 ---
 name: iphone-mobile-mcp
-description: Drive Greg's iPhone over USB through the mobile-mcp MCP (mobilecli): what works (tap, swipe, type, long-press) and what does not (drag), the dialogs on the phone and the Mac, autolock, the phone vanishing from MCP, home-screen layout without drag. Use on "iphone", "telefon", "ułóż ekrany", "ekran główny", "porządki na telefonie", "mobile-mcp", or any task that clicks through the iPhone.
+description: >-
+  Drive Greg's iPhone over USB through the mobile-mcp MCP (mobilecli): what
+  works (tap, swipe, type, long-press) and what does not (drag), the dialogs on
+  the phone and the Mac, autolock, the phone vanishing from MCP, home-screen
+  layout without drag. Use on "iphone", "telefon", "ułóż ekrany", "ekran
+  główny", "porządki na telefonie", "mobile-mcp", or any task that clicks
+  through the iPhone.
 ---
 
 # iPhone through mobile-mcp

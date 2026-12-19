@@ -1,7 +1,7 @@
 # ~/Code/dotfiles/dot_config/mocha-neon/palette.sh
 # Mocha Neon palette — bash source-able exports.
 # Source: `. ~/.config/mocha-neon/palette.sh`
-# Hex values stay in sync with palette.lua manually (single SOT principle).
+# Source of truth for the palette hex values (docs/mocha-neon-palette.md documents them).
 
 export MN_CRUST="#11111B"
 export MN_MANTLE="#181825"

@@ -23,13 +23,20 @@ mkdir -p ~/.agents/skills && cp -r skills/debugging ~/.agents/skills/mcp-debugge
 mkdir -p ~/.copilot/skills && cp -r skills/debugging ~/.copilot/skills/mcp-debugger
 ```
 
+**pi coding agent**: the published npm package is a pi package that ships this skill, so
+`pi install npm:@debugmcp/mcp-debugger` installs it and registers the server with pi's built-in
+MCP support (pi 0.99 or later).
+
+**From the npm package** (any harness that can point at a skills directory): the package ships
+this directory at `node_modules/@debugmcp/mcp-debugger/skills/debugging` — no clone needed.
+
 **Any other agent**: paste the contents of `SKILL.md` into your system prompt or rules file (e.g. `.cursorrules`, Cline custom instructions), and keep the `references/` files reachable so the agent can read the per-language guides on demand.
 
 ## Contents
 
 - `SKILL.md` — entry point: when to debug, golden path, root-cause discipline, attach recipes, current limitations
-- `references/python.md`, `javascript.md`, `ruby.md`, `rust.md`, `go.md`, `java.md`, `dotnet.md` — per-language prerequisites, quickstarts, quirks, troubleshooting
+- `references/python.md`, `javascript.md`, `ruby.md`, `rust.md`, `go.md`, `java.md`, `dotnet.md`, `cpp.md`, `cobol.md`, `dart.md` — per-language prerequisites, quickstarts, quirks, troubleshooting
 
 ## Keeping it honest
 
-The skill states current limitations (per-language output-capture gaps, no breakpoint listing yet) with issue links. If you hit a behavior the skill doesn't describe, please [open an issue](https://github.com/debugmcp/mcp-debugger/issues) — the skill is maintained against real agent transcripts.
+The skill states current limitations plainly (e.g. adapter-specific `pause_execution` support, Ruby attach stdout). If you hit a behavior the skill doesn't describe, please [open an issue](https://github.com/debugmcp/mcp-debugger/issues) — the skill is maintained against real agent transcripts.

@@ -1,5 +1,5 @@
 ---
-description: Sweep Greg's mailbox — verify pending unsubscribes, classify noise senders, then unsubscribe / block via Spark, bulc.club and agent-browser. Explicit-invoke command; nothing runs without a confirmation popup.
+description: Sweep Greg's mailbox — verify pending unsubscribes, classify noise senders, then unsubscribe / block via Spark, bulc.club and agent-browser. Run it only when Greg asks for a sweep; nothing runs without a confirmation popup.
 ---
 
 # inbox-sweep
@@ -29,7 +29,7 @@ Defensive `jq`: version is `version` (not `schema`); `blocked[]`/`unsubscribed[]
 
 ## 0. Verify the last run
 
-For each action past `verify_after`: `spark search "<brand>" --in maksim009@gmail.com` for mail after the action date. None → `verified: true`. Still arriving → escalate one rung (polite unsubscribe → bulc `/ba/` → bulc `/bd/` → `spark contact-action blockDomain`), shown in the plan popup.
+For each action past `verify_after`: `spark search "<brand>" --in <gmail>` (`<gmail>` = the personal Gmail account as `spark accounts` lists it) for mail after the action date. None → `verified: true`. Still arriving → escalate one rung (polite unsubscribe → bulc `/ba/` → bulc `/bd/` → `spark contact-action blockDomain`), shown in the plan popup.
 
 ## 1. Scan
 

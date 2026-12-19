@@ -30,8 +30,8 @@ fi
 f="${CREW_FILE:-$root/$group/crew.tsv}"
 mkdir -p "$(dirname "$f")" && touch "$f" || exit 2
 
-# One GraphQL call per worker: bin/pr-state wants a PR number and knows neither the author nor who spoke last,
-# and work-pr classify needs a second call for the threads. parent: the PR of a fork lives upstream.
+# One GraphQL call per worker: it also needs the author and who spoke last, and work-pr classify
+# needs a second call for the threads. parent: the PR of a fork lives upstream.
 pr_query='query($owner:String!,$name:String!,$b:String!){viewer{login} repository(owner:$owner,name:$name){...R parent{...R}}}
 fragment R on Repository{
  open:pullRequests(headRefName:$b,states:OPEN,first:1,orderBy:{field:CREATED_AT,direction:DESC}){nodes{state author{login} body reviewDecision mergeStateStatus

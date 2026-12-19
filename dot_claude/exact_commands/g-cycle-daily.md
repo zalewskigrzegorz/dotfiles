@@ -1,6 +1,7 @@
 ---
 description: Draft and post the daily Shape Up cycle summary to the cycle's Slack channel (what landed, what's in flight, next milestone) in the requester's format, as Greg through g-slack. Explicit-invoke command.
 argument-hint: "[cycle name] [--since YYYY-MM-DDTHH:MM:SSZ]"
+disable-model-invocation: true
 ---
 
 # /g-cycle-daily

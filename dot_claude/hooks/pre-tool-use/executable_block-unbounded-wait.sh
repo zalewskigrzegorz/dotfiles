@@ -15,6 +15,6 @@ CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null ||
 printf '%s' "$CMD" | grep -qE '(^|[;&|({[:space:]])(until|while)[[:space:]]' || exit 0
 printf '%s' "$CMD" | grep -qE '(^|[^[:alnum:]_-])sleep[[:space:]]+[0-9$]' || exit 0
 printf '%s' "$CMD" | grep -qE '(^|[;&|({[:space:]])timeout[[:space:]]|(^|[^[:alnum:]_])seq[[:space:]]|for[[:space:]]+\(\(|\$\(\(|\[[[:space:]]+"?\$\{?[a-zA-Z_]+\}?"?[[:space:]]+-(lt|le)[[:space:]]|\+\+[[:space:]]*<' && exit 0
-REASON="Unbounded wait loop (until/while + sleep, no timeout or counter). Use the Monitor tool with an until-loop, or wrap it: timeout 600 sh -c '…'. For CI: bin/gh-run-wait <workflow>, timeout 1800 gh run watch <id> --exit-status, or gh pr checks <n> --watch (run_in_background)."
+REASON="Unbounded wait loop (until/while + sleep, no timeout or counter). Use the Monitor tool with an until-loop, or wrap it: timeout 600 sh -c '…'. For CI: gh-run-wait <workflow> --sha <sha>, timeout 1800 gh run watch <id> --exit-status, or gh-pr-checks-wait <n> (run_in_background). Waiting for a human ends the turn instead (zsh-bash-tool.md)."
 jq -n --arg r "$REASON" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
 exit 0
