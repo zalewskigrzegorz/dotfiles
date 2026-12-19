@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      20
+// @version      22
 // @description  Every photo and video the local AI judge (bin/photos-judge on the Mac) calls junk goes to the album "do-usuniecia"; after 30 days there it moves to the Photos bin (60 more days to restore). Take a photo out of the album to keep it. Needs Google Photos Toolkit (GPTK).
-// @match        https://photos.google.com/u/1/*
+// @match        https://photos.google.com/*
 // @grant        unsafeWindow
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -98,8 +98,9 @@ const purge = async (api, utils) => {
 };
 
 const run = async (force) => {
-  // Greg's personal library is account /u/1/; /u/0/ is the work account (the @match keeps it out too).
-  if (!location.pathname.startsWith('/u/1/')) return;
+  // Greg's personal library is account /u/0/ (maksim009); /u/1/ is the work account (the @match keeps it out too).
+  // Personal account is at root /, work account at /u/1/
+  if (location.pathname.startsWith('/u/1/')) return;
   // A full scan takes longer than a visit lasts: it saves where it got to after every page
   // (scanAt, a taken-date cursor) and the next visit goes on from there.
   if (GM_getValue('scan') !== SCAN) GM_setValue('scanAt', null), GM_setValue('scan', SCAN), GM_setValue('scanDone', false);
