@@ -75,7 +75,7 @@ restart yourself. The new pane has no `respond` (step 4 again).
 | Group | Window | Repos |
 |---|---|---|
 | `work` | `ORCH <company>` | every repo under the work monorepo's parent dir (`dirname $WORK_MONOREPO_DIR`) and their worktrees; work items with no repo (Slack, standup, review requests) |
-| `gzyms` | `ORCH gzyms` | `gzyms`, `gzyms-site`, `gzyms-claude-plugin`, `homebrew-tap`, `HyprMac`, `zalewskigrzegorz`, open-source contributions |
+| `gzyms` | `ORCH gzyms` | `gzyms`, `gzyms-site`, `gzyms-claude-plugin`, `homebrew-tap`, `zalewskigrzegorz`, open-source contributions |
 | `home` | `ORCH home` | `dotfiles`, `home-lab`, `Labs/homeassistant-config`, session `Wintermute`; private items with no repo (mail, shopping, Firefly, documents) |
 
 `bazgroly` belongs to no group. `orch-group <path>` / `--session <name>`

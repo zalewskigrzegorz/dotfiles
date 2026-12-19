@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install + (re)load the com.greg.pr-watch LaunchAgent: polls GitHub every 60 s
-# via bin/pr-watch and pushes the SketchyBar pr_watch chip. Mac-only. Self-
+# via bin/pr-watch (PR caches in ~/.cache, alerts via `gzyms notify`). Mac-only. Self-
 # contained (emits the plist inline) so `chezmoi apply` reproduces it on a fresh
 # machine — mirrors run_onchange_after_20's approach.
 #

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 {{- if eq .chezmoi.os "darwin" }}
 # macOS system defaults captured from NeuroMancer on 2026-10-19, so a fresh Mac
-# gets the same Dock, menu bar and Finder behaviour, plus sketchybar as a brew
-# service (it replaces the hidden menu bar), no colima at login (bin/docker
-# starts it on demand) and the Docker CLI plugin links. Edit a value here and the run_onchange
+# gets the same Dock, menu bar and Finder behaviour (the hidden menu bar is
+# replaced by Gzyms), no colima at login (bin/docker starts it on demand) and the Docker CLI plugin links. Edit a value here and the run_onchange
 # hash re-applies it.
 set -eu
 
@@ -15,12 +14,13 @@ defaults write com.apple.dock orientation -string right
 defaults write com.apple.dock show-recents -bool false
 defaults write com.apple.dock launchanim -bool false
 defaults write com.apple.dock minimize-to-application -bool false
-# Window manager (HyprMac): keep Spaces in a fixed order and don't group windows in Mission Control.
+# Window manager: keep Spaces in a fixed order and don't group windows in Mission Control.
 defaults write com.apple.dock mru-spaces -bool false
 defaults write com.apple.dock expose-group-apps -bool false
-defaults write com.apple.spaces spans-displays -bool true
+# OmniWM needs "Displays have separate Spaces" on (spans-displays false).
+defaults write com.apple.spaces spans-displays -bool false
 
-# Menu bar hidden for sketchybar, also in full screen.
+# Menu bar hidden for Gzyms, also in full screen.
 defaults write NSGlobalDomain _HIHideMenuBar -bool true
 defaults write NSGlobalDomain AppleMenuBarVisibleInFullscreen -bool false
 defaults write NSGlobalDomain NSAutomaticWindowAnimationsEnabled -bool false
@@ -72,7 +72,6 @@ defaults write mo.com.sleeplessmind.Wooshy targetsColor -string gsFlamboyantFuch
 killall Dock Finder SystemUIServer 2>/dev/null || true
 
 # The bar is Gzyms since 2026-10-30 (LaunchAgent dev.gzyms, ~/Code/personal/gzyms/scripts/install-dev.sh).
-# SketchyBar stays installed as a manual fallback (`brew services start sketchybar`) but is not started here.
 
 # Docker CLI ignores brew's plugin dir, so `docker compose` is "unknown command" without these links.
 mkdir -p "$HOME/.docker/cli-plugins"

@@ -84,7 +84,7 @@ Obsidian in that mode.
 
 ## Remotes that don't work
 
-**Window-manager hotkeys (AeroSpace, retired 2026-10-25 for HyprMac, which has no CLI to exec from).** Bindings like `ctrl-alt-right = 'exec-and-forget curl …'` were added
+**Window-manager hotkeys (AeroSpace, retired 2026-10-25; the WM is now OmniWM, which has a CLI, `omniwmctl`).** Bindings like `ctrl-alt-right = 'exec-and-forget curl …'` were added
 on 2026-07-30, applied, reloaded — and never fired. They were removed rather than left as
 dead config. Before retrying, establish which half is broken: whether macOS eats the combo
 (`ctrl-→` is Mission Control's desktop switcher) and whether `exec-and-forget` reached the

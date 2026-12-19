@@ -65,11 +65,7 @@ Steps 1–3 happen on the old Mac, the rest on the new one.
     `PATH` (stage 34 handles it for collie). `up` fails with "requires mentioning all
     non-default flags" → `up --accept-routes`. `status --json | jq .BackendState`
     says whether a login is needed.
-17. **Sketchybar** is sized for the 5K (looks like 2560 × 1440) and the 3440 × 1440
-    ultrawide. On the laptop screen alone (3024 × 1964, about 1512 pt wide) the items
-    overflow and the front-app label covers the CPU widget. Hiding items there is not
-    wanted: the bar has to stay usable without monitors, so it needs a laptop layout.
-18. **Google Drive first, Finder favorites second.** Brewfile installs the app; launch
+17. **Google Drive first, Finder favorites second.** Brewfile installs the app; launch
     it, sign in with the same Google account (the `GoogleDrive-<account>` path is in
     favorites, CleanShot and agent rules), allow the File Provider extension. Then copy
     `~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.FavoriteItems.sfl4`

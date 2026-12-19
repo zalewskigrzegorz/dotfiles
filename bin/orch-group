@@ -33,7 +33,7 @@ roots() { # group -> colon-separated roots
   case "$1" in
     work) [ -n "${WORK_MONOREPO_DIR:-}" ] && dirname "$WORK_MONOREPO_DIR" ;;
     gzyms) local p="$HOME/Code/personal"
-      printf '%s' "$p/gzyms:$p/gzyms-site:$p/gzyms-claude-plugin:$p/homebrew-tap:$p/HyprMac:$p/zalewskigrzegorz" ;;
+      printf '%s' "$p/gzyms:$p/gzyms-site:$p/gzyms-claude-plugin:$p/homebrew-tap:$p/zalewskigrzegorz" ;;
     home) printf '%s' "$HOME/Code/dotfiles:$HOME/Code/home-lab:$HOME/Code/Labs/homeassistant-config" ;;
   esac
 }

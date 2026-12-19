@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""omniwm-config — write Greg's HyprMac/AeroSpace layout into OmniWM's settings.luau.
+"""omniwm-config — write Greg's window layout (hotkeys, workspaces, app pins) into OmniWM's settings.luau.
 
 OmniWM's schema is strict (a missing key rejects the whole file), so this never builds the file from
 scratch: it reads the one OmniWM wrote, changes our keys and writes it back. OmniWM live-reloads on
@@ -16,8 +16,6 @@ booleans, nested tables, keys sorted, 4-space indent); the header and trailer li
   omniwm-config --dry-run    print the merged file, change nothing
   omniwm-config --self-test  Luau read/write round-trip check
 """
-import importlib.machinery
-import importlib.util
 import os
 import re
 import shutil
@@ -28,18 +26,41 @@ import uuid
 LIVE = os.path.expanduser("~/.config/omniwm/settings.luau")
 PORTED = os.path.expanduser("~/.local/state/omniwm/ported")  # set after the first write
 
-# Reuse hyprmac-config's pins, floats and workspace numbers so both WMs read one list.
-_loader = importlib.machinery.SourceFileLoader("hyprmac_config", os.path.join(os.path.dirname(os.path.realpath(__file__)), "hyprmac-config"))
-_spec = importlib.util.spec_from_loader("hyprmac_config", _loader)
-hm = importlib.util.module_from_spec(_spec)
-_loader.exec_module(hm)
+# Key N = workspace N, names as in aerospace. Dell 1-5 (left hand): its deep blacks keep text sharp
+# for chat and code. Ultrawide 6-9 (right hand, browsers from 6): media, meetings, manual testing.
+# Laptop 0: helper screen, shared in calls.
+WS = dict(chat=1, term=2, code=3, misc=4, notes=5, web=6, media=7, test=8, mail=9, mac=10)
+
+PINS = {  # aerospace on-window-detected rules by bundle ID; some apps are not installed right now
+    "chat": ["com.tinyspeck.slackmacgap", "com.hnc.Discord", "net.whatsapp.WhatsApp",
+             "net.coldx.App-for-WhatsApp-setapp", "com.apple.MobileSMS", "com.apple.FaceTime"],
+    "term": ["com.mitchellh.ghostty", "com.apple.Terminal", "com.googlecode.iterm2", "net.kovidgoyal.kitty"],
+    "code": ["com.microsoft.VSCode", "dev.zed.Zed", "com.jetbrains.datagrip", "com.sql-studio.app",
+             "com.docker.docker", "com.ScooterSoftware.BeyondCompare"],
+    "notes": ["md.obsidian", "notion.id", "com.apple.Notes", "com.apple.reminders"],
+    "web": ["dev.vimma.browser", "ai.perplexity.comet", "com.apple.Safari", "app.zen-browser.zen"],
+    "test": ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "com.insomnia.app",
+             "com.luckymarmot.Paw", "com.proxyman.NSProxy-setapp"],
+    "mail": ["com.readdle.SparkDesktop", "com.apple.mail", "com.apple.iCal", "com.cron.electron",
+             "com.flexibits.fantastical2.mac", "info.eurocomp.Timing-setapp"],
+    "media": ["rocks.spotifast.Spotifast","com.colliderli.iina", "com.apple.Music", "com.apple.garageband10",
+              "com.apple.iMovieApp"],
+    "misc": ["com.apple.ActivityMonitor", "com.elgato.StreamDeck", "com.macpaw.CleanMyMac-setapp",
+             "com.google.drivefs", "com.google.drivefs.shortcuts.docs", "com.google.drivefs.shortcuts.sheets",
+             "com.google.drivefs.shortcuts.slides", "com.insta360.linkcontroller", "com.apple.Keynote",
+             "com.apple.Numbers", "com.apple.Pages", "com.adriangranados.wifiexplorer-setapp",
+             "org.upscayl.Upscayl"],
+    "mac": ["com.dygmalab.bazecor"],
+}
+# aerospace `layout floating` by app; its title rules (PiP, Slack huddle) are in merge()'s title_rules.
+FLOAT = ["co.boomvision.boom-setapp", "com.getcleanshot.app-setapp", "mo.com.sleeplessmind.kindaVim"]
 
 # Monitor roles: Dell = Main (1-5), C34 = Secondary (6-9), laptop = Tertiary (0). Unplugged → the
 # next connected display takes the role, so the laptop alone becomes Main.
 RANKING = ["DELL U3225QE", "C34H89x", "Built-in Retina Display"]
 ROLE = {**{n: "main" for n in range(1, 6)}, **{n: "secondary" for n in range(6, 10)}, 10: "tertiary"}
 
-L = "Left Control"  # HyprMac's Hypr key
+L = "Left Control"  # the WM modifier
 binds = {}
 
 
@@ -54,7 +75,7 @@ for n in range(1, 11):
     key = str(n % 10)
     bind(f"{L}+{key}", f"switchWorkspace.{n - 1}")
     bind(f"{L}+Shift+{key}", f"moveToWorkspace.{n - 1}")
-# Dwindle resize; ,/. are the vertical pair as in HyprMac
+# Dwindle resize; -/= are the horizontal pair, ,/. the vertical one
 bind(f"{L}+Minus", "resizeShrink.horizontal")
 bind(f"{L}+Equal", "resizeGrow.horizontal")
 bind(f"{L}+Comma", "resizeShrink.vertical")
@@ -112,16 +133,16 @@ def merge(cfg):
         print("brak akcji w settings.luau (skrót pominięty):", m, file=sys.stderr)
 
     g = cfg["general"]
-    g["defaultLayoutType"] = "dwindle"  # BSP like HyprMac; Niri one chord away (toggleWorkspaceLayout)
+    g["defaultLayoutType"] = "dwindle"  # BSP tiling; Niri one chord away (toggleWorkspaceLayout)
     g["hotkeysEnabled"] = True
     g["ipcEnabled"] = True  # omniwmctl, for checks now and the Gzyms workspace widget later
-    cfg["focus"]["followsWindowToMonitor"] = True  # Ctrl+Shift+digit follows the window, as HyprMac did
+    cfg["focus"]["followsWindowToMonitor"] = True  # Ctrl+Shift+digit follows the window
     g["workspaceAutoBackAndForth"] = False  # off: Ctrl+digit of the current workspace jumping back confused Greg (2026-11-20)
     # Cmd+Tab switches windows of every workspace, most recent first like macOS; Option+Tab stays free
     cfg["windowSwitcher"].update(enabled=True, commandTab="allWorkspaces", optionTab="disabled", order="lastUsed")
     cfg["gaps"]["size"] = 8.0
     # top is measured from the physical edge minus the menu bar: 40 on the bar-less externals (36pt
-    # Gzyms bar + 4), 40 - 32 = 8 on the laptop with its notch bar, as HyprMac's per-monitor values.
+    # Gzyms bar + 4), 40 - 32 = 8 on the laptop with its notch bar.
     cfg["gaps"]["outer"] = {"left": 8.0, "right": 8.0, "top": 40.0, "bottom": 8.0}
     # A lone window and Ctrl+F use the fullscreen frame; without outer gaps it slid under the Gzyms bar.
     cfg["gaps"]["fullscreenUsesOuterGaps"] = True
@@ -134,7 +155,7 @@ def merge(cfg):
     cfg["monitors"] = {"ranking": [{"name": n} for n in RANKING]}
 
     by_name = {w["name"]: w for w in cfg.get("workspaces") or []}
-    names = {n: name for name, n in hm.WS.items()}
+    names = {n: name for name, n in WS.items()}
     cfg["workspaces"] = [{
         "displayName": names[n],
         "id": by_name.get(str(n), {}).get("id") or str(uuid.uuid4()).upper(),
@@ -146,13 +167,13 @@ def merge(cfg):
     # Our rules by bundle ID; an existing plain rule for that app (OmniWM's min-size defaults) is
     # extended in place so its minWidth/minHeight stay.
     ours = {}
-    for ws, ids in hm.PINS.items():
+    for ws, ids in PINS.items():
         for b in ids:
-            ours[b] = {"assignToWorkspace": str(hm.WS[ws])}
-    for b in hm.FLOAT:
+            ours[b] = {"assignToWorkspace": str(WS[ws])}
+    for b in FLOAT:
         ours[b] = {"layout": "float"}
-    ours["com.dygmalab.bazecor"] = {"layout": "float", "assignToWorkspace": str(hm.WS["mac"])}
-    # From aerospace, title rules HyprMac had no way to express; they go first.
+    ours["com.dygmalab.bazecor"] = {"layout": "float", "assignToWorkspace": str(WS["mac"])}
+    # Title rules from aerospace; they go first.
     title_rules = [
         {"bundleId": "", "titleRegex": "^Picture in Picture$", "layout": "float"},
         # shortcut: title pattern guessed, never seen live; check the window title during a huddle.

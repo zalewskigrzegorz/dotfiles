@@ -79,7 +79,6 @@
       "Bash(ps -Ao *)",
       "Bash(ioreg -r *)",
       "Bash(pkill *)",
-      "Bash(sketchybar *)",
       "Bash(chezmoi verify*)",
       "Bash(chezmoi state*)",
       "Bash(chezmoi status*)",

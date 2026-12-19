@@ -22,7 +22,7 @@ paths:
   14px still applies (selectors change).
 - **Reload:** `config.toml` reloads live (`:source`); CSS and `user.js` need ⌘Q
   and a reopen.
-- **Tab chords are `cmd+alt+←/→`**: plain Ctrl belongs to HyprMac. Mouse tilt
+- **Tab chords are `cmd+alt+←/→`**: plain Ctrl belongs to OmniWM. Mouse tilt
   is Logi Options+ "Scroll left/right", remapped to Back/Forward by hand.
   Options+ settings are not in dotfiles; the cask's app opens with
   `open-here -a logioptionsplus`.

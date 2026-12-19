@@ -2,15 +2,13 @@
 # ~/Code/dotfiles/bin/mocha-neon-reload
 # One-command reload for the whole Mocha Neon stack.
 #
-# Touches every surface that depends on chezmoi-synced sources, in order:
+# Touches every surface that depends on chezmoi-synced sources:
 #   1. chezmoi apply       — propagate source → live
-#   2. sketchybar-restart  — clean watcher + bar restart
-#   3. report status       — summary of what got refreshed
 #
-# HyprMac needs no step: it watches its own config.json (bin/hyprmac-config writes it).
+# OmniWM needs no step: it live-reloads ~/.config/omniwm/settings.luau (bin/omniwm-config writes it).
 #
-# Idempotent. Safe to run repeatedly. Skips steps gracefully when a tool
-# isn't installed or the related daemon isn't running.
+# Idempotent. Safe to run repeatedly. Skips gracefully when chezmoi
+# isn't installed.
 
 set -uo pipefail
 
@@ -38,30 +36,5 @@ if command -v chezmoi >/dev/null 2>&1; then
 else
   skip "chezmoi not on PATH"
 fi
-
-# 2. sketchybar (Darwin only)
-step "sketchybar"
-if [ "$(uname -s)" = "Darwin" ] && command -v sketchybar >/dev/null 2>&1; then
-  if [ -x "$HOME/Code/dotfiles/bin/sketchybar-restart" ]; then
-    "$HOME/Code/dotfiles/bin/sketchybar-restart" >/dev/null 2>&1 && ok "restarted via bin/sketchybar-restart" || err "restart failed"
-  else
-    sketchybar --reload >/dev/null 2>&1 && ok "reloaded (no restart helper)" || err "reload failed"
-  fi
-else
-  skip "sketchybar not available (not Darwin or not installed)"
-fi
-
-# 3. status summary
-step "summary"
-printf "  ${MAUVE}▸${N} sketchybar widgets:\n"
-# widgets.claude_sessions and notif_preview were deleted in f3fae4c; probing for
-# them reported "(missing)" on every reload, which teaches you to skip the probe.
-for n in apple front_app widgets.battery widgets.cpu; do
-  if /opt/homebrew/bin/sketchybar --query "$n" >/dev/null 2>&1; then
-    ok "$n"
-  else
-    err "$n  (missing)"
-  fi
-done 2>/dev/null
 
 printf "\n${MAUVE}done.${N} reopen any nu shells / Claude Code instances to pick up\nstarship + statusline changes (the running processes keep their old env).\n"

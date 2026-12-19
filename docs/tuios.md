@@ -11,7 +11,7 @@ docs: <https://tuios.dev/docs>; the same guide for agents ships in the binary
 tuios is the only multiplexer on Mac and lab. tmux was removed 2026-08-18
 (`git tag pre-herdr` / branch `pre-herdr-backup` still reach that state); herdr went with
 the switch to tuios and lives only in git history. There is **no herdr shim**: every script
-calls `tuios` directly. `claude-agent-presence` (sketchybar chip, `bin/claude-agent-*`,
+calls `tuios` directly. `claude-agent-presence` (the old menu bar chip, `bin/claude-agent-*`,
 `tmux-window-jump`) and the sesh family (`bin/sesh*`, `sesh.nu`, `dot_config/sesh`,
 `claude-focus-session`) stay decommissioned.
 

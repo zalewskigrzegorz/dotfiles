@@ -31,7 +31,7 @@ def os-restart [] {
         return
     }
     tuios restart-server
-    # A session with no windows is not restored (HyprMac, bazgroly); open the projects again.
+    # A session with no windows is not restored (bazgroly, for example); open the projects again.
     os-projects
     tuios
 }
@@ -51,7 +51,6 @@ def os-projects [] {
         ~/Code/dotfiles
         ~/Code/home-lab
         ~/Code/personal/bazgroly
-        ~/Code/personal/HyprMac
         ~/Code/personal/gzyms
     ]
     let open = (^tuios ls --json | from json | get name)

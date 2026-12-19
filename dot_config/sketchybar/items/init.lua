@@ -1,8 +1,0 @@
-require("items.apple")
-require("items.spaces")
-require("items.front_app")
-require("items.calendar")
-require("items.pr_watch")
-require("items.agent_monitors")
-require("items.widgets")
-require("items.compact")

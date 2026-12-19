@@ -1,6 +1,6 @@
 -- ~/Code/dotfiles/dot_config/mocha-neon/palette.lua
 -- Mocha Neon palette — Catppuccin Mocha with 11 bumped neon accents.
--- Source of truth. Importable from Lua (sketchybar, nvim, hammerspoon, etc.).
+-- Source of truth. Importable from Lua (nvim, hammerspoon, etc.).
 return {
   -- Surfaces (Catppuccin Mocha originals)
   crust    = "#11111B",

@@ -92,8 +92,8 @@ def "pr-alert sound" [events: record]: nothing -> string {
     $kinds | sort-by {|k| $PR_ALERT_PRIORITY | get $k } | first
 }
 
-# `gzyms notify` arguments, one list per event: with no SketchyBar running the
-# island shows the alert, so the sound never comes without something to see.
+# `gzyms notify` arguments, one list per event: the Gzyms island shows the
+# alert, so the sound never comes without something to see.
 def "pr-alert notify-args" [events: record]: nothing -> list<list<string>> {
     $events | items {|key, e|
         let pr = ($key | split row "#")

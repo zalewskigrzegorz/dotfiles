@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 # open-here <open args> — `open` for a window Greg must act on. Under aerospace it pulled the window
-# back onto the focused workspace; HyprMac switches to the app's workspace on activation instead,
-# so this is a passthrough that keeps the name the rules and scripts already use.
+# back onto the focused workspace. Now it is a passthrough that keeps the name the rules and
+# scripts already use.
 exec open "$@"

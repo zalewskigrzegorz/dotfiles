@@ -1,7 +1,7 @@
 # Mocha Neon glyph atlas
 
 Single source of truth for every nerd-font / unicode codepoint used across
-the Mocha Neon stack (statusline, sketchybar, starship, nu prompt).
+the Mocha Neon stack (statusline, starship, nu prompt).
 Pair with `docs/mocha-neon-palette.md` (which is the color SOT).
 
 When swapping a glyph: edit ALL referenced files in lockstep. The "Where used"
@@ -22,7 +22,6 @@ column is the punch list.
 |---|---|---|---|---|
 | Prefix-idle (Mocha Neon mascot) | `󱗃` | U+F15C3 | nf-md-unicorn-variant | `starship.toml` `[character]` success_symbol |
 | Prefix-active / service mode | `󱓈` | U+F14C8 | nf-md-skull-scan-outline | signature glyph (service-mode indicator) |
-| AI / claude-sessions | `󰧑` | U+F0675 | nf-md-creation | sketchybar `widgets/claude_sessions.lua` (icon) |
 
 ## Per-surface glyphs
 
@@ -33,42 +32,6 @@ column is the punch list.
 | `tool_seg` (tool-call counter) | `󰣖` | U+F08D6 | nf-md-hammer-wrench |
 | `comp_seg` (compaction counter) | `󰑨` | U+F0468 | nf-md-recycle |
 | `wait_seg` (waiting badge) | `󰂚` | U+F00A9 | nf-md-bell |
-
-### Sketchybar — workspace icons (`dot_config/sketchybar/items/spaces.lua`)
-
-| Workspace | Glyph | Codepoint | Nerd-font name |
-|---|---|---|---|
-| chat | `󰭻` | U+F0B7B | nf-md-chat |
-| web | `󰖟` | U+F059F | nf-md-web |
-| term | `󰆍` | U+F018D | nf-md-console-line |
-| code | `` | U+E796 | nf-dev-code_badge / similar |
-| media | `󰝚` | U+F075A | nf-md-music |
-| test | `󰙨` | U+F0668 | nf-md-test-tube |
-| misc | `󰉋` | U+F024B | nf-md-folder |
-| notes | `󰂺` | U+F00BA | nf-md-book-open-page-variant |
-| mail | `󰇮` | U+F01EE | nf-md-email |
-| mac | `󰍹` | U+F0379 | nf-md-monitor |
-
-### Sketchybar — claude_sessions widget
-
-| State | Glyph | Codepoint | Nerd-font name |
-|---|---|---|---|
-| Always | `󰧑` | U+F0675 | nf-md-creation (sparkle) |
-
-### Sketchybar — apple item (kindavim mode)
-
-Driven by `sketchybar-watcher` Go binary. State glyphs:
-
-| State | Glyph | Note |
-|---|---|---|
-| Default | `🦄` | unicorn emoji (rendered via Iosevka emoji fallback) |
-| Service mode | `💀` | skull emoji |
-| Vim N | `N` | letter — set by watcher in `main.go` |
-| Vim V | `V` | letter |
-| Vim C | `C` | letter |
-| Vim R | `R` | letter |
-
-(See `bin/sketchybar-watcher/main.go` ~line 434 for the switch.)
 
 ### Starship (`dot_config/starship/starship.toml`)
 

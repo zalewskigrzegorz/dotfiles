@@ -18,7 +18,7 @@ Personal dotfiles managed by [chezmoi](https://chezmoi.io). `chezmoi apply` must
 ├── dot_Brewfile.tmpl               # brew bundle source (templated by profile)
 ├── nushell-mcp.json.tmpl           # MCP servers for the nushell mcp integration
 ├── dot_claude/                     # → ~/.claude (settings, hooks, output-styles, statusline)
-├── dot_config/                     # → ~/.config (nushell, tuios, nvim, ghostty, sketchybar, ...)
+├── dot_config/                     # → ~/.config (nushell, tuios, nvim, ghostty, gzyms, ...)
 ├── private_dot_ssh/                # → ~/.ssh (0600, templated)
 ├── agent-plugins/plugins.json.tmpl # Claude Code plugin install list
 ├── agent-mcp/mcp-servers.json.tmpl # Claude Code MCP server list
@@ -50,9 +50,8 @@ Personal dotfiles managed by [chezmoi](https://chezmoi.io). `chezmoi apply` must
 | 05 | restore secrets from `private/` / 1Password (every apply) |
 | 10 | `brew bundle` against the rendered Brewfile |
 | 13 | Mac: Touch ID for `sudo` (`/etc/pam.d/sudo_local` + `pam_reattach`) |
-| 14 | Mac: defaults (Dock, hidden menu bar, Finder). The bar is Gzyms; SketchyBar not started since 2026-10-30 |
+| 14 | Mac: defaults (Dock, hidden menu bar, Finder). The bar is Gzyms |
 | 15 / 20 | Mac: nushell Application Support; XDG launch agent |
-| 16 | Mac: SbarLua + sketchybar-app-font (sketchybar's Lua config is empty without them) |
 | 25 | install Claude Code CLI |
 | 26 | Serena as a uv tool (user-scope MCP, fetches its own TS server); see `agent-rules/code-indexing-proactive.md` |
 | 27 | Mac: Plannotator binary (pinned, SLSA-verified); sharing off via `PLANNOTATOR_SHARE=disabled` in `env.nu.tmpl` |

@@ -7,7 +7,7 @@ no_update_check = true   # brew owns updates
 q_quits = true           # g-pr-review tells Greg "q" closes the split
 
 # Vim comment box: the default box saves on Ctrl-s and breaks lines on Ctrl-j,
-# and HyprMac's hyper key is left Ctrl (Ctrl-s = scratchpad, Ctrl-j = focus down).
+# and OmniWM's modifier is left Ctrl (Ctrl-s = scratchpad, Ctrl-j = focus down).
 # Vim mode saves with :w and breaks lines with Enter in insert mode.
 comment_vim = true
 

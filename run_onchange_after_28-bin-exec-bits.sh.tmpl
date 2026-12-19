@@ -34,7 +34,6 @@ mkdir -p "$TARGET_BIN"
 # these are built and executed straight out of the source dir, so a copy in
 # ~/bin is either stale or useless.
 rsync -a \
-  --exclude 'sketchybar-watcher/' \
   --exclude 'temp-watch' \
   "$SOURCE_BIN"/ "$TARGET_BIN"/
 

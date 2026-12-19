@@ -81,4 +81,4 @@ SK:Windows      A      S      D      F      G SK:Read reset talk      ∅      �
 ## Colors (Mocha Neon, owned in Bazecor)
 ESC=white · superkeys=mauve · letters=blue · symbols=cyan · modifiers=gold ·
 Control/Space/Tab/Enter=green · DEL/X/Bksp=red · screenshot=pink · layer-buttons=orange ·
-numbers=hyprmac-workspace · NoKey=black · Transparent(return)=red.
+numbers=omniwm-workspace · NoKey=black · Transparent(return)=red.

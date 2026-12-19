@@ -6,7 +6,7 @@
 # `claude` as its first message, so the agent starts already knowing the task.
 #
 # NOT called by bin/pr-watch-open any more — that lost its worktree/agent launch in
-# 100f667 and now only opens the browser (left) or gh-dash (right).
+# 100f667 and now only opens gh-dash (Gzyms gh-prs right click).
 #
 # Needs only `gh` and workpr.nu (`work-pr newest-checks`, sourced below: a script loads no autoload dirs).
 
@@ -100,7 +100,7 @@ def threads-section [threads: list] {
 }
 
 # The no-flag output, byte-for-byte what pr-brief printed before --intent existed.
-# bin/pr-watch-open and the sketchybar chip depend on it, so it stays frozen.
+# Kept frozen for anything that still runs pr-brief without --intent.
 def legacy-brief [pr: record, failed: list, threads: list] {
     print $"Pracujesz nad PR #($pr.number): ($pr.title)"
     print $pr.url

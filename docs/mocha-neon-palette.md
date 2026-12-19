@@ -43,8 +43,6 @@ loud. Formula: ≈30% accent over `base #1E1E2E`.
 | App | Config file | Tokens used | Hand-tuned? |
 |---|---|---|---|
 | statusline | `dot_claude/executable_statusline.sh` | mauve, pink, lavender, green, gold, peach, red, sky | hand |
-| sketchybar (Lua) | `dot_config/sketchybar/colors.lua` | all | hand |
-| sketchybar (Go watcher) | `bin/sketchybar-watcher/main.go` | all (mirrored from colors.lua) | hand |
 | starship | `dot_config/starship/starship.toml` | named palette via `[palettes.mocha-neon]` | imported |
 | nvim | `dot_config/nvim/lua/plugins/catppuccin.lua` | 11 overrides | imported |
 | ghostty | `dot_config/ghostty/config` | ANSI 0–15 + cursor + selection | hand |

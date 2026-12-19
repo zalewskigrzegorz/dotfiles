@@ -60,7 +60,7 @@
             ]
           },
           {
-            "description": "Ctrl+; = OmniWM retile (omniwmctl rule apply); does nothing unless OmniWM runs, so HyprMac's Retile All is gone while this rule is on",
+            "description": "Ctrl+; = OmniWM retile (omniwmctl rule apply); does nothing unless OmniWM runs",
             "manipulators": [
               {
                 "type": "basic",

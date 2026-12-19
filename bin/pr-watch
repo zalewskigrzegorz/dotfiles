@@ -30,8 +30,7 @@
 # workpr.nu (`work-pr classify` → action / actionable / rank / bucket), also used
 # by bin/prs and `work pr`, so the chip and the menu can never disagree. A nu
 # *script* loads no autoload dirs, so source it explicitly the way the gh-dash
-# `T` binding does. The vocabulary emitted here is unchanged — bin/pr-watch-open
-# case-matches on these exact strings.
+# `T` binding does. The vocabulary emitted here is unchanged.
 #
 # THIS SOURCE LINE IS LOAD-BEARING FOR THE CHIP. `source` demands a path that is
 # constant AT PARSE TIME (a `source` inside a runtime `if` scopes its defs to that

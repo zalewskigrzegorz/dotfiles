@@ -4,7 +4,7 @@ Everything here is already implemented in `templates/deck-template.html`. This f
 
 ## Palette
 
-Hexes are copied from `~/.config/mocha-neon/palette.sh` — the single source of truth for every Mocha Neon surface Greg owns (btop, zed, ghostty, superfile, obsidian, sketchybar…). If that file changes, this changes.
+Hexes are copied from `~/.config/mocha-neon/palette.sh` — the single source of truth for every Mocha Neon surface Greg owns (btop, zed, ghostty, superfile, obsidian…). If that file changes, this changes.
 
 | Token | Hex | Used for |
 |---|---|---|

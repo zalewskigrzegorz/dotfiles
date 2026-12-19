@@ -34,7 +34,7 @@ source $WORKPR_NU
 # ONE vocabulary everywhere. This table used to own seven states of its own and
 # tested reviewDecision BEFORE mergeable, while pr-watch tested CONFLICTING first
 # — so a conflicting PR with reviews outstanding read "changes req" here and
-# "conflict" on the SketchyBar chip. That is the drift the shared classifier
+# "conflict" on the PR chip. That is the drift the shared classifier
 # exists to kill, so prs now prints whatever `work-pr classify` says, including
 # the four states it never had (`conflict`, `run e2e`, `CI…`, `resolve`). There is
 # deliberately no compatibility flag: a `--vocabulary legacy` default would make
@@ -103,9 +103,9 @@ def main [
     }
 
     $classified | each { |c|
-        # Colours track the SketchyBar chip's families (bin/pr-watch-open C_*), so
-        # a state reads the same on the bar and in this table:
-        #   fix family (orange) → red · conflict (C_CONF) → light_red
+        # Colours follow the Mocha Neon action families the old SketchyBar PR chip
+        # used, so a state keeps the colour Greg learned there:
+        #   fix family (orange) → red · conflict (red) → light_red
         #   CI… (gold) → yellow_bold · resolve (sky) → cyan
         let action_colored = (match $c.action {
             "MERGE"        => $"(ansi green_bold)MERGE(ansi reset)",

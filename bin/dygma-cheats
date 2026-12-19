@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 HOME = os.path.expanduser("~")
-# launchers (HyprMac runCommand, Raycast) give a minimal PATH — ensure
+# launchers (Raycast, hotkey daemons) give a minimal PATH — ensure
 # choose / pbcopy / defaults are reachable.
 os.environ["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:" + os.environ.get("PATH", "")
 
@@ -213,38 +213,38 @@ def app_hotkeys():
     return canon, globals_
 
 
-def hyprmac_hotkeys():
-    """HyprMac keybinds (its config.json, merged by bin/hyprmac-config) → (canon_map, entries)."""
-    path = os.path.join(HOME, "Library/Application Support/HyprMac/config.json")
+def omniwm_hotkeys():
+    """OmniWM hotkeys (live settings.luau, merged by bin/omniwm-config) → (canon_map, entries)."""
     canon, entries = {}, []
     try:
-        binds = json.load(open(path)).get("keybinds") or []
+        import importlib.machinery
+        import importlib.util
+        # reuse omniwm-config's Luau parser and workspace names
+        loader = importlib.machinery.SourceFileLoader(
+            "omniwm_config", os.path.join(os.path.dirname(os.path.realpath(__file__)), "omniwm-config"))
+        om = importlib.util.module_from_spec(importlib.util.spec_from_loader("omniwm_config", loader))
+        loader.exec_module(om)
+        hotkeys = om.split(open(om.LIVE).read())[1].get("hotkeys") or []
     except Exception:
         return canon, entries
-    # Carbon virtual key codes for the keys bin/hyprmac-config binds
-    keys = {4: "H", 38: "J", 40: "K", 37: "L", 3: "F", 46: "M", 1: "S", 17: "T", 13: "W", 16: "Y",
-            32: "U", 15: "R", 8: "C", 44: "/", 27: "-", 24: "=", 48: "Tab", 49: "Space", 36: "Enter",
-            41: ";", 39: "'", 43: ",", 47: ".", 33: "[", 30: "]", 42: "\\",
-            18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0"}
-    # workspace numbers → the names bin/hyprmac-config keeps from aerospace
-    names = {1: "chat", 2: "term", 3: "code", 4: "misc", 5: "notes", 6: "web", 7: "media",
-             8: "test", 9: "mail", 10: "mac"}
-    for b in binds:
-        base = keys.get(b.get("keyCode"))
-        bits = b.get("modifiers", 0)
-        if not base or not b.get("action"):
-            continue
-        # Hypr is the left Control key, so hypr (1) and control (8) both read as Ctrl
-        mods = [m for bit, m in ((1, "Ctrl"), (8, "Ctrl"), (2, "Shift"), (4, "Opt"), (16, "Cmd")) if bits & bit]
-        name, arg = next(iter(b["action"].items()))
-        arg = arg.get("_0", arg.get("label", "")) if isinstance(arg, dict) else arg
-        if name in ("switchDesktop", "moveToDesktop", "moveToWorkspaceAndFollow"):
-            arg = names.get(arg, arg)
+    keys = {"Minus": "-", "Equal": "=", "Comma": ",", "Period": ".", "Semicolon": ";", "Quote": "'",
+            "Slash": "/", "Backslash": "\\", "Left Bracket": "[", "Right Bracket": "]", "Grave": "`",
+            "Return": "Enter", "Escape": "Esc", "Delete": "Bksp"}
+    mod_names = {"control": "Ctrl", "option": "Opt", "shift": "Shift", "command": "Cmd"}
+    names = {n - 1: name for name, n in om.WS.items()}  # switchWorkspace.0 = workspace 1
+    for h in hotkeys:
+        parts = [p.strip() for p in str(h.get("binding", "")).split("+")]
+        if len(parts) < 2 or not h.get("id"):
+            continue  # Unassigned / Default / a bare key
+        mods = [mod_names.get(p.lower().removeprefix("left ").removeprefix("right "), p) for p in parts[:-1]]
+        base = keys.get(parts[-1], parts[-1])
+        name, _, arg = h["id"].partition(".")
+        if name in ("switchWorkspace", "moveToWorkspace") and arg.isdigit():
+            arg = names.get(int(arg), arg)
         action = ("%s %s" % (name, arg)).strip()
         c = norm(mods, base)
-        pretty = "+".join(sorted(set(mods), key=lambda m: _ORDER.get(m, 9))) + "+" + base
-        canon.setdefault(c, "hyprmac · %s" % action)
-        entries.append(("hyprmac · %s" % action, pretty.replace("+", " "), "HyprMac (window mgmt)"))
+        canon.setdefault(c, "omniwm · %s" % action)
+        entries.append(("omniwm · %s" % action, c.replace("+", " "), "OmniWM (window mgmt)"))
     return canon, entries
 
 # ─── load newest Dygma export ─────────────────────────────────────────────────
@@ -328,8 +328,8 @@ def build_entries():
     km = [int(x) for x in raw["keymap.custom"].split()]
     lnames = {l["id"]: l["name"] for l in n["layers"]}
     apps, app_globals = app_hotkeys()
-    aero, aero_entries = hyprmac_hotkeys()
-    apps = {**aero, **apps}  # app hotkeys win label collisions over HyprMac
+    wm, wm_entries = omniwm_hotkeys()
+    apps = {**wm, **apps}  # app hotkeys win label collisions over OmniWM
     base = km[:80]  # Main layer — used to label physical positions
 
     entries = []  # (search_label, shortcut, where)
@@ -339,7 +339,7 @@ def build_entries():
     entries += VIMMA_ACTIONS        # Vimma browser prefix/leader bindings
     entries += TUIOS_ACTIONS        # tuios search keys
     if "--no-aero" not in sys.argv:
-        entries += aero_entries     # HyprMac window-manager bindings
+        entries += wm_entries       # OmniWM window-manager bindings
 
     # every modified key across layers
     for li in range(len(km) // 80):
@@ -370,7 +370,7 @@ def build_entries():
         ("vs autocomplete", "tap"): "autocomplete",
         ("Read reset talk", "tap"): "reset layers → base",
         ("Read reset talk", "2×tap"): "Slack channel/contact search (Raycast)",
-        ("Windows", "tap"): "HyprMac workspace overview", ("Windows", "hold"): "Wooshy (click UI by typing)",
+        ("Windows", "tap"): "Gzyms leader (ctrl+cmd+l)", ("Windows", "hold"): "Wooshy (click UI by typing)",
         ("leaders", "tap"): "kindaVim (ctrl+[)", ("leaders", "2×tap"): "ctrl+alt+g, gzyms keyboard mode (leader)",
         ("prefix opt", "tap"): "tuios prefix (ctrl+space)",
         ("prefix opt", "hold"): "read Claude's last answer aloud (Raycast ctrl+alt+r, again = stop)",
