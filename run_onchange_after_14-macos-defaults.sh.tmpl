@@ -46,8 +46,8 @@ defaults write com.lowtechguys.Clop mcpEnabled -bool true
 # One image per copy: accumulated clipboard images paste into Claude and Slack as several at once.
 defaults write com.lowtechguys.Clop copyConsecutiveClipboardImages -bool false
 
-# kindaVim enters normal mode on Esc, like nvim, Vimma, nushell and Claude Code. Read on its next launch.
-defaults write mo.com.sleeplessmind.kindaVim enterNormalModeWith -string escape
+# kindaVim enters normal mode on ⌃[ (Dygma key under Esc), so Esc stays plain Esc in every app. Read on its next launch.
+defaults write mo.com.sleeplessmind.kindaVim enterNormalModeWith -string customShortcut
 # Off for apps with a vim of their own: Esc there belongs to Claude Code's vim mode and Vimma.
 defaults write mo.com.sleeplessmind.kindaVim appsToIgnore -string '["dev.vimma.browser","com.mitchellh.ghostty"]'
 defaults write mo.com.sleeplessmind.kindaVim KeyboardShortcuts_enterNormalMode -string '{"carbonModifiers":4096,"carbonKeyCode":33}'
