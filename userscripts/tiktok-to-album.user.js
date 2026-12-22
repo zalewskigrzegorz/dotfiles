@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      22
+// @version      23
 // @description  Every photo and video the local AI judge (bin/photos-judge on the Mac) calls junk goes to the album "do-usuniecia"; after 30 days there it moves to the Photos bin (60 more days to restore). Take a photo out of the album to keep it. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/*
 // @grant        unsafeWindow
@@ -68,6 +68,22 @@ const isJunk = async (it) => {
   return JSON.parse(res.responseText).action === 'trash';
 };
 
+// The review album, or null when there is none. GPTK's getAll* helpers answer [] while no GPTK task
+// runs, so asking them made a new album on every run: page through the raw api instead.
+const findAlbum = async (api) => {
+  let page = null;
+  do {
+    const p = await api.getAlbums(page);
+    if (!p) throw new Error('Google nie oddał listy albumów');
+    const hit = p.items?.find((a) => a.title === ALBUM);
+    if (hit) return hit.mediaKey;
+    page = p.nextPageId;
+  } while (page);
+  return null;
+};
+
+// shortcut: getAllAlbums answers [] here (see findAlbum), so this has never binned anything. Switch it
+// to raw api reads only when Greg says so: it starts the 30 day clock for the whole album.
 // The album is a waiting room: an item in it for WAIT_MS goes to the Photos bin. Album items
 // carry their own mediaKey, so items are matched by dedupKey, first seen = when the clock starts.
 // One that left the album early was kept by Greg (or deleted by hand): logged for the judge.
@@ -139,7 +155,7 @@ const run = async (force) => {
       if (i % 30 === 0) notice(`Do usunięcia: AI ocenia porcję, ${i} z ${todo.length}, śmieci ${found.length}`);
     }
     if (!found.length) return;
-    album ??= (await utils.getAllAlbums()).find((a) => a.title === ALBUM)?.mediaKey ?? (await api.createAlbum(ALBUM));
+    album ??= (await findAlbum(api)) ?? (await api.createAlbum(ALBUM));
     // Arrays made here live in Tampermonkey's sandbox; the page cannot read them and GPTK swallows
     // that error, so the album stayed empty. Build the key list in the page's own realm instead.
     for (let i = 0; i < found.length; i += 200) {
