@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TikToki → album
 // @namespace    zalewskigrzegorz
-// @version      23
+// @version      24
 // @description  Every photo and video the local AI judge (bin/photos-judge on the Mac) calls junk goes to the album "do-usuniecia"; after 30 days there it moves to the Photos bin (60 more days to restore). Take a photo out of the album to keep it. Needs Google Photos Toolkit (GPTK).
 // @match        https://photos.google.com/*
 // @grant        unsafeWindow
@@ -52,20 +52,25 @@ const gm = (opts) => new Promise((ok, fail) => {
   GM_xmlhttpRequest({ timeout: 150e3, ...opts, onload: (r) => (r.status >= 400 ? why('http')(r) : ok(r)), onerror: why('error'), ontimeout: why('timeout') });
 });
 
-// The local AI judge (bin/photos-judge): a thumbnail in, trash or keep out. Unreachable = stop,
-// so nothing is flagged on the camera rule alone.
+// The local AI judge (bin/photos-judge). Unreachable = stop, so nothing is flagged on the camera
+// rule alone or without its memory.
+const askJudge = async (path, data, headers) => {
+  try {
+    return JSON.parse((await gm({ method: 'POST', url: `http://127.0.0.1:47812/v2/${path}`, data, headers })).responseText);
+  } catch (e) {
+    throw new Error(`sędzia AI na Macu nie odpowiada (photos-judge): ${e.message}`);
+  }
+};
+// Its memory of every photo that was ever in the album, shared by all copies and reinstalls of this
+// script: adds these keys, answers with all of them.
+const remember = async (keys) => new Set(await askJudge('flagged', JSON.stringify(keys)));
+// A thumbnail in, trash or keep out.
 const isJunk = async (it) => {
   const img = await gm({ method: 'GET', url: `${it.thumb}=w512-h512`, responseType: 'arraybuffer' }).catch((e) => {
     diag({ thumb: String(it.thumb).slice(0, 120) });
     throw e;
   });
-  let res;
-  try {
-    res = await gm({ method: 'POST', url: 'http://127.0.0.1:47812/judge', data: img.response, headers: { 'X-Key': it.mediaKey } });
-  } catch (e) {
-    throw new Error(`sędzia AI na Macu nie odpowiada (photos-judge): ${e.message}`);
-  }
-  return JSON.parse(res.responseText).action === 'trash';
+  return (await askJudge('judge', img.response, { 'X-Key': it.mediaKey })).action === 'trash';
 };
 
 // The review album, or null when there is none. GPTK's getAll* helpers answer [] while no GPTK task
@@ -139,8 +144,9 @@ const run = async (force) => {
   await purge(api, utils);
   notice('Do usunięcia: GPTK gotowe, pobieram pierwszą porcję');
 
-  // remembered, so anything you took out of the album to keep is never added again
-  const added = new Set(GM_getValue('added', []));
+  // remembered, so anything you took out of the album to keep is never added again. This copy's own
+  // list goes along: it holds what was added when the judge did not hear about it.
+  let added = await remember(GM_getValue('added', []));
   const kept = new Set(GM_getValue('kept', [])); // the judge said keep: never asked again
   let album = null;
   let total = 0;
@@ -155,17 +161,24 @@ const run = async (force) => {
       if (i % 30 === 0) notice(`Do usunięcia: AI ocenia porcję, ${i} z ${todo.length}, śmieci ${found.length}`);
     }
     if (!found.length) return;
+    // judging a page takes minutes: another copy may have flagged some of these meanwhile
+    added = await remember([]);
+    const fresh = found.map((it) => it.mediaKey).filter((key) => !added.has(key));
+    if (!fresh.length) return;
     album ??= (await findAlbum(api)) ?? (await api.createAlbum(ALBUM));
     // Arrays made here live in Tampermonkey's sandbox; the page cannot read them and GPTK swallows
     // that error, so the album stayed empty. Build the key list in the page's own realm instead.
-    for (let i = 0; i < found.length; i += 200) {
-      const keys = unsafeWindow.JSON.parse(JSON.stringify(found.slice(i, i + 200).map((f) => f.mediaKey)));
+    for (let i = 0; i < fresh.length; i += 200) {
+      const batch = fresh.slice(i, i + 200);
+      const keys = unsafeWindow.JSON.parse(JSON.stringify(batch));
       const res = await api.addItemsToAlbum(keys, album);
       diag({ add: keys.length, album, ok: res != null });
+      if (res == null) throw new Error('Google nie potwierdził dodania do albumu');
+      batch.forEach((key) => added.add(key));
+      GM_setValue('added', [...added]);
+      await remember(batch);
+      total += batch.length;
     }
-    found.forEach((f) => added.add(f.mediaKey));
-    GM_setValue('added', [...added]);
-    total += found.length;
   };
 
   if (!scanDone) {

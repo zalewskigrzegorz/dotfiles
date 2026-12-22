@@ -45,6 +45,8 @@ paths:
   127.0.0.1:47811 when a listener runs there (a scratch `diag.py`): read that, not his tabs.
   GPTK's `gptkApiUtils.getAll*` answer `[]` while no GPTK task runs: page through `gptkApi` instead
   (test: `node scripts/test-tiktok-to-album.mjs`). Its state is per installed copy: never paste it into Tampermonkey as a new script.
+  What was ever put in the album is remembered by the judge (`~/.local/state/photos-judge/flagged.csv`, not in
+  dotfiles) and never flagged again; a script below version 24 gets HTTP 426 until it is updated.
   Arrays handed to GPTK must be built with `unsafeWindow.JSON.parse` (sandbox arrays fail silently). Vimma eats `h l d u` in normal mode and its
   `[sites]` insert rule is per host, not per path, so `photos-vim` focuses a
   hidden `role=textbox` in the photo preview (Vimma goes to insert there) and
