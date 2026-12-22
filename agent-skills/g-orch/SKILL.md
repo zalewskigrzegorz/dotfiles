@@ -172,7 +172,8 @@ scripts/crew drop <window-id>    # forget a lost worker and close its card; the 
 
 Verdicts that need you: `needs-you` (its last message asks Greg), `pr-feedback` (its open
 PR has changes requested or a thread someone else spoke last in, and the worker rests),
-`lost` (its window is gone; the row stays with session id and cwd). `pr-open` carries the
+`lost` (its window is gone; the row stays with session id and cwd). `watching` needs nobody:
+a review worker asleep until the PR's author moves (below). `pr-open` carries the
 PR's state in brackets: review decision, open threads, merge state, red checks, what the
 review policy still wants. `kept (…)` is a kept worker's real verdict. `pr-unknown` = `gh`
 failed, nothing is known about the PR: run `crew ls` again, never report it as fine.
@@ -182,7 +183,7 @@ failed, nothing is known about the PR: run `crew ls` again, never report it as f
   Never rebuild the list from memory.
 - **The tab carries the worker's name**: `crew` sets and clears it (workers
   can't). Only a manual `move-window` needs a `tuios set-workspace-name` from you.
-- **At most 10 live workers** (`CREW_CAP`), kept and lost ones not counted. At the cap the next task waits for a
+- **At most 10 live workers** (`CREW_CAP`), kept, lost and `watching` ones not counted. At the cap the next task waits for a
   `reap`. No reuse through `/clear`: a finished worker is closed, the next
   task gets a fresh one.
 - **Close on hand-back**, worktree included: once the worker's mail is read and
@@ -191,9 +192,12 @@ failed, nothing is known about the PR: run `crew ls` again, never report it as f
   worktrees, and prints why it skips the rest: `pr-open` / `pr-feedback` (the
   worker babysits its PR to merge or close, Brief), `unpushed` (one line to
   Greg), `fresh` (a shared checkout with files changed in the last 30 min),
-  `awaits-greg` (a review worker on someone else's open PR, until Greg's review
-  lands on GitHub: a worktree worker's tuicr draft dies with the worktree, and a review worker
-  without one (`workctl --action review`, own session `<repo>-review-<n>`) stays while its `tuicr` window is open; `crew reap` kills that session with the worker). Before a review
+  `awaits-greg` (a review worker on someone else's open PR, Greg's review not sent yet:
+  a worktree worker's tuicr draft dies with the worktree), `watching` (his review is out, no
+  approve yet). **A review window stays until Greg approved the PR, it is merged or closed, or he
+  said "przestań pilnować"** (`review-watch stop <pr>`): the same agent, which holds the
+  context of his review, checks the author's fixes and asks him before the approve. Then
+  `crew reap` closes it, with its own session `<repo>-review-<n>` when it has no worktree. Before a review
   worker goes, one `gh pr view <n> --json state,mergedAt` and a check that
   Greg's review comments are on GitHub; a PR merged before his review gets one
   line to him.
@@ -422,6 +426,13 @@ end the turn. Start again whichever watcher ended.
   The same for `unanswered comment` in a `pr-open` note. Skip it only when the worker has
   mailed that it answered everything and waits for the reviewer: `CHANGES_REQUESTED` stays
   until they review again.
+- **Reviews Greg already sent: `review-watch`** (no arguments) says what is watched, what it saw
+  last and what is open. `bin/review-watch` wakes the review window itself, every 10 min on
+  workdays 8–19: never `tuios queue` "check the PR again" to it, never start an agent for a PR
+  that has no window. Greg asks for one → `review-watch open <pr>`; a review window opened
+  before it was watched → `review-watch add <pr>`. Its question away from the Mac reaches you as
+  `<slug>: ask` like a worker's, also from a review window that is not in your crew. Send the
+  approve yourself never: his answer goes back to that window.
 - **`lost` in `crew ls` → ask Greg** (Where Greg is): the task and "wznowić?" (a resume by its session id).
   Yes → `crew resume <id> '<prompt>'` prints the `start-agent … --resume` line for an empty
   workspace, then `crew add` the new window and `crew drop` the old row. No → `crew drop`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse AskUserQuestion: when Greg is not at the Mac (bin/greg-where), an orchestrator's
 # worker asks its ORCH by mail instead of a popup in its own window, and the ORCH asks in text
-# fit for the phone. Panes outside every crew (agent-skills/g-orch scripts/crew) pass untouched.
+# fit for the phone. So does a review window that bin/review-watch wakes, in the crew or not. Other panes pass untouched.
 set -u
 [ -n "${TUIOS_PANE_ID:-}" ] || exit 0
 cat >/dev/null
@@ -14,8 +14,9 @@ role=orch
 if [ -z "$g" ]; then
   role=worker
   f=$(grep -l "^$me"$'\t' "$st"/*/crew.tsv 2>/dev/null | head -1)
-  [ -n "$f" ] || exit 0
-  g=$(basename "$(dirname "$f")")
+  if [ -n "$f" ]; then g=$(basename "$(dirname "$f")")
+  else g=$(jq -r --arg w "$me" 'first(.prs[]? | select(.window == $w) | .group) // empty' "${REVIEW_WATCH_DIR:-$HOME/.local/state/review-watch}/state.json" 2>/dev/null); fi
+  [ -n "$g" ] || exit 0
 fi
 where=$(greg-where 2>/dev/null) || exit 0
 state=$(jq -r '.state // empty' <<<"$where" 2>/dev/null)

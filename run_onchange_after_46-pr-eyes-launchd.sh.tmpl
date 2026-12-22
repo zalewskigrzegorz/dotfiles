@@ -2,10 +2,11 @@
 # Install + (re)load the com.greg.pr-eyes LaunchAgent: every 10 min `pr-eyes
 # refresh` reads who put 👀 on the waiting PRs' Slack review threads into
 # ~/.cache/pr-eyes.json, which the patched gh-dash preview shows. The script
-# itself skips weekends and hours outside 8-19. Mac-only, mirrors stage 43.
+# itself skips weekends and hours outside 8-19. Then `review-watch tick` wakes the
+# review windows whose PR author moved (same hours, its own log). Mac-only, mirrors stage 43.
 #
 # Bump this version comment to force re-run when the plist/interval changes.
-# Version: 2026-11-06.1
+# Version: 2026-12-22.1
 set -euo pipefail
 
 {{ if eq .chezmoi.os "darwin" -}}
@@ -22,13 +23,14 @@ cat > "$plist_file" <<PLIST
   <string>com.greg.pr-eyes</string>
   <key>ProgramArguments</key>
   <array>
-    <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin/pr-eyes</string>
-    <string>refresh</string>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>pr-eyes refresh; exec review-watch tick</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -45,7 +47,7 @@ PLIST
 # load on a loaded job fails with "Input/output error" and keeps the old interval
 launchctl bootout "gui/$(id -u)/com.greg.pr-eyes" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$plist_file"
-echo "[ok] com.greg.pr-eyes loaded (refresh every 10 min)"
+echo "[ok] com.greg.pr-eyes loaded (pr-eyes refresh + review-watch tick every 10 min)"
 {{ else -}}
 exit 0
 {{ end -}}

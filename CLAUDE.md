@@ -60,7 +60,7 @@ Personal dotfiles managed by [chezmoi](https://chezmoi.io). `chezmoi apply` must
 | 34 | Mac: Collie (phone) standalone, `collie start` (`.claude/rules/tuios-config.md`) |
 | 35 | Raycast shim; `gh` extensions (`EXTENSIONS` array) |
 | 36 | tracked git hooks (`core.hooksPath` → gitleaks pre-commit/pre-push) |
-| 43 / 46 | Mac LaunchAgents `com.greg.pr-watch`, `com.greg.pr-eyes` (every 10 min, `.claude/rules/workctl-gh-dash.md`) |
+| 43 / 46 | Mac LaunchAgents `com.greg.pr-watch`, `com.greg.pr-eyes` (every 10 min, also runs `review-watch tick`, `.claude/rules/workctl-gh-dash.md`) |
 | 49 | Mac: Gzyms catalog plugins (`.claude/rules/gzyms.md`) |
 | 50 | Mac: `com.greg.screens-sweep`, daily junk sweep of Drive `Screenshots` (`.claude/rules/screens-sweep.md`) |
 

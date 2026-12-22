@@ -5,6 +5,7 @@ paths:
   - "dot_config/private_gh-dash/**"
   - "dot_config/nushell/autoload/tuios.nu"
   - "bin/pr-eyes"
+  - "bin/review-watch"
   - "bin/build-gh-dash"
   - "run_onchange_after_46-pr-eyes-launchd.sh.tmpl"
 ---
@@ -20,3 +21,5 @@ paths:
 - **`tuios new --detach` always opens one shell window** (even with `startup.open_default_window = false`) and nothing swaps its process. Typing into it works (`tuios-config.md`) but Greg rejected the risk: claude opens on workspace 2. Test on a scratch daemon: `XDG_CONFIG_HOME=<scratch> tuios new x --detach --server x`, then `tuios kill-server --server x`.
 - **A tuios popup on an empty workspace starts in `~`** (`prefix+d` / `workctl rm --self` said `not inside a worktree`, 30c41c3e). Popup-bound commands find their worktree by `TUIOS_SESSION`, never `PWD`; pools are `TREE_ROOT`, `LEGACY_TREE_ROOT`, `TUIOS_TREE_ROOT`. Run a new key's command once headless from `~` with `TUIOS_SESSION` set before describing it.
 - **The 👀 block in the gh-dash PR preview needs four parts** (536b9fd3): `bin/pr-eyes refresh` filling `~/.cache/pr-eyes.json`, the patched gh-dash from `bin/build-gh-dash`, the stage 46 `com.greg.pr-eyes` LaunchAgent (every 10 min), and `ctrl+e` (`pr-eyes refresh --force`). The build pins the extension (`ispinned: true`) so `gh extension upgrade --all` skips it; an upgrade that replaced it anyway (v4.26.3, 2026-11-17) dropped the patch → `bin/build-gh-dash` again, it builds the installed tag. Empty block → check: cache fresh, `launchctl list | rg pr-eyes`, running `gh-dash` is the patched build.
+- **`review-watch` runs in the pr-eyes LaunchAgent** (stage 46, after `pr-eyes refresh`) and wakes an open review window with `tuios queue`, which waits while Greg has unsent text in the input line (tested 2026-12-22, tuios typed it after his own message). State and log: `~/.local/state/review-watch/`; `review-watch tick --dry-run` reads GitHub and changes nothing. His defaults (hours, checks that may lack a result, the no-window notice) are three constants at the top.
+- **launchd reaches another tuios daemon**: `me.greg.environment` sets `XDG_RUNTIME_DIR`, Greg's daemon was started without it, and the CLI ignores `TUIOS_SOCKET`. A launchd job that calls `tuios` unsets or rebuilds `XDG_RUNTIME_DIR` first (`tuios_env` in `bin/review-watch`); otherwise it answers for the wrong daemon with no error.

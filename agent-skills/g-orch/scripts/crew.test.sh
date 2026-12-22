@@ -8,7 +8,7 @@ TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL $*"; exit 1; }
 mkdir -p "$TMP/bin" "$TMP/Org/mono" "$TMP/dot"
 export WORK_MONOREPO_DIR="$TMP/Org/mono" WORK_GITHUB_ORG_LOWER=acme ORCH_GROUP_ROOTS="home=$TMP/dot"
-export CREW_ROOT="$TMP/state" ORCH_STATE="$TMP/registry"
+export CREW_ROOT="$TMP/state" ORCH_STATE="$TMP/registry" REVIEW_WATCH_DIR="$TMP/rw"
 unset CREW_FILE ORCH_GROUP
 # tests 1-13 are about crew.tsv, not cards: keep home card-free here; the board section below unsets this to test the default
 export CREW_BOARD_GROUPS=work
@@ -44,6 +44,7 @@ esac
 EOF
 chmod +x "$TMP/bin/tuios"
 printf '#!/bin/sh\necho "${GREG_STATE:-mac-active}"\n' > "$TMP/bin/greg-where"; chmod +x "$TMP/bin/greg-where"
+printf '#!/bin/sh\necho "$2" >> "%s"\n[ -z "$RW_FAIL" ] || { echo "gh: HTTP 502"; exit 1; }\necho "${RW:-unsent}"\n' "$TMP/rw.log" > "$TMP/bin/review-watch"; chmod +x "$TMP/bin/review-watch"
 export PATH="$TMP/bin:$REPO/bin:$PATH" CLAUDE_PROJECTS="$TMP/proj"
 
 # 1: a pane that is no orchestrator must not write anywhere
@@ -420,6 +421,12 @@ out=$(PR_BODY="$body" prls ls) || fail "#26 ls policy"
 case "$out" in *"-> pr-open (NO_REVIEW, BLOCKED, needs Human review: @acme/team-a; Check: Bot waiting)"*) ;; *) fail "#26 policy block: $out" ;; esac
 out=$(PR_AUTHOR=bob PR_DECISION=CHANGES_REQUESTED prls ls) || fail "#26 ls foreign"
 case "$out" in *"-> awaits-greg (review not submitted)"*) ;; *) fail "#26 someone else's PR: $out" ;; esac
+out=$(RW="watching 1 of 3 comments open" PR_AUTHOR=bob prls reap) || fail "#26 reap watching"
+case "$out" in *"skip   ffff6666 pr-fix: watching (1 of 3 comments open)"*) ;; *) fail "#26 a watched review was not kept: $out" ;; esac
+out=$(RW="over approved" PR_AUTHOR=bob prls reap --dry-run) || fail "#26 reap approved"
+case "$out" in *"would remove ffff6666 pr-fix"*) ;; *) fail "#26 an approved review stays: $out" ;; esac
+out=$(RW_FAIL=1 PR_AUTHOR=bob prls reap) || fail "#26 reap review unknown"
+case "$out" in *"skip   ffff6666 pr-fix: pr-unknown"*) ;; *) fail "#26 reaped without knowing the review: $out" ;; esac
 out=$(GH_FAIL=1 prls ls) || fail "#26 ls gh fail"
 case "$out" in *"-> pr-unknown (pr: not checked"*) ;; *) fail "#26 gh failure: $out" ;; esac
 out=$(GH_FAIL=1 prls reap) || fail "#26 reap gh fail"
@@ -457,5 +464,28 @@ case "$out" in *"1 live, cap 3"*) ;; *) fail "#28 CREW_CAP ignored: $out" ;; esa
 : > "$H24"
 out=$(HOME="$H" PATH="$TMP/b2:$PATH" ORCH_GROUP=home "$CREW" add '' sonnet task 2>&1) && fail "#29 an empty id registered a window: $out"
 [ ! -s "$H24" ] || fail "#29 row written for an empty id: $(cat "$H24")"
+
+# 30: a review session without a worktree stays while review-watch watches its PR, and does not use up the cap
+mkdir -p "$TMP/b3" "$REVIEW_WATCH_DIR"; git -C "$TMP/dot" remote set-url origin git@github.com:acme/mono.git
+cat > "$TMP/b3/tuios" <<EOF
+#!/bin/sh
+case "\$1" in
+  list-agents) echo '{"agents":[{"session":"mono-review-12","window_id":"abab7777","state":"done","cwd":"$TMP/dot","agent_session_id":"sid-r"}]}' ;;
+  list-windows) echo '{"windows":[]}' ;;
+  *) echo '{}' ;;
+esac
+EOF
+chmod +x "$TMP/b3/tuios"; : > "$TMP/rw.log"
+rv() { printf 'abab7777\topus\treview\n' > "$H24"; CREW_BOARD_GROUPS= PATH="$TMP/b3:$PATH" ORCH_GROUP=home "$CREW" "$@"; }
+out=$(RW="watching waiting for the author" rv reap) || fail "#30 reap"
+case "$out" in *"skip   abab7777 review: watching (waiting for the author)"*) ;; *) fail "#30 watched window closed: $out" ;; esac
+grep -qx 'acme/mono#12' "$TMP/rw.log" || fail "#30 asked about the wrong PR: $(cat "$TMP/rw.log")"
+for r in approved merged closed stopped; do
+  out=$(RW="over $r" rv reap --dry-run) || fail "#30 reap $r"
+  case "$out" in *"would close abab7777"*) ;; *) fail "#30 $r: $out" ;; esac
+done
+case "$(rv ls)" in *"1 live, cap 10"*) ;; *) fail "#30 not live before it is watched" ;; esac
+echo '{"prs":{"acme/mono#12":{"window":"abab7777"}}}' > "$REVIEW_WATCH_DIR/state.json"
+case "$(RW="watching x" rv ls)" in *"0 live, cap 10"*) ;; *) fail "#30 a watched window counts towards the cap" ;; esac
 
 echo PASS

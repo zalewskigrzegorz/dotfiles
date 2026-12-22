@@ -34,13 +34,12 @@ mkdir -p "$(dirname "$f")" && touch "$f" || exit 2
 # needs a second call for the threads. parent: the PR of a fork lives upstream.
 pr_query='query($owner:String!,$name:String!,$b:String!){viewer{login} repository(owner:$owner,name:$name){...R parent{...R}}}
 fragment R on Repository{
- open:pullRequests(headRefName:$b,states:OPEN,first:1,orderBy:{field:CREATED_AT,direction:DESC}){nodes{state author{login} body reviewDecision mergeStateStatus
-  reviews(last:100){nodes{author{login} submittedAt}}
+ open:pullRequests(headRefName:$b,states:OPEN,first:1,orderBy:{field:CREATED_AT,direction:DESC}){nodes{state url author{login} body reviewDecision mergeStateStatus
   reviewThreads(first:100){nodes{isResolved comments(last:1){nodes{author{login}}}}}
   comments(last:30){nodes{author{login __typename}}}
   commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{... on CheckRun{name conclusion startedAt} ... on StatusContext{context state createdAt}}}}}}}}}
  closed:pullRequests(headRefName:$b,states:[MERGED,CLOSED],first:1,orderBy:{field:CREATED_AT,direction:DESC}){nodes{state}}}'
-# -> state, mine, reviewed by me since $t, feedback, note. The review-policy block at the top of a PR body lists what
+# -> state, mine, url, feedback, note. The review-policy block at the top of a PR body lists what
 # is still missing as "- **<kind>:** ..." lines (met ones start with a tick); the rule id in the last brackets is noise.
 # A re-run check is listed once per run: only the newest run per name counts (no start yet = queued = newest). Same rule as workpr.nu `work-pr newest-checks`.
 pr_facts='def newest: sort_by(.startedAt // .createdAt // "" | if . == "" or startswith("0001") then "~" else . end) | group_by(.name // .context // "check") | map(last);
@@ -55,7 +54,7 @@ pr_facts='def newest: sort_by(.startedAt // .createdAt // "" | if . == "" or sta
       | select(startswith("- **")) | .[2:] | gsub("[*`]"; "") | sub(" \\([^()]*\\)$"; ""))] as $needs
   | [$pr.state // "",
      ($pr.author.login == $me),
-     any($pr.reviews.nodes[]?; .author.login == $me and .submittedAt >= $t),
+     $pr.url // "",
      ($pr.reviewDecision == "CHANGES_REQUESTED" or any($open[]; .comments.nodes[-1].author.login != $me)),
      ([$pr.reviewDecision // "NO_REVIEW",
        ($open | length | select(. > 0) | "\(.) thread\(if . == 1 then "" else "s" end)"),
@@ -74,6 +73,18 @@ judge() { # $1 = window id -> sess state cwd ctx branch note verdict
   # A kept worker is judged like any other: the mark only stops reap, it must not hide a question or a PR.
   case "$verdict:$task" in lost:*) ;; *":[keep] "*) note="$verdict${note:+: $note}"; verdict=kept ;; esac
 }
+# Someone else's PR = a review worker: it stays until Greg approved it, it is merged or closed, or he said stop
+# (bin/review-watch wakes it when the author moves). Sets the verdict; false = over, the caller closes it as any other.
+review_verdict() { # $1 = PR url or owner/repo#n
+  local s
+  s=$(timeout 20 review-watch status "$1" 2>&1 </dev/null) || s="failed: $s"
+  case "$s" in
+    unsent) verdict=awaits-greg; note="review not submitted" ;;
+    "watching "*) verdict=watching; note="${s#watching }" ;;
+    "over "*) return 1 ;;
+    *) verdict=pr-unknown; note="pr: not checked: $(printf '%s' "$s" | tail -1 | cut -c1-80)" ;;
+  esac
+}
 judge_state() {
   sess=""; branch=""; note=""
   IFS=$'\t' read -r sess state cwd ctx sid <<<"$(printf '%s' "$agents" | jq -r --arg id "$1" \
@@ -86,6 +97,9 @@ judge_state() {
   esac
   if waits_on_greg "$sid"; then verdict=needs-you; note="last message asks Greg"; return; fi
   case "$cwd" in "$HOME"/Code/tree/*) ;; *)
+    case "$sess" in *-review-[0-9]*)
+      review_verdict "$(git -C "$cwd" remote get-url origin 2>/dev/null | sed -E 's#^.*[:/]([^/:]+/[^/]+)$#\1#; s#\.git$##')#${sess##*-review-}" && return ;;
+    esac
     # A shared checkout: files changed in the last 30 min may be this worker's live work with Greg
     # (a reap closed one mid-session, 2026-12-06). Another agent's fresh files also stop it: safe side.
     fresh=$(cd "$cwd" 2>/dev/null && git status --porcelain 2>/dev/null | cut -c4- |
@@ -98,19 +112,17 @@ judge_state() {
     verdict=close; return ;;
   esac
   branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
-  local dirty ahead pr mine reviewed feedback facts
+  local dirty ahead pr mine url feedback facts
   dirty=$(git -C "$cwd" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
   ahead=$(git -C "$cwd" rev-list --count '@{u}..HEAD' 2>/dev/null || echo no-upstream)
   if [ "$dirty" != 0 ] || [ "$ahead" != 0 ]; then verdict=unpushed; note="dirty=$dirty unpushed=$ahead"; return; fi
   # A failed gh must never read as "no PR": reap would remove the worktree.
   pr=$(cd "$cwd" && timeout 15 gh api graphql -F owner='{owner}' -F name='{repo}' -f b="$(pr_head "$branch")" -f query="$pr_query" 2>&1) &&
-    pr=$(printf '%s' "$pr" | jq -r --arg t "$(date -u -r "$(stat -f %B "$cwd")" +%Y-%m-%dT%H:%M:%SZ)" "$pr_facts" 2>&1) ||
+    pr=$(printf '%s' "$pr" | jq -r "$pr_facts" 2>&1) ||
     { verdict=pr-unknown; note="pr: not checked: $(printf '%s' "$pr" | tail -1 | cut -c1-80)"; return; }
-  IFS=$'\x1f' read -r prstate mine reviewed feedback facts <<<"$pr"
+  IFS=$'\x1f' read -r prstate mine url feedback facts <<<"$pr"
   if [ "$prstate" = OPEN ]; then
-    # Someone else's PR = a review worker: its draft waits for Greg's :submit, so it stays
-    # until his review lands on GitHub after the worktree was made (or crew keep).
-    if [ "$mine" = false ] && [ "$reviewed" = false ]; then verdict=awaits-greg; note="review not submitted"; return; fi
+    if [ "$mine" = false ] && review_verdict "$url"; then return; fi
     # Our own open PR: its worker babysits it to merge or close, so it is not done yet. Feedback on it
     # while the worker rests (judge got this far only for idle/done) means nobody is on it.
     if [ "$mine" = true ]; then
@@ -122,9 +134,12 @@ judge_state() {
   case "$prstate" in MERGED|CLOSED) rmflag="" ;; *) rmflag="--keep-branch" ;; esac
 }
 
-# Lost rows (window gone) hold no worker, so they count neither as live nor as kept.
+# Lost rows (window gone) hold no worker, so they count neither as live nor as kept. Nor does a review window that
+# review-watch holds asleep: a few open reviews would use up the cap.
 count() { # $1 = live | kept
-  printf '%s' "$agents" | jq -r '.agents[].window_id' | awk -F'\t' -v want="$1" 'NR==FNR {up[$1]; next} $1 in up {k = ($3 ~ /^\[keep\] /) ? "kept" : "live"; n += (k == want)} END {print n+0}' - "$f"
+  local asleep
+  asleep=$(jq -c '[.prs[]? | .window // empty]' "${REVIEW_WATCH_DIR:-$HOME/.local/state/review-watch}/state.json" 2>/dev/null)
+  printf '%s' "$agents" | jq -r --argjson w "${asleep:-[]}" '.agents[].window_id | select(IN($w[]) | not)' | awk -F'\t' -v want="$1" 'NR==FNR {up[$1]; next} $1 in up {k = ($3 ~ /^\[keep\] /) ? "kept" : "live"; n += (k == want)} END {print n+0}' - "$f"
 }
 is_open() { printf '%s' "$agents" | jq -e --arg id "$1" 'any(.agents[]; .window_id == $id)' >/dev/null; }
 resolve() { # $1 = id or prefix, $2 = open: only a window that exists (else a lost row of the crew file matches too) -> id, or exit 1

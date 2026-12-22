@@ -4,8 +4,8 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 HOOK="$HERE/../../dot_claude/hooks/pre-tool-use/executable_ask-via-orch.sh"
 fail() { echo "FAIL $*"; exit 1; }
-export ORCH_STATE=$(mktemp -d) WORK_MONOREPO_DIR=/x/Org/mono WORK_GITHUB_ORG_LOWER=acme
-mkdir -p "$ORCH_STATE/bin" "$ORCH_STATE/home"
+export ORCH_STATE=$(mktemp -d); export REVIEW_WATCH_DIR="$ORCH_STATE/rw" WORK_MONOREPO_DIR=/x/Org/mono WORK_GITHUB_ORG_LOWER=acme
+mkdir -p "$ORCH_STATE/bin" "$ORCH_STATE/home" "$REVIEW_WATCH_DIR"
 cp "$HERE/../orch-group" "$ORCH_STATE/bin/"
 printf '#!/bin/sh\necho "{\\"display_name\\":\\"demo-ask\\"}"\n' > "$ORCH_STATE/bin/tuios"
 printf '#!/bin/sh\necho "{\\"state\\":\\"$GW\\",\\"why\\":\\"test\\"}"\n' > "$ORCH_STATE/bin/greg-where"
@@ -29,6 +29,11 @@ case "$o" in *"odpisz cyfrą"*) ;; *) fail "#5 phone format: $o" ;; esac
 case "$(run orch-1 dotfiles bebok)" in *"big screen"*) ;; *) fail "#6 bebok format" ;; esac
 [ "$(dec "$(run orch-1 dotfiles mac-active)")" = allow ] || fail "#7 orch at the Mac"
 [ "$(dec "$(TUIOS_PANE_ID= bash "$HOOK" </dev/null)")" = allow ] || fail "#8 outside tuios"
+# a review window outside the crew that review-watch wakes asks through its orchestrator too
+echo '{"prs":{"o/r#1":{"window":"review-1","group":"home"},"o/r#2":{"group":"home"}}}' > "$REVIEW_WATCH_DIR/state.json"
+case "$(run review-1 mono-review-1 out)" in *"-w orch-1 --subject 'demo-ask: ask'"*) ;; *) fail "#8b review window away" ;; esac
+[ "$(dec "$(run review-1 mono-review-1 mac-active)")" = allow ] || fail "#8b review window, Greg at the Mac"
+[ "$(dec "$(run stranger dotfiles out)")" = allow ] || fail "#8b other panes still pass"
 # greg-where dead or silent: the popup is allowed (fail open).
 printf '#!/bin/sh\nexit 1\n' > "$ORCH_STATE/bin/greg-where"
 [ "$(dec "$(run worker-1 dotfiles x)")" = allow ] || fail "#9 greg-where errors"
