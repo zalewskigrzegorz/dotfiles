@@ -14,6 +14,13 @@ Triggers: "brief", "daily brief", "morning brief", "co dziś", "co na dziś", "c
 
 Arguments: none → text only, new items only (see No repeats). `all` → also what earlier briefs showed. `tts` (or a follow-up "przeczytaj" / "czytaj na głos") → read it aloud, see TTS. `<N>d` → widen the Slack window (default 5 d) and the mail window (default 3 d).
 
+## By voice (a voice-inbox case)
+
+The result is a `raport` (g-orch `references/voice-inbox.md`), not a digest: "Na głos", up to 1500 characters, gives every
+item with who, what they want, since when and what next, the most urgent first. The whole brief goes to
+`--details-file`. It is the company's Slack: private items (private mail, health, home, payments, car) stay neutral,
+no client names.
+
 ## Output contract
 
 Plain Polish text in the terminal, no audio, no persona, no jokes, no preamble, no closing line. Four blocks in this order, a block with nothing in it is omitted (not "nic nowego"): `SLACK`, `MAIL`, `DZIŚ`. Max ~35 lines. One line per item: **who (full name) + where + when + what they want**. Coworkers by full name from the `work-people` matrix, never a login or a bare first name. Links stay as plain URLs. Nothing found anywhere → one line: `Cicho: nic nie czeka na Ciebie na Slacku ani w mailu.`

@@ -146,9 +146,17 @@ later(vi.DAY); eq(sorted(rows), ["R2", "R3"], "the next day takes the rest")
 rows.clear(); phone("P2", title="Nowa", number=8, status="czeka"); eq((later(), val("P2", "number")), ([13], 13), "a cleaned number never comes back")
 
 # what is read aloud
-for bad in ("x" * 401, "Raz. Dwa. Trzy. Cztery.", "Zobacz bin/voice/x", "Zmieniłem plik main.py", "Uruchom `ls`", "https://a.b"):
+for bad in ("x" * 1501, "Zobacz bin/voice/x", "Zmieniłem plik main.py", "Uruchom `ls`", "https://a.b"):
     eq(ask("--type", "raport", say=bad)[:4], "EXIT", bad[:30])
-eq(ask("--type", "raport", say="Raz. Dwa o 14.02 i/lub później. Trzy!").isdigit(), True, "three sentences")
+for bad in ("x" * 401, "Raz. Dwa. Trzy. Cztery."):
+    eq((ask("--type", "pytanie", say=bad)[:4], ask("--type", "zgoda", "--action", "Dodam", say=bad)[:4], ask("--type", "zgoda", "--action", bad)[:4]),
+       ("EXIT",) * 3, "a question, a consent and its action stay short: " + bad[:30])
+eq(ask("--type", "pytanie", say="Raz. Dwa o 14.02 i/lub później. Trzy!").isdigit(), True, "three sentences")
+long = "Raz. Dwa. Trzy. Cztery. " + "x" * 1476
+n = ask("--type", "raport", say=long); eq((len(long), n.isdigit()), (1500, True), "a report is long")
+eq((cli("set", n, "--status", "zrobione", "--say", long), cli("reply", n, "--say", long)), ("", ""), "also when rewritten")
+eq((cli("reply", n, "--type", "pytanie", "--say", long)[:4], cli("set", n, "--status", "w toku", "--say", long)), ("EXIT", ""), "the reply decides")
+n = ask("--type", "pytanie"); eq(cli("set", n, "--status", "zrobione", "--say", long)[:4], "EXIT", "a question row stays short")
 eq(ask("--type", "pytanie", "--action", "x")[:4], "EXIT", "an action needs type zgoda")
 eq(ask("--type", "zgoda", "--action", "Usunę ~/tmp/x")[:4], "EXIT", "the action is read aloud too")
 phone("P7", title="Zadanie", details="Całe zadanie moimi słowami", direction="do agenta", type="polecenie", project="ogólne", status="czeka")

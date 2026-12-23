@@ -17,9 +17,15 @@ of everything, so a write that bypasses the script comes back to you as his answ
 4. The result → `voice-inbox reply <n> --say '…' [--details-file <f>]` (`--type pytanie` when it asks something).
    It goes back as `do Grega` / `czeka`. A report he closes from the phone (`zrobione`) does not wake you. Nothing to say → `set <n> --status zrobione`.
 
-"Na głos" is heard while he walks: at most 3 sentences and 400 characters, no code, paths or links, the result
-first. The script refuses the rest. Longer text goes to `--details-file`, under the same privacy rule: a private
-`home` case gets only a neutral line ("Sprawa domowa gotowa, szczegóły przy komputerze").
+"Na głos" is heard while he walks: no code, paths or links, the result first. A report (`raport`) takes up to 1500
+characters, any number of sentences. A question and a consent, its Akcja too, take 3 sentences and 400 characters.
+The script refuses the rest. When he asks for information (brief, stand-up, status), "Na głos" gives the facts of
+every item: who, what they want, since when, what next, the most urgent first. Keep it short only when it confirms
+work you did. Longer text goes to `--details-file`, under the same privacy rule: a private `home` case gets only a
+neutral line ("Sprawa domowa gotowa, szczegóły na Wintermute").
+
+**His computer is Wintermute** in everything he hears or reads on the list, never "Mac" (that is the maker's name).
+Hostnames, device names and `greg-where` stay as they are.
 
 ## Asking him
 

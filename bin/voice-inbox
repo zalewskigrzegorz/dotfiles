@@ -41,7 +41,7 @@ COLS = {"title": "Tytuł", "number": "Numer", "direction": "Kierunek", "type": "
         "say": "Na głos", "action": "Akcja", "details": "Szczegóły", "comment": "Komentarz Grega"}
 CLOSED = "Ta sprawa jest już zamknięta, druga odpowiedź nic nie uruchomi. Żeby coś zmienić, dodaj nowe polecenie."
 EXPIRED = "Prośba o zgodę wygasła po dobie. Nic nie zostało wykonane."
-TAMPERED = "Opis akcji nie zgadza się z zapisem na Macu. Nic nie zostało wykonane."
+TAMPERED = "Opis akcji nie zgadza się z zapisem na Wintermute. Nic nie zostało wykonane."
 DIR = os.environ.get("VOICE_INBOX_DIR", os.path.expanduser("~/.local/state/voice-inbox"))
 
 
@@ -101,8 +101,11 @@ def refusal(rec, row, now):
     return ""
 
 
-def speakable(s, what="Na głos"):
-    if len(s) > 400 or len(re.findall(r"[.!?…]+(?=\s|$)", s.strip().rstrip(".!?…") + ".")) > 3:
+def speakable(s, what="Na głos", report=False):
+    """A report is what he asked to hear, so it is long. A question and a consent must be answerable by ear, so short."""
+    if report and len(s) > 1500:
+        sys.exit("voice-inbox: %s is read aloud, at most 1500 characters in a report" % what)
+    if not report and (len(s) > 400 or len(re.findall(r"[.!?…]+(?=\s|$)", s.strip().rstrip(".!?…") + ".")) > 3):
         sys.exit("voice-inbox: %s is read aloud, at most 3 sentences and 400 characters" % what)
     if re.search(r"`|://|~/|(^|\s)/\w|\w/\w+/|\w\.(tsx?|jsx?|py|sh|md|json|ya?ml|nu|toml)\b", s):
         sys.exit("voice-inbox: %s is read aloud, no code, links or paths" % what)
@@ -387,7 +390,7 @@ def add(a):
     if (a.type == "zgoda") != bool(a.action):
         sys.exit("voice-inbox: --action goes with --type zgoda, and only with it")
     fields = {"title": speakable(a.title, "Tytuł"), "direction": "do Grega", "type": a.type, "project": a.project, "status": "czeka",
-              "say": speakable(a.say), **({"action": speakable(a.action, "Akcja")} if a.action else {}), **details(a.details_file)}
+              "say": speakable(a.say, report=a.type == "raport"), **({"action": speakable(a.action, "Akcja")} if a.action else {}), **details(a.details_file)}
     st = locked()
     lst = List(st)
     n = fields["number"] = st["last"] = st["last"] + 1
@@ -407,7 +410,7 @@ def add(a):
 
 
 def reply(a):
-    fields = {"direction": "do Grega", "type": a.type, "status": "czeka", "say": speakable(a.say), **details(a.details_file)}
+    fields = {"direction": "do Grega", "type": a.type, "status": "czeka", "say": speakable(a.say, report=a.type == "raport"), **details(a.details_file)}
     st = locked()
     rid, rec = find(st, a.n)
     List(st).write(st, rid, fields)
@@ -421,7 +424,7 @@ def reply(a):
 def set_status(a):
     st = locked()
     rid, rec = find(st, a.n)
-    List(st).write(st, rid, {"status": a.status, **({"say": speakable(a.say)} if a.say else {})})
+    List(st).write(st, rid, {"status": a.status, **({"say": speakable(a.say, report=rec["type"] == "raport")} if a.say else {})})
     rec["open"] = False
     if a.status != "w toku":
         rec.setdefault("used", "closed")
