@@ -110,15 +110,22 @@ path_in_list() {
   return 1
 }
 
+# only_text [regex] — exit 0 when the command only carries the matched text (a mail,
+# a commit message, a search pattern, a heredoc into a file) and runs none of it.
+# sudo-scan.pl exits 0 only when certain, so a parse failure or a missing file keeps
+# the rule. Asked last, after a rule matched: an ordinary command never starts perl.
+only_text() {
+  printf '%s' "$COMMAND" | perl "$(dirname "${BASH_SOURCE[0]}")/sudo-scan.pl" "$@" 2>/dev/null
+}
+
 # ── sudo: ask (was deny until 2026-07-31) ────────────────────────────────
-# sudo-scan.pl tells a sudo that runs from the word in quoted text; it exits 0
-# only when certain, so a parse failure or a missing file asks too.
-if [[ $COMMAND == *sudo* ]] && ! printf '%s' "$COMMAND" | perl "$(dirname "${BASH_SOURCE[0]}")/sudo-scan.pl" 2>/dev/null; then
+if [[ $COMMAND == *sudo* ]] && ! only_text; then
   emit_guard "sudo — elevated privileges."
 fi
 
 # ── WhatsApp: every send asks (bin/wa send/image, bin/wa-meme post as Greg) ──
-if contains_cmd '(^|[;&|(/"'"'"']|[[:space:]])wa([[:space:]]+(send|image)|-meme)([[:space:]]|$)'; then
+WA_RE='(^|[;&|(/"'"'"']|[[:space:]])wa([[:space:]]+(send|image)|-meme)([[:space:]]|$)'
+if contains_cmd "$WA_RE" && ! only_text "$WA_RE"; then
   emit_guard "WhatsApp send: a message goes out as Greg. Check the target and the exact text."
 fi
 
@@ -147,6 +154,9 @@ own_repo() {
 # repos and repos under github.com/$PUSH_OWNER/ (master is the working branch).
 # The commit+push popup (agent-rules/commit-message-rules.md) is the gate since
 # 2026-09-24 — the old manual-push list for dotfiles/home-lab is gone.
+# The *_TEXT patterns for only_text are looser than the rule: they see the command
+# with its quotes and git options, which GIT_NORM cut out.
+PUSH_TEXT='git\b[\s\S]*\bpush'
 if contains_git '(^|[;&|()]+[[:space:]]*)git[[:space:]]+push'; then
   PUSH_REPO_ROOT=$(resolve_target_repo "$COMMAND")
   if [ -n "$PUSH_REPO_ROOT" ] && { path_in_list "$PUSH_REPO_ROOT" "$PUSH_ALLOWLIST" || own_repo "$PUSH_REPO_ROOT"; }; then
@@ -159,7 +169,7 @@ if contains_git '(^|[;&|()]+[[:space:]]*)git[[:space:]]+push'; then
       CURRENT=$(git -C "${PUSH_REPO_ROOT:-.}" branch --show-current 2>/dev/null || true)
       { [ -n "$CURRENT" ] && printf '%s' ",$PROTECTED_BRANCHES," | grep -q ",$CURRENT,"; } && PROT=1
     fi
-    if [ "$PROT" -eq 1 ]; then
+    if [ "$PROT" -eq 1 ] && ! only_text "$PUSH_TEXT"; then
       emit_guard "Push to protected branch ($PROTECTED_BRANCHES)."
     else
       # Feature-branch push allowed silently in all modes (Greg, 2026-06-13).
@@ -171,7 +181,8 @@ fi
 
 # Force push (any branch, even allowlisted): ask in default, deny in auto.
 if contains_git '(^|[;&|()]+[[:space:]]*)git[[:space:]]+push' \
-   && contains_git 'git[[:space:]]+push([[:space:]]+[^[:space:]]+)*[[:space:]]+(-[a-zA-Z]*f[a-zA-Z]*|--force)([[:space:]=]|$)'; then
+   && contains_git 'git[[:space:]]+push([[:space:]]+[^[:space:]]+)*[[:space:]]+(-[a-zA-Z]*f[a-zA-Z]*|--force)([[:space:]=]|$)' \
+   && ! only_text "$PUSH_TEXT"; then
   emit_guard "Force push overwrites remote history."
 fi
 
@@ -185,7 +196,8 @@ if contains_git '(^|[;&|()]+[[:space:]]*)git[[:space:]]+commit'; then
   if [ -n "$COMMIT_REPO_ROOT" ]; then
     COMMIT_BRANCH=$(git -C "$COMMIT_REPO_ROOT" branch --show-current 2>/dev/null || true)
     if [ -n "$COMMIT_BRANCH" ] && printf '%s' ",$PROTECTED_BRANCHES," | grep -q ",$COMMIT_BRANCH,"; then
-      if ! path_in_list "$COMMIT_REPO_ROOT" "$COMMIT_ALLOWLIST" && ! own_repo "$COMMIT_REPO_ROOT"; then
+      if ! path_in_list "$COMMIT_REPO_ROOT" "$COMMIT_ALLOWLIST" && ! own_repo "$COMMIT_REPO_ROOT" \
+        && ! only_text 'git\b[\s\S]*\bcommit'; then
         emit_guard "Commit on protected branch '$COMMIT_BRANCH' — usually a feature branch is wanted (\`git checkout -b <branch>\`)."
       fi
     fi
@@ -197,24 +209,30 @@ fi
 # --auto / --disable-auto only toggle auto-merge, the default on our PRs (Greg, 2026-11-19).
 # Each such segment is cut out first, so a direct merge chained after one still asks.
 MERGE_LEFT=$(printf '%s' "$COMMAND" | perl -pe 's/gh\s+pr\s+merge(?=[^;&|]*\s--(?:auto|disable-auto)(?:\s|$))(?![^;&|]*--admin)[^;&|]*//g')
-if printf '%s' "$MERGE_LEFT" | grep -qE '(^|[;&|(]|[[:space:]])gh[[:space:]]+pr[[:space:]]+merge'; then
+MERGE_RE='(^|[;&|(]|[[:space:]])gh[[:space:]]+pr[[:space:]]+merge'
+if printf '%s' "$MERGE_LEFT" | grep -qE "$MERGE_RE" && ! only_text "$MERGE_RE"; then
   emit_guard "Merging a PR (Greg normally merges himself)."
 fi
 
 # ── Destructive filesystem operations ────────────────────────────────────
 # Catastrophic rm targets → always deny (never legitimate).
 CMD_NOQUOTE=$(printf '%s' "$COMMAND" | tr -d "'\"")
-if printf '%s' "$CMD_NOQUOTE" | grep -qE 'rm[[:space:]]+(-[a-zA-Z]*[[:space:]]+)*-?[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*[[:space:]]+(/([[:space:]]|\*|$)|~|\$HOME|\$[A-Za-z_][A-Za-z0-9_]*|\.\./\.\.)' ; then
+RM_RE='rm[[:space:]]+(-[a-zA-Z]*[[:space:]]+)*-?[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*[[:space:]]+(/([[:space:]]|\*|$)|~|\$HOME|\$[A-Za-z_][A-Za-z0-9_]*|\.\./\.\.)'
+if printf '%s' "$CMD_NOQUOTE" | grep -qE "$RM_RE" && ! only_text "$RM_RE"; then
   emit_deny "Recursive force-delete on /, ~, \$HOME, an unresolved \$VAR, or .../.. — never allowed."
 fi
-if printf '%s' "$CMD_NOQUOTE" | grep -qE 'rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*-?[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*[[:space:]]+/(usr|etc|var|bin|sbin|lib|opt|root|boot)([[:space:]/]|$)'; then
+RM_SYS_RE='rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*-?[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*[[:space:]]+/(usr|etc|var|bin|sbin|lib|opt|root|boot)([[:space:]/]|$)'
+if printf '%s' "$CMD_NOQUOTE" | grep -qE "$RM_SYS_RE" && ! only_text "$RM_SYS_RE"; then
   emit_deny "Recursive delete targeting a system directory — never allowed."
 fi
 # Plain rm allowed silently in all modes (Greg, 2026-06-13). The catastrophic
 # rm -rf targets above (/, ~, $HOME, unresolved $VAR, system dirs) stay denied.
 
 # ── Dangerous database operations → ask (was deny until 2026-07-31) ──────
-if contains_icmd 'DROP[[:space:]]+(TABLE|DATABASE|SCHEMA)[[:space:]]+'; then
+# only_text knows no SQL client: any command that is not a known carrier of text counts
+# as one, so psql -c, a pipe or heredoc into it and an unknown tool all still ask.
+DROP_RE='DROP[[:space:]]+(TABLE|DATABASE|SCHEMA)[[:space:]]+'
+if contains_icmd "$DROP_RE" && ! only_text "(?i)$DROP_RE"; then
   emit_guard "DROP TABLE/DATABASE/SCHEMA detected."
 fi
 if printf '%s\n' "$COMMAND" | awk '
@@ -222,27 +240,30 @@ if printf '%s\n' "$COMMAND" | awk '
   /DELETE[[:space:]]+FROM[[:space:]]+[A-Za-z_][A-Za-z0-9_.]*/ {
     if ($0 !~ /WHERE/) { print "BAD"; exit }
   }
-' | grep -q BAD; then
+' | grep -q BAD && ! only_text '(?i)DELETE\s+FROM\s'; then
   emit_guard "DELETE FROM without a WHERE clause."
 fi
-if contains_icmd 'TRUNCATE[[:space:]]+TABLE'; then
+if contains_icmd 'TRUNCATE[[:space:]]+TABLE' && ! only_text '(?i)TRUNCATE\s+TABLE'; then
   emit_guard "TRUNCATE TABLE detected."
 fi
 
 # ── chmod 777 / a+rwx: allowed silently (Greg, 2026-07-31) ───────────────
 
 # ── curl|sh, raw-device writes, mkfs/dd → always deny ────────────────────
-if contains_cmd '(curl|wget)[[:space:]].*\|[[:space:]]*(sudo[[:space:]]+)?(bash|sh|zsh|ksh|fish|dash|csh)([[:space:]]|$)'; then
+PIPE_SH_RE='\|[[:space:]]*(sudo[[:space:]]+)?(bash|sh|zsh|ksh|fish|dash|csh)([[:space:]]|$)'
+if contains_cmd "(curl|wget)[[:space:]].*$PIPE_SH_RE" && ! only_text "$PIPE_SH_RE"; then
   emit_deny "Piping downloaded content directly into a shell — classic attack vector."
 fi
 # Strip the harmless redirects first, then look for any device left: testing
 # for "a safe one exists somewhere" let `> /dev/null; … > /dev/disk2` through.
 SAFE_DEV_STRIPPED=$(printf '%s' "$COMMAND" | sed -E 's#>[[:space:]]*/dev/(null|stdout|stderr|tty|zero|random|urandom)([^a-zA-Z0-9_/]|$)#\2#g')
-if printf '%s' "$SAFE_DEV_STRIPPED" | grep -qE '(^|[^0-9&])>[[:space:]]*/dev/[a-zA-Z][a-zA-Z0-9]*'; then
+if printf '%s' "$SAFE_DEV_STRIPPED" | grep -qE '(^|[^0-9&])>[[:space:]]*/dev/[a-zA-Z][a-zA-Z0-9]*' \
+  && ! only_text '>\s*/dev/(?!(?:null|stdout|stderr|tty|zero|random|urandom)(?:[^a-zA-Z0-9_/]|$))[a-zA-Z]'; then
   emit_deny "Redirection into a raw device file can destroy data."
 fi
-if contains_cmd '(^|[;&|[:space:]])(mkfs|mkfs\.[a-z0-9]+)([[:space:]]|$)' \
-  || contains_cmd '(^|[;&|[:space:]])dd[[:space:]]+[^|]*(if|of)=/dev/[a-zA-Z]' ; then
+if { contains_cmd '(^|[;&|[:space:]])(mkfs|mkfs\.[a-z0-9]+)([[:space:]]|$)' \
+  || contains_cmd '(^|[;&|[:space:]])dd[[:space:]]+[^|]*(if|of)=/dev/[a-zA-Z]'; } \
+  && ! only_text '\bmkfs\b|\bdd\s'; then
   emit_deny "mkfs/dd against a device node — irreversible data loss."
 fi
 
@@ -250,10 +271,10 @@ fi
 # curl/wget/httpie POST/PUT/DELETE/PATCH no longer prompt; curl|sh stays denied above.
 
 # ── Destructive local git → ask ──────────────────────────────────────────
-if contains_git 'git[[:space:]]+reset[[:space:]]+--hard'; then
+if contains_git 'git[[:space:]]+reset[[:space:]]+--hard' && ! only_text 'git\b[\s\S]*\breset\b[\s\S]*--hard'; then
   emit_guard "git reset --hard discards uncommitted changes permanently."
 fi
-if contains_git 'git[[:space:]]+clean[[:space:]]+-[a-zA-Z]*f'; then
+if contains_git 'git[[:space:]]+clean[[:space:]]+-[a-zA-Z]*f' && ! only_text 'git\b[\s\S]*\bclean\b[\s\S]*-[a-zA-Z]*f'; then
   emit_guard "git clean -f permanently deletes untracked files."
 fi
 
@@ -270,7 +291,7 @@ publish_patterns=(
   'twine[[:space:]]+upload'
 )
 for pat in "${publish_patterns[@]}"; do
-  if contains_cmd "$pat" && ! contains_cmd '(^|[[:space:]])(--dry-run|-n)([[:space:]=]|$)'; then
+  if contains_cmd "$pat" && ! contains_cmd '(^|[[:space:]])(--dry-run|-n)([[:space:]=]|$)' && ! only_text "$pat"; then
     emit_guard "Publishing a package to a registry."
   fi
 done
