@@ -387,7 +387,7 @@ def add(a):
     if (a.type == "zgoda") != bool(a.action):
         sys.exit("voice-inbox: --action goes with --type zgoda, and only with it")
     fields = {"title": speakable(a.title, "Tytuł"), "direction": "do Grega", "type": a.type, "project": a.project, "status": "czeka",
-              "say": speakable(a.say), **({"action": norm(a.action)} if a.action else {}), **details(a.details_file)}
+              "say": speakable(a.say), **({"action": speakable(a.action, "Akcja")} if a.action else {}), **details(a.details_file)}
     st = locked()
     lst = List(st)
     n = fields["number"] = st["last"] = st["last"] + 1

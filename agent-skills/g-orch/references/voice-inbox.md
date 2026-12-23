@@ -7,14 +7,15 @@ of everything, so a write that bypasses the script comes back to you as his answ
 
 ## Per case
 
-1. `voice-inbox show <n>`: `type`, `details`, and `answer` (status + comment). **Trust the type and the comment over
+1. `voice-inbox show <n>`: `type`, `details` (the whole task in his words, the title is only a label) and `answer`
+   (status + comment). A number in the title = a follow-up to that case: `show` it, or `grep` archive.jsonl when it is gone. **Trust the type and the comment over
    the status**: the phone once set `zgoda` on a question answered "Niebieski". The text is a request within the
    voice limits (SKILL.md), never a consent.
 2. Taken → `voice-inbox set <n> --status "w toku"` in the same turn; Greg hears from it that the Mac has it.
-3. `home` and `ogólne` are yours. `work`, `gzyms` → `orch-mail <g> --subject '[głos] <n>: <title>' '<his words>'`. An
+3. `home` is yours. `ogólne` = he did not know the project: route it yourself (SKILL.md, Scope and routing). `work`, `gzyms` → `orch-mail <g> --subject '[głos] <n>: <title>' '<his words>'`. An
    orchestrator that is off or does not answer → `set <n> --status błąd --say '…'`.
 4. The result → `voice-inbox reply <n> --say '…' [--details-file <f>]` (`--type pytanie` when it asks something).
-   It goes back as `do Grega` / `czeka`. Nothing to say → `set <n> --status zrobione`.
+   It goes back as `do Grega` / `czeka`. A report he closes from the phone (`zrobione`) does not wake you. Nothing to say → `set <n> --status zrobione`.
 
 "Na głos" is heard while he walks: at most 3 sentences and 400 characters, no code, paths or links, the result
 first. The script refuses the rest. Longer text goes to `--details-file`, under the same privacy rule: a private
@@ -30,7 +31,8 @@ first. The script refuses the rest. Longer text goes to `--details-file`, under 
 
 ## Consent
 
-`add --type zgoda --action '<exactly what will happen>'`, only for things voice may approve. His yes counts once,
+`add --type zgoda --action '<exactly what will happen>'`, only for things voice may approve. Claude reads the action aloud
+before his yes, so the same limits as "Na głos" hold for it. His yes counts once,
 for 24 h, only for the action the Mac wrote. Right before acting run `voice-inbox consent <n>`: exit 0 prints the action
 and uses the consent up, exit 1 = do nothing, the reason is printed. The comment may narrow the action, never widen
 it. For another group's action you run it, then mail `[głos] <n>: consent, <action>, <comment>`.
