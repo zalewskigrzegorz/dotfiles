@@ -269,7 +269,8 @@ for _ in range(10): later(); fault[0] = ("list", "down"); cli("pass", str(b1 + 9
 eq(len(restarts), r0, "a failed pass is a sign of life"); eq(cli("pass", str(b1 + 9))[:4], "sent", "and goes when Slack is back"); got()
 
 # a full context is cleared in the same window: a new window would lose Greg's respond grant
-panes["w-new"]["context"] = {"tokens": vi.FULL + 1}; eq([w + " " + l.split()[0] for w, l in tick()], ["w-new /clear", "w-new Load"], "cleared at rest")
+panes["w-new"]["context"] = {"tokens": vi.FULL + 1}; eq([w + " " + l.split()[0] for w, l in tick()], ["w-new /clear"], "cleared at rest")
+panes["w-new"]["context"] = None; eq(tick(), [("w-new", vi.START)], "the first prompt a tick later: typed right behind /clear it gets lost")
 eq(tick(), [], "once"); panes["w-new"]["context"] = {"tokens": 1000}; tick(700); panes["w-new"]["context"] = {"tokens": vi.FULL + 1}; panes["w-new"]["state"] = "working"; eq(tick(), [], "never in a turn")
 eq([w for w in ("Zadanie", "Zrób", "Wynik") if w in logged()], [], "still no Slack text in the log")
 print("ok, %d checks" % checks)

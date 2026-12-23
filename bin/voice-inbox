@@ -368,6 +368,8 @@ def guard(st, now):
 def remind(st, v, a, work, now):
     """What ORCH voice would otherwise have to wait for itself: mail, a forgotten case, somebody's prompt, a full context."""
     if a["state"] in ("idle", "done"):
+        if v.pop("cold", None):  # typed right behind /clear it gets lost
+            say(st, a, START)
         if a["unread"] and now - v.get("mail_said", 0) > REMIND_S:
             say(st, a, "Masz pocztę, nieprzeczytane: %d" % a["unread"])
             v["mail_said"] = now
@@ -379,7 +381,7 @@ def remind(st, v, a, work, now):
             # Not a new window: Greg's respond grant stays with this one.
             v["cleared"] = now
             say(st, a, "/clear")
-            say(st, a, START)
+            v["cold"] = True
             log("ORCH voice cleared, %d tokens" % a["context"]["tokens"])
     open_cases = {}
     for r in st["rows"].values():
