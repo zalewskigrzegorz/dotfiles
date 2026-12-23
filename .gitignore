@@ -52,6 +52,7 @@ authorized_keys*
 !docs/secrets.md
 !bin/secret-in
 !bin/tests/secret-in.test.sh
+!bin/tests/scan-secrets.test.sh
 !dot_claude/hooks/executable_secrets-cleanup.sh
 *token*
 *password*

@@ -82,6 +82,9 @@ FILE_PATH=$(echo "$INPUT" | jq -r '.tool_input.file_path // ""')
 # A UI error-message map whose value was a plain sentence about a wrong login blocked
 # three edits (255f38c7), so a value with a space ending in . ! ? is prose and skipped.
 # Whitespace alone is not skipped: a passphrase has spaces too.
+# A map of bot addresses with an apiKey entry blocked a plain source file (2026-12-23), so
+# a value that is only a lowercase, digit-free email address is skipped under an API key or
+# token name. Under password/secret it still blocks: a password can look like an address.
 Q="[\"']"
 NQ="[^\"']"
 case "$FILE_PATH" in *.test.* | *.spec.* | */__tests__/*) IS_TEST=1 ;; *) IS_TEST=0 ;; esac
@@ -90,6 +93,7 @@ case "$FILE_PATH" in *.test.* | *.spec.* | */__tests__/*) IS_TEST=1 ;; *) IS_TES
 if [ "$IS_TEST" = 0 ] && echo "$CONTENT" | grep -oiE '(password|secret|token|api_key|apikey|api_secret)[[:space:]]*[=:][[:space:]]*'"$Q$NQ"'{8,}'"$Q" \
    | grep -viE '(password|secret|token|api_key|apikey|api_secret)[[:space:]]*[=:][[:space:]]*'"$Q"'?(process\.env|os\.environ|getenv|\$\{|\$[A-Za-z_]|ENV\[|env\()' \
    | grep -vE '[=:][[:space:]]*'"$Q$NQ"'* '"$NQ"'* '"$NQ"'*[.!?]'"$Q"'$' \
+   | LC_ALL=C grep -vE '^([Aa][Pp][Ii]_?[Kk][Ee][Yy]|[Tt][Oo][Kk][Ee][Nn])[[:space:]]*[=:][[:space:]]*'"$Q"'[a-z][a-z._-]*@[a-z-]+(\.[a-z-]+)*\.[a-z]{2,}'"$Q"'$' \
    | grep -q .; then
   MATCHES="$MATCHES hardcoded credential;"
 fi
