@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for bin/tuios-orch: the three-group orchestrator list (from the registry) and --mark.
+# Tests for bin/tuios-orch: the orchestrator list (from the registry) and --mark.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCRIPT="$HERE/../tuios-orch"
@@ -22,7 +22,7 @@ case "$1" in
 esac
 EOF
 chmod +x "$TMP/bin/tuios"
-printf '#!/bin/sh\necho "os-title $*" >> "$LOG"\n' > "$TMP/bin/os-title"; chmod +x "$TMP/bin/os-title"
+for c in os-title claude-yolo; do printf '#!/bin/sh\necho "%s $*" >> "$LOG"\n' "$c" > "$TMP/bin/$c"; chmod +x "$TMP/bin/$c"; done
 export PATH="$TMP/bin:$PATH"
 og="$HERE/../orch-group"
 
@@ -39,7 +39,7 @@ printf '%s\n' "$out" | grep -qx "gzyms	off	" || fail "#a gzyms off: $out"
 
 # (b) session in no group: plain order
 out=$(TUIOS_SESSION=bazgroly "$SCRIPT" --list | cut -f1 | tr '\n' ' ')
-[ "$out" = "work gzyms home " ] || fail "#b order: $out"
+[ "$out" = "work gzyms home voice " ] || fail "#b order: $out"
 
 # (c) a registered window that is gone reads off
 echo '{"agents":[]}' > "$AGENTS"
@@ -120,5 +120,44 @@ first=$(ls "$ORCH_STATE/home/outbox" | head -1)
 [ "$(head -1 "$ORCH_STATE/home/outbox/$first")" = "w1: done" ] || fail "#h subject first, oldest first"
 grep -qx "result one" "$ORCH_STATE/home/outbox/$first" || fail "#h body"
 "$SCRIPT" --restart nope 2>/dev/null && fail "#h unknown group"
+grep -q -- "--prompt" "$LOG" && fail "#h only ORCH voice starts with a prompt"
+
+# (i) ORCH voice: ORCH_GROUP alone never makes a pane voice; the registered one gets YOLO and leaves the session order alone
+: > "$LOG"
+TUIOS_PANE_ID=v0 TUIOS_SESSION=voice ORCH_GROUP=voice "$SCRIPT" --mark 2>/dev/null && fail "#i the environment alone"
+[ -z "$("$og" --window voice)" ] || fail "#i registered itself"
+grep -q claude-yolo "$LOG" && fail "#i YOLO for a pane outside the registry"
+"$og" --register voice v1
+TUIOS_PANE_ID=v1 TUIOS_SESSION=voice ORCH_GROUP=voice "$SCRIPT" --mark || fail "#i mark"
+grep -qx "claude-yolo voice" "$LOG" || fail "#i no YOLO: $(cat "$LOG")"
+grep -q set-session-order "$LOG" && fail "#i a restart by the guard must not reorder Greg's sessions"
+: > "$LOG"
+TUIOS_PANE_ID=new2 TUIOS_SESSION=dotfiles "$SCRIPT" --mark; "$og" --register home new2; TUIOS_PANE_ID=new2 TUIOS_SESSION=dotfiles "$SCRIPT" --mark
+grep -q claude-yolo "$LOG" && fail "#i YOLO for another group"
+
+# (j) --unattended (the guard in voice-inbox tick): only voice, in any state, also when it is off, never moves Greg's focus
+echo '{"agents":[{"session":"voice","window_id":"v1","state":"needs_input","unread":2}]}' > "$AGENTS"
+"$SCRIPT" --restart voice --yes 2>/dev/null && fail "#j without the flag a blocked one stays"
+"$SCRIPT" --restart home --unattended 2>/dev/null && fail "#j only voice"
+grep -q close-window "$LOG" && fail "#j closed something"
+: > "$LOG"
+"$SCRIPT" --restart voice --unattended >/dev/null || fail "#j restart: $(cat "$LOG")"
+grep -q "close-window -s voice v1" "$LOG" || fail "#j not closed"
+grep -q "start-agent --preset orch-voice -s voice .*--prompt" "$LOG" || fail "#j started with its first prompt: $(cat "$LOG")"
+[ "$(ls "$ORCH_STATE/voice/outbox" | wc -l | tr -d ' ')" = 2 ] || fail "#j unread mail kept"
+echo '{"agents":[]}' > "$AGENTS"
+"$SCRIPT" --restart voice --unattended >/dev/null || fail "#j start when off"
+grep -qE "switch-session|focus-window" "$LOG" && fail "#j focus moved"
+
+# (k) orch-mail voice: while it is off or on a prompt ORCH home takes the mail
+"$og" --register voice v2
+echo '{"agents":[{"session":"dotfiles","window_id":"new2","state":"idle"},{"session":"voice","window_id":"v2","state":"idle"}]}' > "$AGENTS"
+: > "$LOG"; "$om" voice --subject s 'to voice' >/dev/null; grep -q "send-agent-message -s voice -w v2" "$LOG" || fail "#k to voice"
+"$og" --register home new2
+sed -i.bak 's/"v2","state":"idle"/"v2","state":"needs_input"/' "$AGENTS"
+: > "$LOG"; "$om" voice --subject s 'to home' | grep -q "ORCH home" || fail "#k not redirected"
+grep -q "send-agent-message -s dotfiles -w new2" "$LOG" || fail "#k blocked: $(cat "$LOG")"
+"$og" --register voice gone
+: > "$LOG"; "$om" voice --subject s 'to home' >/dev/null; grep -q "send-agent-message -s dotfiles -w new2" "$LOG" || fail "#k off: $(cat "$LOG")"
 
 echo PASS

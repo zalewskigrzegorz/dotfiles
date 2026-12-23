@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Which standing orchestrator owns a repo: work, gzyms or home (one per repo group).
+# Which standing orchestrator owns a repo: work, gzyms or home (one per repo group). The fourth, voice, owns
+# no repo: it hands Greg's voice cases to the other three (agent-skills/g-orch/references/voice-inbox.md).
 # Usage: orch-group <path>               group of the repo at <path> (worktrees map through their main checkout), or nothing
 #        orch-group --session <name>     group of a tuios session
 #        orch-group --all                the groups, in picker order
@@ -13,7 +14,7 @@
 #        orch-group --by-session <sid>   the group whose orchestrator ran this Claude session, or nothing
 # The work group's paths and name come from WORK_* (never written into this public repo).
 set -u
-ORCH_GROUPS=(work gzyms home)
+ORCH_GROUPS=(work gzyms home voice)
 
 if [ -z "${WORK_MONOREPO_DIR:-}" ] && [ -r "$HOME/.local/state/dotfiles/secrets/work.env" ]; then
   for k in WORK_MONOREPO_DIR WORK_GITHUB_ORG_LOWER; do
@@ -63,6 +64,7 @@ case "${1:-}" in
         printf '%s\t%s\n' "$(basename "$WORK_MONOREPO_DIR")" "$WORK_MONOREPO_DIR" ;;
       gzyms) printf 'gzyms\t%s\n' "$HOME/Code/personal/gzyms" ;;
       home) printf 'dotfiles\t%s\n' "$HOME/Code/dotfiles" ;;
+      voice) printf 'voice\t%s\n' "$HOME/Code/dotfiles" ;; # a session of its own, the cwd only has to be a trusted folder
       *) echo "unknown group: ${2:-}" >&2; exit 2 ;;
     esac ;;
   --name) printf 'ORCH %s\n' "$(display "${2:?group}")" ;;
@@ -70,7 +72,7 @@ case "${1:-}" in
     n="${2:-}"; case "$n" in "ORCH "*) n="${n#ORCH }" ;; *) exit 0 ;; esac
     for g in "${ORCH_GROUPS[@]}"; do [ "$n" = "$(display "$g")" ] || [ "$n" = "$g" ] && { echo "$g"; exit 0; }; done ;;
   --session)
-    case "${2:-}" in Wintermute) echo home; exit 0 ;; esac
+    case "${2:-}" in Wintermute) echo home; exit 0 ;; voice) echo voice; exit 0 ;; esac
     root=$(tuios ls --json 2>/dev/null | jq -r --arg s "${2:-}" '.[] | select(.name == $s) | .worktree.repo_root // .worktree.path // empty')
     [ -n "$root" ] && of_path "$root" ;;
   --register)
@@ -87,7 +89,7 @@ case "${1:-}" in
   --pane)
     [ -n "${2:-}" ] || exit 0
     for g in "${ORCH_GROUPS[@]}"; do [ "$(cat "$state/$g/window" 2>/dev/null)" = "$2" ] && { echo "$g"; exit 0; }; done ;;
-  -*|"") sed -n '3,12p' "$0" >&2; exit 2 ;;
+  -*|"") sed -n '4,14p' "$0" >&2; exit 2 ;;
   *) of_path "$1" ;;
 esac
 exit 0

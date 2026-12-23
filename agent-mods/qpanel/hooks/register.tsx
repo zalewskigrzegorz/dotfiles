@@ -151,6 +151,9 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
+    // Nobody watches the ORCH voice window: a question there would wait for ever.
+    if ((await orchGroup($)) === 'voice')
+      return { deny: 'ORCH voice has no panel: pytanie na listę. voice-inbox reply <n> --type pytanie --say "…", or voice-inbox add --type pytanie outside a case.' }
     const all = await read($, questions)
 
     if (e.action === 'add') {

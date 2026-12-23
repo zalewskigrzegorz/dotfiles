@@ -27,4 +27,14 @@ printf '#!/bin/sh\necho "{\\"agents\\":[{\\"window_id\\":\\"pane-new\\"}]}"\n' >
 out=$(env -u ORCH_GROUP TUIOS_PANE_ID=pane-3 PATH="$ORCH_STATE/bin:$PATH" bash "$HOOK" <<<'{"session_id":"sess-1"}')
 [ -z "$out" ] || fail "#6 two orchestrators: $out"
 [ "$(orch-group --window gzyms)" = pane-new ] || fail "#6 registry untouched"
+# ORCH voice: the preset's env alone makes nobody voice; the registered pane gets YOLO before its first call
+printf '#!/bin/sh\necho "$CLAUDE_CODE_SESSION_ID $*" >> "$ORCH_STATE/yolo"\n' > "$ORCH_STATE/bin/claude-yolo"; chmod +x "$ORCH_STATE/bin/claude-yolo"
+out=$(ORCH_GROUP=voice TUIOS_PANE_ID=pane-v PATH="$ORCH_STATE/bin:$PATH" bash "$HOOK" <<<'{"session_id":"sess-v"}')
+[ -z "$out" ] && [ ! -e "$ORCH_STATE/yolo" ] && [ ! -e "$ORCH_STATE/voice/session" ] || fail "#7 env alone: $out"
+(sleep 1; orch-group --register voice pane-v) &   # tuios-orch writes the registry a moment after the start
+out=$(ORCH_GROUP=voice TUIOS_PANE_ID=pane-v PATH="$ORCH_STATE/bin:$PATH" bash "$HOOK" <<<'{"session_id":"sess-v"}')
+case "$out" in *"ORCH voice"*) ;; *) fail "#8 registered: $out" ;; esac
+[ "$(cat "$ORCH_STATE/yolo")" = "sess-v voice" ] || fail "#8 YOLO for this session: $(cat "$ORCH_STATE/yolo")"
+out=$(env -u ORCH_GROUP TUIOS_PANE_ID=pane-new PATH="$ORCH_STATE/bin:$PATH" bash "$HOOK" <<<'{"session_id":"sess-1"}')
+[ "$(wc -l < "$ORCH_STATE/yolo" | tr -d ' ')" = 1 ] || fail "#9 another orchestrator gets no YOLO"
 echo PASS

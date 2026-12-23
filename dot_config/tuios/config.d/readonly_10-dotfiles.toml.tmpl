@@ -76,7 +76,7 @@ sound = true
 [agents.permissions]
 mode = "open"
 
-# One standing orchestrator per repo group, started by prefix+a (bin/tuios-orch, bin/orch-group).
+# One standing orchestrator per repo group and one for the voice inbox, started by prefix+a (bin/tuios-orch, bin/orch-group).
 # respond cannot ride here: a preset never gives more than the starting pane holds, and a
 # key popup holds admin. bin/orch-grant-respond, run from Ghostty outside tuios, adds it.
 # Every add_dirs entry must be a trusted Claude Code project (claude started there once,
@@ -104,6 +104,17 @@ add_dirs = ["{{ .chezmoi.homeDir }}/Code/home-lab", "{{ .chezmoi.homeDir }}/Code
 env = ["ORCH_GROUP=home"]
 # Identity from the first token: no typed /g-orch that Greg's first message can beat.
 args = ["--append-system-prompt", "You are the standing orchestrator of the home repo group (bin/orch-group). Before your first reply load the g-orch skill and run its section 0. Delegate and route every task as g-orch says; do not do a task yourself. Never rename your pane or session."]
+
+# Hands Greg's voice cases to the three above and takes the results back; owns no repo, does no task. Its pane has YOLO
+# (claude-yolo voice), so nothing may stop it: --settings caps every foreground command at 45 s, a longer one goes on in
+# the background. `voice-inbox tick` restarts it (tuios-orch --restart voice --unattended).
+[agents.presets.orch-voice]
+agent = "claude"
+model = "sonnet"
+effort = "medium"
+grants = ["admin"]
+env = ["ORCH_GROUP=voice"]
+args = ["--settings", "{\"env\":{\"BASH_DEFAULT_TIMEOUT_MS\":\"45000\",\"BASH_MAX_TIMEOUT_MS\":\"45000\"}}", "--append-system-prompt", "You are ORCH voice, the standing orchestrator of Greg's voice cases (bin/orch-group, group voice). Before your first reply load the g-orch skill and run its section 0, then follow its voice section. You only hand cases on: never do a task, read code or start a worker yourself. Never rename your pane or session. Never ask in a popup or in chat, never wait in the foreground: a question goes to the voice list, then the turn ends."]
 
 [appearance.sidebar.agent_row]
 # Shipped list with herdr's rows kept: $pr (the branch's PR, reported per pane with
@@ -289,7 +300,7 @@ description = "Done: close agent, worktree, branch and session"
 width = "90"
 height = "16"
 
-# The three standing orchestrators (work, gzyms, home), running or not: Enter focuses a
+# The four standing orchestrators (work, gzyms, home, voice), running or not: Enter focuses a
 # running one or starts a stopped one from its preset (bin/tuios-orch, bin/orch-group);
 # ctrl-r restarts a running one into a fresh Claude Code (tuios-orch --restart).
 # prefix+0 keeps "next item that needs you".

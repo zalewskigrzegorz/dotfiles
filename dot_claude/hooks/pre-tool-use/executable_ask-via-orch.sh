@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse AskUserQuestion: when Greg is not at the Mac (bin/greg-where), an orchestrator's
 # worker asks its ORCH by mail instead of a popup in its own window, and the ORCH asks in text
-# fit for the phone. So does a review window that bin/review-watch wakes, in the crew or not. Other panes pass untouched.
+# fit for the phone. ORCH voice never gets a popup, wherever Greg is: nobody watches its window. So does a review window that bin/review-watch wakes, in the crew or not. Other panes pass untouched.
 set -u
 [ -n "${TUIOS_PANE_ID:-}" ] || exit 0
 cat >/dev/null
@@ -18,6 +18,7 @@ if [ -z "$g" ]; then
   else g=$(jq -r --arg w "$me" 'first(.prs[]? | select(.window == $w) | .group) // empty' "${REVIEW_WATCH_DIR:-$HOME/.local/state/review-watch}/state.json" 2>/dev/null); fi
   [ -n "$g" ] || exit 0
 fi
+[ "$g:$role" != voice:orch ] || deny "ORCH voice never opens a popup: pytanie na listę. For a case: voice-inbox reply <n> --type pytanie --say '…'. Outside a case: voice-inbox add --type pytanie --project <g> --title '…' --say '…'. Then end the turn, the answer wakes you."
 where=$(greg-where 2>/dev/null) || exit 0
 state=$(jq -r '.state // empty' <<<"$where" 2>/dev/null)
 [ -n "$state" ] && [ "$state" != mac-active ] || exit 0

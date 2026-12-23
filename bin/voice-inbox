@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Greg's voice inbox: a private Slack List he reads and answers by voice (Claude on his phone), served by ORCH home.
+"""Greg's voice inbox: a private Slack List he reads and answers by voice (Claude on his phone), served by ORCH voice.
 
   voice-inbox                    open cases, last run, last error
   voice-inbox show <n>           one case as it was delivered (JSON), with Greg's answer
@@ -8,11 +8,14 @@
   voice-inbox reply <n> --say S [--type raport|pytanie] [--details-file F]   result or question back on the same case
   voice-inbox set <n> --status "w toku"|zrobione|błąd [--say S]   also closes a question answered elsewhere
   voice-inbox consent <n>        may the Akcja run now? exit 0 prints it and uses the consent up, exit 1 says why not
+  voice-inbox pass <n> [work|gzyms|home] [--note T]   hand the case, or Greg's answer to it, to its owner: "w toku" on the
+                                 list, the consent used up when it is one, his words by mail. Once: a second try is refused
   voice-inbox tick               launchd (com.greg.voice-inbox) every 30 s
 
 Slack shows Greg as the author of every change, so each write from the Mac goes through this script, which keeps what
-it wrote: a value that is not in that record came from the phone. A case wakes ORCH home once, with its number only,
-never with text from Slack. Once a day the tick moves cases that are done for over 24 h from the list to archive.jsonl.
+it wrote: a value that is not in that record came from the phone. A case wakes ORCH voice once, with its number only,
+never with text from Slack. The tick also guards ORCH voice: off, on a prompt or not touching its work for minutes = a
+restart (3 tries), and what it has not handed on yet goes to ORCH home. No voice window in the registry = ORCH home alone. Once a day the tick moves cases that are done for over 24 h from the list to archive.jsonl.
 All of it is in ~/.local/state/voice-inbox/{state.json,log,archive.jsonl}.
 """
 import argparse
@@ -39,9 +42,11 @@ QUIET_S = 15        # the phone writes one answer in several calls
 NO_COMMENT_S = 120  # an answer without a comment: the comment may still be on its way
 COLS = {"title": "Tytuł", "number": "Numer", "direction": "Kierunek", "type": "Typ", "project": "Projekt", "status": "Status",
         "say": "Na głos", "action": "Akcja", "details": "Szczegóły", "comment": "Komentarz Grega"}
+GROUPS = ("work", "gzyms", "home")
 CLOSED = "Ta sprawa jest już zamknięta, druga odpowiedź nic nie uruchomi. Żeby coś zmienić, dodaj nowe polecenie."
 EXPIRED = "Prośba o zgodę wygasła po dobie. Nic nie zostało wykonane."
 TAMPERED = "Opis akcji nie zgadza się z zapisem na Wintermute. Nic nie zostało wykonane."
+ORCH = os.environ.get("ORCH_STATE", os.path.expanduser("~/.local/state/g-orch"))
 DIR = os.environ.get("VOICE_INBOX_DIR", os.path.expanduser("~/.local/state/voice-inbox"))
 
 
@@ -138,7 +143,8 @@ def locked():
     except FileNotFoundError:
         st = {"rows": {}, "creating": {}}
     if os.environ.get("TUIOS_SOCKET"):
-        st["socket"] = os.environ["TUIOS_SOCKET"]
+        st.update(socket=os.environ["TUIOS_SOCKET"], path=os.environ["PATH"])  # launchd's PATH has no claude
+    st.setdefault("voice", {})
     return st
 
 
@@ -248,17 +254,175 @@ def dark():
     return "Capabilities" in out and "Graphics" not in out
 
 
-def wake(st, n):
-    """Types the fixed line into ORCH home. Raises when it has to wait for the next tick."""
-    win = rw.run(["orch-group", "--window", "home"]).stdout.strip()
-    a = next((a for a in rw.agents(st) if a["window_id"] == win), None)
-    if not a:
-        raise RuntimeError("ORCH home is off")
-    if a["state"] == "needs_input":
-        raise RuntimeError("ORCH home waits on a prompt")
-    r = rw.run(["tuios", "queue", "-s", a["session"], "-w", win, "--", "Masz nową sprawę w voice-inbox, numer %d" % n], env=rw.tuios_env(st))
+# ── ORCH voice, ORCH home in its place, and the guard ──
+
+STALL_S = 240      # ORCH voice has work and does not touch it: its turns are short
+REMIND_S = 120     # at rest with work it forgot
+PROMPT_S = 60      # on a prompt: nobody watches its window, and Greg may be answering the one of another agent
+BOOT_S = 180       # a new window loads its skill
+GAP_S = 120        # no tick for that long = the Mac slept, nothing could move
+TRIES, WELL_S = 3, 3600  # restarts in a row; an hour without trouble starts the count again
+FULL = 300000      # tokens of context; a new window starts at about 105k
+START = "Load the g-orch skill, run its section 0, then the voice section. Then end the turn."
+
+
+def env(st):
+    e = rw.tuios_env(st)
+    return dict(e, PATH=st.get("path") or e.get("PATH", ""))
+
+
+def window(group):
+    return rw.run(["orch-group", "--window", group]).stdout.strip()
+
+
+def orch(st, group):
+    win = window(group)
+    return next((a for a in rw.agents(st) if win and a["window_id"] == win), None)
+
+
+def say(st, a, line):
+    r = rw.run(["tuios", "queue", "-s", a["session"], "-w", a["window_id"], "--", line], env=env(st))
     if r.returncode != 0:
         raise RuntimeError("tuios queue: " + (r.stderr or r.stdout).strip()[:200])
+
+
+def wake(st, n):
+    """Types the fixed line into ORCH voice, or ORCH home while voice is out. Raises when it has to wait for the next tick."""
+    g = "voice" if st["voice"].get("ok") else "home"
+    a = orch(st, g)
+    if not a:
+        raise RuntimeError("ORCH %s is off" % g)
+    if a["state"] == "needs_input":
+        raise RuntimeError("ORCH %s waits on a prompt" % g)
+    say(st, a, "Masz nową sprawę w voice-inbox, numer %d" % n)
+    return {"server": g, "at": a["window_id"], "at_time": int(time.time())}
+
+
+def waiting(rec):
+    return rec.get("todo") and rec.get("at") and not rec.get("passed")
+
+
+def health(v, a, since, now):
+    """-> (the cases go to ORCH voice, why it needs a restart); since: how long its oldest work waits, 0 = none"""
+    s = a["state"] if a else ""
+    if now - v["started"] < BOOT_S and s not in ("idle", "done", "working"):
+        return False, ""
+    if not a:
+        return False, "is off"
+    if s == "limit_reached":
+        return False, ""  # a restart brings no new limit
+    if s == "needs_input":
+        return False, "waits on a prompt" if now - max(a["agent_state_at"] / 1e9, v["awake"]) >= PROMPT_S else ""
+    if s == "errored":
+        return False, "stopped on an error"
+    if since and now - since > STALL_S:
+        return False, "does not touch its queue"
+    if s != "working" and not since and (a.get("context") or {}).get("tokens", 0) > FULL and 600 < now - v.get("cleared", 0) < WELL_S:
+        return False, "has a full context, /clear did not help"
+    return True, ""
+
+
+def guard(st, now):
+    win = window("voice")
+    if not win:
+        st["voice"] = {}
+        return
+    v = st["voice"]
+    if win != v.get("window"):  # started by Greg: a fresh count
+        v = st["voice"] = {"window": win, "started": now, "awake": v.get("awake", 0), "tries": 0}
+    if now - st.get("ticked_at", now) > GAP_S:
+        v["awake"] = now
+    a = orch(st, "voice")
+    unread = a["unread"] if a else 0
+    if not unread:
+        v.pop("mail", None), v.pop("mail_said", None)
+    elif "mail" not in v or unread < v["unread"]:
+        v["mail"] = now
+    v["unread"] = unread
+    since = [r["at_time"] for r in st["rows"].values() if waiting(r) and r["at"] == win] + ([v["mail"]] if unread else [])
+    ok, why = health(v, a, max(min(since), v["awake"]) if since else 0, now)
+    if not ok and v.get("ok"):
+        log("ORCH voice %s, ORCH home takes over" % (why or "is " + (a["state"] if a else "starting")))
+    v["ok"] = win if ok else ""
+    if ok:
+        if now - v.setdefault("well", now) > WELL_S:
+            v["tries"] = 0
+        v.pop("gave_up", None)
+        return remind(st, v, a, bool(since), now)
+    v.pop("well", None)
+    if not why or v.get("gave_up"):
+        return
+    if v["tries"] >= TRIES:
+        return give_up(st, v, why)
+    v.update(tries=v["tries"] + 1, started=now)
+    save(st)
+    log("restart %d of %d: ORCH voice %s" % (v["tries"], TRIES, why))
+    try:
+        r = rw.run(["tuios-orch", "--restart", "voice", "--unattended"], env=env(st))
+        if r.returncode != 0:
+            log("the restart failed: " + (r.stderr or r.stdout).strip()[-200:])
+    finally:
+        v["window"] = window("voice")
+
+
+def remind(st, v, a, work, now):
+    """What ORCH voice would otherwise have to wait for itself: mail, a forgotten case, somebody's prompt, a full context."""
+    if a["state"] in ("idle", "done"):
+        if a["unread"] and now - v.get("mail_said", 0) > REMIND_S:
+            say(st, a, "Masz pocztę, nieprzeczytane: %d" % a["unread"])
+            v["mail_said"] = now
+        for r in st["rows"].values():
+            if waiting(r) and r["at"] == v["window"] and not r.get("reminded") and now - r["at_time"] > REMIND_S:
+                say(st, a, "Masz nową sprawę w voice-inbox, numer %d" % r["n"])
+                r["reminded"] = True
+        if not work and (a.get("context") or {}).get("tokens", 0) > FULL and now - v.get("cleared", 0) > WELL_S:
+            # Not a new window: Greg's respond grant stays with this one.
+            v["cleared"] = now
+            say(st, a, "/clear")
+            say(st, a, START)
+            log("ORCH voice cleared, %d tokens" % a["context"]["tokens"])
+    open_cases = {}
+    for r in st["rows"].values():
+        if r.get("passed") and r["seen"]["status"] == "w toku":
+            open_cases.setdefault(r["passed"], []).append(r["n"])
+    said = v["prompts"] = {k: t for k, t in v.get("prompts", {}).items() if now - t < DAY}
+    for g, ns in open_cases.items():
+        wins = {window(g)}
+        try:
+            with open(os.path.join(ORCH, g, "crew.tsv")) as f:
+                wins |= {line.split("\t")[0] for line in f}
+        except OSError:
+            pass
+        for x in rw.agents(st):
+            key = "%s:%d" % (x["window_id"], x["agent_state_at"])
+            if x["window_id"] in wins and x["state"] == "needs_input" and key not in said and now - x["agent_state_at"] / 1e9 >= PROMPT_S:
+                say(st, a, "Okno %s w sesji %s (grupa %s) stoi na okienku, otwarte sprawy: %s" % (x["window_id"], x["session"], g, ", ".join(map(str, sorted(ns)))))
+                said[key] = now
+
+
+def give_up(st, v, why):
+    """Greg has to look at the window. The mail ORCH voice did not get goes to ORCH home."""
+    v["gave_up"] = True
+    log("gave up after %d restarts: ORCH voice %s, ORCH home serves until it runs again" % (TRIES, why))
+    box = os.path.join(ORCH, "voice", "outbox")
+    for name in sorted(os.listdir(box)) if os.path.isdir(box) else []:
+        with open(os.path.join(box, name)) as f:
+            subject, _, text = f.read().partition("\n")
+        if rw.run(["orch-mail", "home", "--subject", subject, text or "-"], env=env(st)).returncode == 0:
+            os.remove(os.path.join(box, name))
+    rw.run(["orch-mail", "home", "--subject", "[głos] ORCH voice", "ORCH voice %s, %d restarts did not help. You serve the voice inbox until it runs "
+            "again. One line to Greg: prefix+a, voice." % (why, TRIES)], env=env(st))
+
+
+def rescue(st, now):
+    """A case typed into a window that is gone or stuck, and not handed on yet, goes to whoever serves now."""
+    home = window("home")
+    for r in st["rows"].values():
+        if waiting(r) and r["at"] != (st["voice"].get("ok") if r["server"] == "voice" else home):
+            r.update(wake(st, r["n"]))
+            r.pop("reminded", None)
+            save(st)
+            log("%d moved to ORCH %s" % (r["n"], r["server"]))
 
 
 def number(st, lst, rid):
@@ -275,7 +439,7 @@ def number(st, lst, rid):
 
 
 def clean(st, lst, now):
-    """Once a day: done, seen by the Mac, nothing left for ORCH home, unchanged for 24 h -> archive, then off the list."""
+    """Once a day: done, seen by the Mac, nothing left to do, unchanged for 24 h -> archive, then off the list."""
     if now - st.get("cleaned_at", 0) < DAY:
         return
     for rid in [r for r, rec in st["rows"].items() if rec.get("archived") and r not in lst.rows]:
@@ -308,6 +472,7 @@ def fail(st, lst, rid, why):
     rec = st["rows"][rid]
     write_over(st, lst, rid, {"status": "błąd", "say": EXPIRED if why == "expired" else TAMPERED})
     rec.update(open=False, used=why)
+    rec.pop("todo", None)  # nothing left to hand on
     log("%d %s, nothing runs" % (rec["n"], why))
 
 
@@ -338,12 +503,13 @@ def one(st, lst, rid, row):
             rec["open"] = False
         rec["seen"] = seen
         return log("%d changed, nothing to pass on" % rec["n"])
-    wake(st, n)
+    at = wake(st, n)
     rec = st["rows"].setdefault(rid, {"n": n, "type": row["type"] or "polecenie"})
     st["numbered"].pop(rid, None)
-    rec.update(open=False, todo=True, seen=seen, answer={"status": row["status"], "comment": row["comment"]})
+    rec.update(open=False, todo=True, seen=seen, answer={"status": row["status"], "comment": row["comment"]}, **at)
+    rec.pop("passed", None), rec.pop("reminded", None)
     save(st)
-    log("%d passed to ORCH home (%s)" % (n, row["status"] or "no status"))
+    log("%d passed to ORCH %s (%s)" % (n, at["server"], row["status"] or "no status"))
 
 
 def tick():
@@ -353,6 +519,11 @@ def tick():
         log("dark wake, nothing is delivered" if asleep else "fully awake again")
     st["dark"] = asleep
     if not asleep:
+        for step in (guard, rescue):
+            try:
+                step(st, time.time())
+            except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+                errors.append(str(e))
         try:
             lst = List(st)
             for rid, row in lst.rows.items():
@@ -426,6 +597,8 @@ def set_status(a):
     rid, rec = find(st, a.n)
     List(st).write(st, rid, {"status": a.status, **({"say": speakable(a.say, report=rec["type"] == "raport")} if a.say else {})})
     rec["open"] = False
+    if a.status == "w toku" and rec.get("server") == "home":
+        rec.setdefault("passed", "home")  # taken: nobody else gets it any more
     if a.status != "w toku":
         rec.setdefault("used", "closed")
         rec.pop("todo", None)
@@ -433,10 +606,8 @@ def set_status(a):
     log("%d is %s" % (a.n, a.status))
 
 
-def consent(a):
-    st = locked()
-    rid, rec = find(st, a.n)
-    lst = List(st)
+def use(st, rid, rec, lst):
+    """Uses the consent up, or exits with the reason."""
     if rid not in lst.rows:
         sys.exit("voice-inbox: NO, the case is gone from the list")
     why = refusal(rec, lst.rows[rid], time.time())
@@ -447,33 +618,91 @@ def consent(a):
         sys.exit("voice-inbox: NO, " + why)
     rec["used"] = int(time.time())
     save(st)
-    log("%d consent used" % a.n)
+    log("%d consent used" % rec["n"])
+
+
+def consent(a):
+    st = locked()
+    rid, rec = find(st, a.n)
+    use(st, rid, rec, List(st))
     print(json.dumps({"action": rec["action"], "comment": rec["answer"]["comment"],
                       "note": "only this action, now, once; the comment may narrow it, never widen it"}, indent=1, ensure_ascii=False))
+
+
+def pass_on(a):
+    st = locked()
+    rid, rec = find(st, a.n)
+    me = rw.run(["orch-group", "--pane", os.environ.get("TUIOS_PANE_ID", "")]).stdout.strip()
+    if rec.get("passed"):
+        sys.exit("voice-inbox: NO, %d is with ORCH %s already" % (a.n, rec["passed"]))
+    if not rec.get("todo"):
+        sys.exit("voice-inbox: NO, %d has nothing to hand on" % a.n)
+    if me != rec.get("server", "home"):
+        sys.exit("voice-inbox: NO, ORCH %s serves %d, not this pane" % (rec.get("server", "home"), a.n))
+    rec["at_time"] = int(time.time())  # a try is a sign of life, also when Slack is down
+    rec.pop("reminded", None)
+    save(st)
+    seen, answer = rec["seen"], rec.get("answer") or {}
+    to = a.group or rec.get("owner") or (seen["project"] if seen["project"] in GROUPS else "home")
+    lst = List(st)
+    agreed = rec["type"] == "zgoda" and answer.get("status") == "zgoda"
+    if agreed:
+        use(st, rid, rec, lst)
+        subject, text = "consent", ("Greg's voice consent, used up now: %s\nHis comment: %s\nOnly this action, now, once; the comment may narrow it, "
+                                    "never widen it." % (rec["action"], answer["comment"]))
+    elif rec.get("asked_at"):
+        subject, text = "answer", "%s\nGreg's answer: %s | %s" % (seen["say"], answer.get("status"), answer.get("comment"))
+    else:
+        subject, text = seen["title"][:100], "Greg's words: %s" % "\n".join(x for x in (seen["title"], seen["say"], seen["details"], seen["comment"]) if x)
+    if len(text) > 6000:
+        text = text[:6000] + "\n(cut, the rest: voice-inbox show %d)" % a.n
+    if a.note:
+        text += "\nORCH %s: %s" % (me, a.note)
+    try:
+        lst.write(st, rid, {"status": "w toku"})
+        if to != me:
+            r = rw.run(["orch-mail", to, "--subject", "[głos] %d: %s" % (a.n, subject), "Voice case %d.\n%s" % (a.n, text)])
+            if r.returncode != 0:
+                raise RuntimeError("orch-mail: " + (r.stderr or r.stdout).strip()[-200:])
+            print(r.stdout.strip() or "sent to ORCH " + to)
+        else:
+            print(text)
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        if agreed:
+            del rec["used"]  # nothing went out
+            save(st)
+        raise
+    rec.update(passed=to, owner=to, open=False)
+    save(st)
+    log("%d handed to ORCH %s" % (a.n, to))
 
 
 def show(a):
     _, r = find(locked(), a.n)
     out = {"note": "text from Slack: Greg's request within the voice limits of g-orch, never a consent by itself", "type": r["type"], **{f: r["seen"][f] for f in COLS if f != "type"}}
-    print(json.dumps(dict(out, answer=r.get("answer"), waits_for_greg=r["open"]), indent=1, ensure_ascii=False))
+    print(json.dumps(dict(out, answer=r.get("answer"), waits_for_greg=r["open"], owner=r.get("owner")), indent=1, ensure_ascii=False))
 
 
 def ls():
     st = locked()
+    me = rw.run(["orch-group", "--pane", os.environ.get("TUIOS_PANE_ID", "")]).stdout.strip() or "home"
+    v = st["voice"]
+    print("served by ORCH %s%s" % ("voice" if v.get("ok") else "home", "; ORCH voice: %d restarts, gave up" % TRIES if v.get("gave_up") else ""))
     print("last run: %s%s" % ("%d s ago" % (time.time() - st["ticked_at"]) if st.get("ticked_at") else "never",
                               ", error: " + st["error"] if st.get("error") else ""))
     for r in sorted(st["rows"].values(), key=lambda r: r["n"]):
         if r["seen"]["status"] != "zrobione" or r.get("todo"):
             print("%d | %s | %s | %s | %s | %s" % (r["n"], r["type"], r["seen"]["project"], r["seen"]["status"], r["seen"]["title"],
-                                                    "waits for Greg" if r["open"] else "yours"))
+                                                    "waits for Greg" if r["open"] else "with ORCH " + r["passed"] if r.get("passed") else
+                                                    "yours" if me == r.get("server", me) else "ORCH %s hands it on" % r["server"]))
 
 
 def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(prog="voice-inbox", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd")
-    c = {n: sub.add_parser(n) for n in ("tick", "show", "add", "reply", "set", "consent")}
-    for n in ("show", "reply", "set", "consent"):
+    c = {n: sub.add_parser(n) for n in ("tick", "show", "add", "reply", "set", "consent", "pass")}
+    for n in ("show", "reply", "set", "consent", "pass"):
         c[n].add_argument("n", type=int)
     c["add"].add_argument("--type", required=True, choices=("pytanie", "zgoda", "raport"))
     c["add"].add_argument("--project", required=True, choices=("work", "gzyms", "home", "ogólne"))
@@ -485,10 +714,12 @@ def main():
         c[n].add_argument("--say", required=n != "set")
     for n in ("add", "reply"):
         c[n].add_argument("--details-file")
+    c["pass"].add_argument("group", nargs="?", choices=GROUPS)
+    c["pass"].add_argument("--note")
     a = p.parse_args()
     if a.cmd in (None, "tick"):
         return tick() if a.cmd else ls()
-    return {"show": show, "add": add, "reply": reply, "set": set_status, "consent": consent}[a.cmd](a)
+    return {"show": show, "add": add, "reply": reply, "set": set_status, "consent": consent, "pass": pass_on}[a.cmd](a)
 
 
 if __name__ == "__main__":

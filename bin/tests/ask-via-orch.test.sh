@@ -29,6 +29,10 @@ case "$o" in *"odpisz cyfrą"*) ;; *) fail "#5 phone format: $o" ;; esac
 case "$(run orch-1 dotfiles bebok)" in *"big screen"*) ;; *) fail "#6 bebok format" ;; esac
 [ "$(dec "$(run orch-1 dotfiles mac-active)")" = allow ] || fail "#7 orch at the Mac"
 [ "$(dec "$(TUIOS_PANE_ID= bash "$HOOK" </dev/null)")" = allow ] || fail "#8 outside tuios"
+orch-group --register voice orch-v
+o=$(run orch-v voice mac-active)
+[ "$(dec "$o")" = deny ] || fail "#7b ORCH voice never gets a popup, also with Greg at the Mac"
+case "$o" in *"pytanie na listę"*) ;; *) fail "#7b hint: $o" ;; esac
 # a review window outside the crew that review-watch wakes asks through its orchestrator too
 echo '{"prs":{"o/r#1":{"window":"review-1","group":"home"},"o/r#2":{"group":"home"}}}' > "$REVIEW_WATCH_DIR/state.json"
 case "$(run review-1 mono-review-1 out)" in *"-w orch-1 --subject 'demo-ask: ask'"*) ;; *) fail "#8b review window away" ;; esac
@@ -39,4 +43,5 @@ printf '#!/bin/sh\nexit 1\n' > "$ORCH_STATE/bin/greg-where"
 [ "$(dec "$(run worker-1 dotfiles x)")" = allow ] || fail "#9 greg-where errors"
 printf '#!/bin/sh\necho garbage\n' > "$ORCH_STATE/bin/greg-where"
 [ "$(dec "$(run worker-1 dotfiles x)")" = allow ] || fail "#10 greg-where prints garbage"
+[ "$(dec "$(run orch-v voice x)")" = deny ] || fail "#11 ORCH voice does not depend on greg-where"
 echo PASS

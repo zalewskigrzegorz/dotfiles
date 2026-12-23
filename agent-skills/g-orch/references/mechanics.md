@@ -105,7 +105,7 @@ A window id (UUID) survives layout changes, so a brief can address it all run.
    -u TUIOS_PANE_ID tuios send-agent-message -s <orch session> -w <orch pane>
    --subject '<slug>: …' '…'`. `kill-session`, `workctl rm` and a daemon
    restart drop the mail, Inbox rows included: read a result before removing
-   its session. **Mail to an orchestrator goes by group**: `orch-mail <work|gzyms|home>
+   its session. **Mail to an orchestrator goes by group**: `orch-mail <work|gzyms|home|voice>
    --subject '<slug>: …' '<text>'` (looks the window up in the registry at send time; off
    or restarting → queued in `~/.local/state/g-orch/<group>/outbox`, delivered by
    `tuios-orch --mark` in the new pane). Never a remembered pane id. Mail already sitting

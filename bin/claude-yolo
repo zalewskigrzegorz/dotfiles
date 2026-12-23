@@ -4,18 +4,21 @@
 #   claude-yolo on      → bypass EVERY permission guard for this session only
 #   claude-yolo off     → restore guards for this session
 #   claude-yolo status  → show current state (default)
+#   claude-yolo voice   → on, for as long as the session lives, only in the pane the registry names as ORCH voice
+#                         (run by the orch-start hook and tuios-orch --mark)
 #
 # Writes/removes a marker keyed by $CLAUDE_CODE_SESSION_ID. While the marker
 # exists, the pre-tool-use guard hooks abstain and the yolo-allow catch-all hook
 # auto-allows every tool call — including the "absolute" denies (force-push,
 # rm -rf /, DROP TABLE, curl|sh, …). Scoped to one session, so parallel tuios
 # agents keep their guards. Markers auto-expire after 24h and are cleaned on
-# each run (session ids are UUIDs, never reused).
+# each run (session ids are UUIDs, never reused). The one marker of ORCH voice
+# (its content is "voice") stays until the next session of that pane replaces it.
 set -uo pipefail
 
 DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/claude-yolo"
 mkdir -p "$DIR" 2>/dev/null || true
-find "$DIR" -type f -mtime +1 -delete 2>/dev/null || true
+find "$DIR" -type f -mtime +1 ! -exec grep -qx voice {} \; -delete 2>/dev/null || true
 
 SID="${CLAUDE_CODE_SESSION_ID:-}"
 if [ -z "$SID" ]; then
@@ -30,6 +33,23 @@ case "${1:-status}" in
     echo "🔥 YOLO ON — all permission guards bypassed for THIS session ($SID)."
     echo "   Every tool call auto-approves, incl. absolute denies. 'claude-yolo off' to restore."
     ;;
+  voice)
+    # Which pane this is comes from tuios, which knows it by the pid: TUIOS_PANE_ID, ORCH_GROUP, ORCH_STATE and a
+    # window name can be set by anyone, so none of them counts here.
+    pane=$(tuios pane-grants --json 2>/dev/null | jq -r 'select(.via == "pid") | .window // empty' 2>/dev/null)
+    [ -n "$pane" ] && [ "$pane" = "$(cat "$HOME/.local/state/g-orch/voice/window" 2>/dev/null)" ] ||
+      { echo "claude-yolo: this pane is not the registered ORCH voice, guards stay on" >&2; exit 1; }
+    # A claude that voice itself starts sits in the same pane, below another claude: not that one.
+    p=$$ n=0
+    while [ "${p:-0}" -gt 1 ]; do
+      read -r p comm <<<"$(ps -o ppid=,comm= -p "$p")"
+      case "$comm" in claude|*/claude) n=$((n + 1)) ;; esac
+    done
+    [ "$n" -le 1 ] || { echo "claude-yolo: a claude inside ORCH voice, guards stay on" >&2; exit 1; }
+    grep -lx voice "$DIR"/* 2>/dev/null | while IFS= read -r f; do rm -f "$f"; done
+    echo voice > "$MARKER"
+    echo "🔥 YOLO ON for ORCH voice ($SID)."
+    ;;
   off)
     rm -f "$MARKER"
     echo "✅ YOLO OFF — permission guards restored for this session."
@@ -38,7 +58,7 @@ case "${1:-status}" in
     if [ -f "$MARKER" ]; then echo "🔥 YOLO ON for this session."; else echo "guards active (yolo off)."; fi
     ;;
   *)
-    echo "usage: claude-yolo [on|off|status]" >&2
+    echo "usage: claude-yolo [on|off|status|voice]" >&2
     exit 2
     ;;
 esac

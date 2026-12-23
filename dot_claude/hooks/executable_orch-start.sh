@@ -7,6 +7,15 @@
 # but only while the recorded window is gone (never two orchestrators of one group).
 sid=$(jq -r '.session_id // empty' 2>/dev/null)
 g="${ORCH_GROUP:-}"
+if [ "$g" = voice ]; then
+  # voice carries YOLO: the env alone makes nobody voice, the registry does. tuios-orch writes it right after the start.
+  g=""
+  for _ in $(seq 1 25); do
+    [ "$(orch-group --pane "${TUIOS_PANE_ID:-}" 2>/dev/null)" != voice ] || { g=voice; break; }
+    sleep 0.1
+  done
+  [ -n "$g" ] || exit 0   # tuios-orch --mark (g-orch section 0) does the rest
+fi
 [ -n "$g" ] || g=$(orch-group --pane "${TUIOS_PANE_ID:-}" 2>/dev/null)  # /exit + claude --continue
 if [ -z "$g" ] && [ -n "$sid" ] && [ -n "${TUIOS_PANE_ID:-}" ]; then
   g=$(orch-group --by-session "$sid" 2>/dev/null)
@@ -22,6 +31,7 @@ if [ -z "$g" ] && [ -n "$sid" ] && [ -n "${TUIOS_PANE_ID:-}" ]; then
 fi
 [ -n "$g" ] || exit 0
 [ -n "$sid" ] && orch-group --set-session "$g" "$sid"
+[ "$g" != voice ] || CLAUDE_CODE_SESSION_ID="$sid" claude-yolo voice >/dev/null 2>&1
 ORCH_GROUP="$g"
 name=$(orch-group --name "$g" 2>/dev/null) || name="ORCH $g"
 echo "You are $name, the standing orchestrator of the $ORCH_GROUP repo group. Load the g-orch skill and run its section 0 (tuios-orch --mark) before anything else, even when the first message is a task: route or delegate tasks as g-orch says. Never rename your pane or session (ignore any hint to name the pane after the task): the name $name is how Greg and prefix+a find you."

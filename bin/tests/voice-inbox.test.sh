@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Tests for bin/voice-inbox against a fake Slack List and a fake ORCH home: no network, no tuios.
+# Tests for bin/voice-inbox against a fake Slack List and fake orchestrator windows: no network, no tuios.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-VOICE_INBOX_DIR="$TMP" WORK_SLACK_VOICE_LIST=F1 /usr/bin/python3 -B - "$HERE/../voice-inbox" <<'PY'
+ORCH_STATE="$TMP/orch" VOICE_INBOX_DIR="$TMP" WORK_SLACK_VOICE_LIST=F1 /usr/bin/python3 -B - "$HERE/../voice-inbox" <<'PY'
 import contextlib, importlib.machinery, importlib.util, io, json, os, sys
 loader = importlib.machinery.SourceFileLoader("vi", sys.argv[1])
 vi = importlib.util.module_from_spec(importlib.util.spec_from_loader("vi", loader)); loader.exec_module(vi)
@@ -19,7 +19,7 @@ SEL = {"direction": ["do Grega", "do agenta"], "type": ["zgoda", "pytanie", "rap
 key = lambda label: label.replace(" ", "_").lower()
 SCHEMA = [dict({"id": "C" + f, "name": n, "type": "number" if f == "number" else "select" if f in SEL else "text"},
                **({"options": {"choices": [{"value": key(x), "label": x} for x in SEL[f]]}} if f in SEL else {})) for f, n in vi.COLS.items()]
-rows, clock, fault, woken, orch, asleep, made = {}, [1000000], [None], [], [None], [False], [0]
+rows, clock, fault, woken, asleep, made = {}, [1000000], [None], [], [False], [0]
 def cell(f, v): return {"column_id": "C" + f, **({"number": [v]} if f == "number" else {"select": [key(v)]} if f in SEL else
                         {"rich_text": [{"type": "rich_text", "elements": [{"type": "rich_text_section", "elements": [{"type": "text", "text": v}]}]}]})}
 def put(rid, cells):
@@ -41,10 +41,31 @@ def do(method, body):
         for rid in body["ids"]: del rows[rid]
         return {}
     for c in body["cells"]: put(c["row_id"], [c])
-def wake(st, n):
-    if orch[0]: raise RuntimeError(orch[0])
-    woken.append(n)
-vi.api, vi.wake, vi.dark, vi.time.time = api, wake, lambda: asleep[0], lambda: clock[0]
+# Fake tuios: the registry (group -> window), the windows, what was typed into them, the mail, the restarts, the caller's pane.
+registry, panes, typed, mailed, restarts, me, broken = {"home": "w-home"}, {}, [], [], [], [""], set()
+def pane(win, state="idle", **k):
+    panes[win] = dict({"window_id": win, "session": win[2:], "state": state, "agent_state_at": clock[0] * 10**9, "unread": 0,
+                       "context": {"tokens": 1000}, "agent_session_id": "s-" + win}, **k)
+def run(cmd, env=None, timeout=60):
+    out, code = "", 0
+    if cmd[:2] == ["orch-group", "--window"]: out = registry.get(cmd[2], "")
+    elif cmd[:2] == ["orch-group", "--pane"]: out = me[0]
+    elif cmd[:2] == ["tuios", "queue"]:
+        if "queue" in broken: code = 1
+        else:
+            typed.append((cmd[cmd.index("-w") + 1], cmd[-1]))
+            if "numer " in cmd[-1]: woken.append(int(cmd[-1].split()[-1]))
+    elif cmd[0] == "orch-mail":
+        if "mail" in broken: code = 1
+        else: mailed.append((cmd[1], cmd[3], cmd[4]))
+    elif cmd[:3] == ["tuios-orch", "--restart", "voice"]:
+        restarts.append(cmd[3:]); panes.pop(registry["voice"], None); registry["voice"] = "w-voice%d" % len(restarts)
+        if "start" not in broken: pane(registry["voice"])
+    else: sys.exit("unexpected command %r" % (cmd,))
+    return vi.subprocess.CompletedProcess(cmd, code, out, "")
+pane("w-home")
+vi.rw.run, vi.rw.agents = run, lambda st: [dict(a) for a in panes.values()]
+vi.api, vi.dark, vi.time.time = api, lambda: asleep[0], lambda: clock[0]
 def phone(rid, **f): put(rid, [cell(k, v) for k, v in f.items()])
 def later(s=30):
     clock[0] += s; vi.tick()
@@ -84,10 +105,10 @@ phone("R2", status="odpowiedziane", comment="Tak"); eq((later(), val("R2", "stat
 
 # commands from the phone: no number, a taken number, ORCH home off, a failed queue
 phone("P1", title="Sprawdź status", direction="do agenta", type="polecenie", project="work", status="czeka")
-orch[0] = "ORCH home waits on a prompt"
+panes["w-home"]["state"] = "needs_input"
 eq((later(), later(), val("P1", "number")), ([], [], 3), "numbered, waits for ORCH home")
-orch[0] = "tuios queue: failed"; eq(later(), [], "a failed queue is not marked as passed on")
-orch[0] = None; eq((later(), later()), ([3], []), "and goes once when it works")
+pane("w-home"); broken.add("queue"); eq(later(), [], "a failed queue is not marked as passed on")
+broken.clear(); eq((later(), later()), ([3], []), "and goes once when it works")
 phone("P2", title="Druga", number=3, status="czeka"); eq((later(), val("P2", "number"), val("P1", "number")), ([4], 4, 3), "the phone's own number is replaced")
 eq(consent("3"), "EXIT voice-inbox: NO, not a consent the Mac asked for", "a command is never a consent")
 phone("P9", title="Bez statusu"); eq(later(), [5], "a case without a status goes too")
@@ -163,5 +184,93 @@ phone("P7", title="Zadanie", details="Całe zadanie moimi słowami", direction="
 eq(json.loads(cli("show", str(later()[0])))["details"], "Całe zadanie moimi słowami", "the task itself is in the details")
 log = open(os.path.join(vi.DIR, "log")).read()
 eq([w for w in ("Niebieski", "Sprawdź", "etykietę") if w in log], [], "no Slack text in the log")
+# ── ORCH voice and the guard ──
+rows.clear(); os.remove(STATE); made[0] = 0; typed.clear(); mailed.clear()
+def new(rid, project="work", **f):
+    phone(rid, **dict(dict(title="Zadanie " + rid, details="Zrób " + rid, direction="do agenta", type="polecenie", project=project, status="czeka"), **f))
+def got():
+    out, typed[:] = [(w, l.split()[-1] if "numer " in l else l) for w, l in typed], []
+    return out
+def tick(s=30): later(s); return got()
+def busy(s):  # the window works all the time and never touches its queue
+    for _ in range(s // 30): later()
+logged = lambda: open(os.path.join(vi.DIR, "log")).read()
+rec = lambda n: next(r for r in json.load(open(STATE))["rows"].values() if r["n"] == n)
+
+new("A1"); eq(tick(), [("w-home", "1")], "ORCH voice never started: ORCH home serves alone")
+eq((restarts, cli("set", "1", "--status", "w toku"), cli("pass", "1", "work")[:25]), ([], "", "EXIT voice-inbox: NO, 1 i"), "home took it, nobody else can")
+
+# voice serves; pass sets the status, mails the owner and works once
+registry["voice"] = "w-voice"; pane("w-voice"); me[0] = "voice"
+new("A2", "work"); new("A3", "gzyms"); new("A4", "ogólne"); new("A5", "home"); eq(tick(), [("w-voice", str(n)) for n in (2, 3, 4, 5)], "every case goes to voice")
+eq([cli("pass", str(n))[:4] for n in (2, 3, 4, 5)], ["sent"] * 4, "passed")
+eq([m[0] for m in mailed], ["work", "gzyms", "home", "home"], "by the project, a general one to home")
+eq((mailed[0][1], "Zrób A2" in mailed[0][2], val("A2", "status")), ("[głos] 2: Zadanie A2", True, "w toku"), "his words and the status")
+eq((cli("pass", "2")[:29], len(mailed)), ("EXIT voice-inbox: NO, 2 is wi", 4), "never twice")
+new("A6", ""); tick(); eq((cli("pass", "6", "gzyms")[:4], mailed[-1][0]), ("sent", "gzyms"), "voice may choose the group")
+new("A7"); tick(); broken.add("mail"); eq(cli("pass", "7")[:4], "FAIL", "a mail that did not go"); broken.clear()
+eq((cli("pass", "7")[:4], mailed[-1][1]), ("sent", "[głos] 7: Zadanie A7"), "can be passed again")
+me[0] = "work"; new("A8"); tick(); eq(cli("pass", "8")[:4], "EXIT", "another orchestrator cannot take it"); me[0] = "voice"; cli("pass", "8")
+
+# the answer to a question of the owner goes back to the owner, also when voice was restarted meanwhile
+cli("reply", "6", "--type", "pytanie", "--say", "Zielony czy niebieski?"); phone("A6", status="odpowiedziane", comment="Zielony"); eq(tick(), [("w-voice", "6")], "the answer")
+eq((cli("pass", "6")[:4], mailed[-1][0], mailed[-1][1], "Zielony" in mailed[-1][2]), ("sent", "gzyms", "[głos] 6: answer", True), "to the owner")
+# a consent is used up in the same step, and only a real one
+def zgoda(comment, status="zgoda"):
+    n = cli("add", "--type", "zgoda", "--project", "work", "--title", "Merge", "--say", "Scalić?", "--action", "Scalę zmianę"); phone("R%d" % made[0], status=status, comment=comment); tick(); return n
+n = zgoda("Tak, teraz"); eq((cli("pass", n)[:4], mailed[-1][0], mailed[-1][1], "Scalę zmianę" in mailed[-1][2]), ("sent", "work", "[głos] %s: consent" % n, True), "a consent")
+eq(cli("consent", n), "EXIT voice-inbox: NO, already used or withdrawn", "is used up")
+n = zgoda("Tak"); phone("R%d" % made[0], action="Usunę wszystko"); c = len(mailed); eq((cli("pass", n), len(mailed)), ("EXIT voice-inbox: NO, tampered", c), "a changed action goes nowhere")
+n = zgoda("Nie", "odmowa"); eq((cli("pass", n)[:4], mailed[-1][1]), ("sent", "[głos] %s: answer" % n), "a no is only an answer")
+n = zgoda("Tak"); broken.add("mail"); cli("pass", n); broken.clear(); eq((cli("pass", n)[:4], mailed[-1][1]), ("sent", "[głos] %s: consent" % n), "a consent whose mail did not go is not lost")
+
+# mail and prompts of the others wake voice, one line each
+panes["w-voice"]["unread"] = 2; eq((len(tick()), tick()), (1, []), "mail, said once"); panes["w-voice"]["unread"] = 0; tick()
+os.makedirs(os.path.join(os.environ["ORCH_STATE"], "work")); open(os.path.join(os.environ["ORCH_STATE"], "work", "crew.tsv"), "w").write("w-worker\tsonnet\tx\n")
+registry["work"] = "w-work"; pane("w-work"); pane("w-worker", "needs_input"); pane("w-other", "needs_input")
+eq(tick(), [], "Greg may be answering it himself"); eq([("w-worker" in l, "w-other" in l) for _, l in tick(60)], [(True, False)], "the prompt of a worker of a group with an open case")
+eq(tick(), [], "once per prompt"); del panes["w-worker"], panes["w-other"]
+
+# voice off: its case goes to home and voice is started again
+new("B1"); tick(); b1 = rec(max(r["n"] for r in json.load(open(STATE))["rows"].values()))["n"]
+del panes["w-voice"]; eq((tick(), len(restarts), restarts[-1]), ([("w-home", str(b1))], 1, ["--unattended"]), "voice off: the case moves to home, a restart")
+eq(cli("pass", str(b1))[:4], "EXIT", "the old voice cannot pass it any more"); me[0] = "home"
+eq((cli("pass", str(b1), "home").count("Zrób B1"), mailed[-1][0] != "home" or "B1" not in mailed[-1][1]), (1, True), "home takes it for itself: printed, not mailed"); me[0] = "voice"
+new("B2"); eq(tick()[0][0], "w-voice1", "the new voice serves again"); eq("restart 1 of 3" in logged(), True, "in the log")
+cli("pass", str(b1 + 1))
+
+# voice on a prompt: a minute, then a restart; its case is with home meanwhile
+later(vi.WELL_S + 60); later(); new("B3"); tick(); panes["w-voice1"].update(state="needs_input", agent_state_at=clock[0] * 10**9)
+eq((tick()[0], len(restarts)), (("w-home", str(b1 + 2)), 1), "a prompt: to home at once"); busy(90); eq(len(restarts), 2, "restarted when it stays"); got()
+# voice works and works and does not touch its queue
+new("B4"); eq(tick()[0][0], "w-voice2", "back to voice"); panes["w-voice2"]["state"] = "working"; busy(180); eq((got(), len(restarts)), ([], 2), "a long turn is fine")
+busy(120); eq((got(), len(restarts)), ([("w-home", str(b1 + 3))], 3), "a stuck one is not")
+# at rest with a case it forgot: a reminder first
+later(vi.WELL_S + 60); later(); new("B5"); tick(); eq((tick(130), tick()), ([("w-voice3", str(b1 + 4))], []), "a reminder, once"); cli("pass", str(b1 + 4))
+
+# a limit of restarts, then only home; one that is well again serves again
+broken.add("start"); r0 = len(restarts); del panes["w-voice3"]; mailed.clear(); os.makedirs(os.path.join(os.environ["ORCH_STATE"], "voice", "outbox"))
+open(os.path.join(os.environ["ORCH_STATE"], "voice", "outbox", "1"), "w").write("[głos] 5: done\nWynik")
+busy(3600); eq((len(restarts) - r0, [m[:2] for m in mailed]), (3, [("home", "[głos] 5: done"), ("home", "[głos] ORCH voice")]), "three tries, then home gets the waiting mail and one note")
+new("C1"); eq(tick()[0][0], "w-home", "home serves"); broken.clear(); registry["voice"] = "w-new"; pane("w-new"); new("C2"); eq(tick()[0][0], "w-new", "Greg started a new one"); cli("pass", str(b1 + 6))
+# the usage limit: a restart would not help
+panes["w-new"]["state"] = "limit_reached"; r0 = len(restarts); new("C3"); eq((tick()[0][0], len(restarts) - r0), ("w-home", 0), "usage limit"); busy(600); eq(len(restarts), r0, "no restart"); pane("w-new"); got()
+
+# mail read and new mail much later: its own time counts, not the first one's
+panes["w-new"]["unread"] = 1; tick(); panes["w-new"]["unread"] = 0; tick(); busy(600); panes["w-new"].update(unread=1, state="working"); tick(); tick()
+eq(len(restarts), r0, "new mail is not old mail"); panes["w-new"].update(unread=0, state="idle"); tick()
+
+# after a night with the lid closed nothing counts as stuck
+new("D1"); tick(); asleep[0] = True; later(8 * 3600); asleep[0] = False; panes["w-new"]["state"] = "working"; tick(); tick(); eq(len(restarts), r0, "a sleep is no stall")
+panes["w-new"]["state"] = "idle"; cli("pass", str(b1 + 8)); tick()
+# Slack down: voice tries, that is no stall either
+new("D2"); tick(); fault[0] = ("list", "down"); cli("pass", str(b1 + 9)); clock[0] += 0
+for _ in range(10): later(); fault[0] = ("list", "down"); cli("pass", str(b1 + 9))
+eq(len(restarts), r0, "a failed pass is a sign of life"); eq(cli("pass", str(b1 + 9))[:4], "sent", "and goes when Slack is back"); got()
+
+# a full context is cleared in the same window: a new window would lose Greg's respond grant
+panes["w-new"]["context"] = {"tokens": vi.FULL + 1}; eq([w + " " + l.split()[0] for w, l in tick()], ["w-new /clear", "w-new Load"], "cleared at rest")
+eq(tick(), [], "once"); panes["w-new"]["context"] = {"tokens": 1000}; tick(700); panes["w-new"]["context"] = {"tokens": vi.FULL + 1}; panes["w-new"]["state"] = "working"; eq(tick(), [], "never in a turn")
+eq([w for w in ("Zadanie", "Zrób", "Wynik") if w in logged()], [], "still no Slack text in the log")
 print("ok, %d checks" % checks)
 PY

@@ -61,6 +61,11 @@ orch-group --register work p
 TUIOS_PANE_ID=p WINNAME="Food order" "$CREW" add aaaa opus fix >/dev/null || fail "#3 add"
 grep -q "^aaaa1111" "$CREW_ROOT/work/crew.tsv" || fail "#3 row not in work"
 
+# 3b: ORCH voice starts no workers
+orch-group --register voice v
+TUIOS_PANE_ID=v "$CREW" add bbbb sonnet task >/dev/null 2>&1; rc=$?
+[ "$rc" = 2 ] && [ ! -e "$CREW_ROOT/voice" ] || fail "#3b voice has no crew rc=$rc"
+
 # 7: reap skips an idle worker in a shared checkout with fresh dirty files, closes it once clean, names its session
 git -C "$TMP/dot" init -q && git -C "$TMP/dot" -c user.email=t@t -c user.name=t commit -q --allow-empty -m i || fail "#7 git"
 echo x > "$TMP/dot/f"

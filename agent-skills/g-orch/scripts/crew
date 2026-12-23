@@ -27,6 +27,7 @@ group="${ORCH_GROUP:-}"
 if [ -z "${CREW_FILE:-}" ] && [ -z "$group" ]; then
   echo "crew runs only in an orchestrator pane (registered by prefix+a, or ORCH_GROUP)" >&2; exit 2
 fi
+[ "$group" != voice ] || { echo "ORCH voice starts no workers: hand the case on with voice-inbox pass <n> <group>" >&2; exit 2; }
 f="${CREW_FILE:-$root/$group/crew.tsv}"
 mkdir -p "$(dirname "$f")" && touch "$f" || exit 2
 
@@ -357,7 +358,8 @@ case "$cmd" in
       '.agents[] | select(.window_id == $id) | [.session, (.workspace // "" | tostring), .name, (.cwd // ""), (.agent_session_id // "")] | join("\u001f")')"
     [ -n "$sid" ] || { echo "no session id for ${id:0:8}" >&2; exit 1; }
     env -u TUIOS_PANE_ID tuios close-window -s "$s" "$id" >/dev/null || { echo "close ${id:0:8} failed" >&2; exit 1; }
-    # Greg away from the Mac (bin/greg-where): auto mode, so the next guard ask is a deny, not a prompt nobody sees.
+    # Greg away from the Mac (bin/greg-where): auto mode. It does not turn a guard ask into a deny: block-dangerous-commands,
+    # mcp-guard and protect-files ask in auto too, so a resumed worker can still stop on a prompt.
     pm=""; [ "$(greg-where --state 2>/dev/null)" = mac-active ] || pm=auto
     # --model: the crew row's model, else a Sonnet worker comes back on the default one.
     prompt="$*"

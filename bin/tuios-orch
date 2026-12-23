@@ -1,5 +1,5 @@
 #!/bin/bash
-# prefix+a: the three standing orchestrators (work, gzyms, home; bin/orch-group), running or not.
+# prefix+a: the four standing orchestrators (work, gzyms, home, voice; bin/orch-group), running or not.
 # Which window is a group's orchestrator lives in the registry (orch-group --register), written
 # here at start: a name or a task the agent takes on never changes it. One window per group.
 # Enter on a running one focuses it; on a stopped one starts it from its preset
@@ -12,6 +12,9 @@
 #            decisions.md, outbox) stay; its unread mail moves to the outbox and reaches the new
 #            pane at --mark. Refused while it works or waits on a prompt. The respond grant does
 #            not carry over (orch-grant-respond again).
+#   --restart voice --unattended
+#            the guard in `voice-inbox tick`: no question, whatever state the window is in, a start when it is off,
+#            and Greg's focus stays where it is. Only ORCH voice: it holds no work of its own.
 #   --mark   run from the orchestrator's own pane: meta role=orch orch=<group>, gold accent,
 #            session on top, window named "ORCH <name>", mail queued by orch-mail delivered. The group comes from the window name
 #            (it survives /exit + claude --continue), else from ORCH_GROUP set by the preset.
@@ -26,20 +29,24 @@ alive() { # window id -> its state, or nothing when the window is gone
 if [ "${1:-}" = "--mark" ]; then
   : "${TUIOS_PANE_ID:?--mark runs inside the orchestrator pane}" "${TUIOS_SESSION:?}"
   g=$("$og" --pane "$TUIOS_PANE_ID")
-  if [ -z "$g" ] && [ -n "${ORCH_GROUP:-}" ]; then
+  # voice carries YOLO, so only the registry (written by start) makes a pane voice, never its environment.
+  if [ -z "$g" ] && [ -n "${ORCH_GROUP:-}" ] && [ "$ORCH_GROUP" != voice ]; then
     # Started from the preset but not recorded yet (or recorded window gone): this pane is it.
     other=$("$og" --window "$ORCH_GROUP")
     [ -n "$other" ] && [ -n "$(alive "$other")" ] && { echo "ORCH $ORCH_GROUP already runs in window ${other:0:8}" >&2; exit 1; }
     g="$ORCH_GROUP"; "$og" --register "$g" "$TUIOS_PANE_ID"
   fi
   [ -n "$g" ] || { echo "not an orchestrator pane: not in the registry, no ORCH_GROUP" >&2; exit 1; }
+  [ "$g" != voice ] || claude-yolo voice
   tuios set-agent-meta -w "$TUIOS_PANE_ID" --source greg role=orch "orch=$g" >/dev/null
   [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || "$og" --set-session "$g" "$CLAUDE_CODE_SESSION_ID"
   "$(dirname "$0")/orch-mail" --flush "$g" # mail queued while this group had no running orchestrator
   tuios set-session-accent -s "$TUIOS_SESSION" "${ORCH_ACCENT:-#FFD700}" >/dev/null
+  if [ "$g" != voice ]; then # the guard restarts voice while Greg works: his order stays
   order=("$TUIOS_SESSION")
   while IFS= read -r n; do order+=("$n"); done < <(tuios ls --json | jq -r --arg s "$TUIOS_SESSION" '.[].name | select(. != $s)')
   tuios set-session-order "${order[@]}" >/dev/null
+  fi
   # Canonical name back, sticky: os-title puts "ORCH " in front itself when ORCH_MARK=1.
   want=$("$og" --name "$g")
   ORCH_MARK=1 os-title "${want#ORCH }"
@@ -60,26 +67,29 @@ rows() {
 }
 
 start() { # group -> starts its orchestrator from the preset, registers and prints the window id
-  local g=$1 s cwd out id
+  local g=$1 s cwd out id first=()
+  # Nobody types into ORCH voice, so it gets its first turn here.
+  [ "$g" != voice ] || first=(--prompt "Load the g-orch skill, run its section 0, then the voice section. Then end the turn.")
   IFS=$'\t' read -r s cwd <<<"$("$og" --home "$g")"
   echo "Startuję $("$og" --name "$g")…" >&2
   # --no-wait: a question of its own (folder trust) shows in its pane, the popup never blocks on it.
-  out=$(tuios start-agent --preset "orch-$g" -s "$s" --name "$("$og" --name "$g")" --cwd "$cwd" --no-wait --print-id 2>&1) || true
+  out=$(tuios start-agent --preset "orch-$g" -s "$s" --name "$("$og" --name "$g")" --cwd "$cwd" --no-wait --print-id "${first[@]+"${first[@]}"}" 2>&1) || true
   id=$(printf '%s\n' "$out" | head -1)
   [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { printf 'Nie wystartował orch-%s:\n%s\n' "$g" "$out" >&2; return 1; }
   "$og" --register "$g" "$id"
   printf '%s\t%s\n' "$s" "$id"
 }
 
-restart() { # group yes dry -> closes the running orchestrator window, starts a fresh one
-  local g=$1 yes=$2 dry=$3 name id row s st unread a msgs n i f
+restart() { # group yes dry unattended -> closes the running orchestrator window, starts a fresh one
+  local g=$1 yes=$2 dry=$3 un=${4:-0} name id row s st unread a msgs n i f
   name=$("$og" --name "$g")
   id=$("$og" --window "$g")
   [ -z "$id" ] || row=$(tuios list-agents --all --all-sessions --json | jq -r --arg id "$id" '(.agents // [])[] | select(.window_id == $id) | [.session, .state, (.unread // 0)] | @tsv' | head -1)
+  [ -n "${row:-}" ] || [ "$un" = 0 ] || { start "$g"; return; }
   [ -n "${row:-}" ] || { echo "$name nie działa: nie ma czego restartować (Enter w prefix+a go uruchomi)" >&2; return 1; }
   [ "$id" != "${TUIOS_PANE_ID:-}" ] || { echo "restart nie z wnętrza $name: prefix+a, ctrl-r" >&2; return 1; }
   IFS=$'\t' read -r s st unread <<<"$row"
-  case "$st" in idle|done|errored) ;; *) echo "$name jest $st: restart dopiero gdy skończy turę" >&2; return 1 ;; esac
+  case "$st" in idle|done|errored) ;; *) [ "$un" = 1 ] || { echo "$name jest $st: restart dopiero gdy skończy turę" >&2; return 1; } ;; esac
   if [ "$dry" = 1 ]; then echo "dry-run: zamknąłbym $s/${id:0:8} ($st), $unread nieprzeczytanych do outboxa, start orch-$g"; return 0; fi
   if [ "$yes" != 1 ]; then
     printf 'Restart %s na czysto (%s nieprzeczytanych przejdzie do nowego)? [y/N] ' "$name" "$unread" >&2
@@ -104,11 +114,13 @@ if [ "${1:-}" = "--list" ]; then rows; exit 0; fi
 state="${ORCH_STATE:-$HOME/.local/state/g-orch}"
 
 if [ "${1:-}" = "--restart" ]; then
-  g="${2:-}"; yes=0; dry=0
+  g="${2:-}"; yes=0; dry=0; un=0
   printf '%s\n' $("$og" --all) | grep -qx "$g" || { echo "usage: tuios-orch --restart <group> [--yes] [--dry-run]" >&2; exit 2; }
-  for a in "${@:3}"; do case "$a" in --yes) yes=1 ;; --dry-run) dry=1 ;; *) echo "unknown flag: $a" >&2; exit 2 ;; esac; done
-  out=$(restart "$g" "$yes" "$dry") || exit 1
+  for a in "${@:3}"; do case "$a" in --yes) yes=1 ;; --dry-run) dry=1 ;; --unattended) un=1; yes=1 ;; *) echo "unknown flag: $a" >&2; exit 2 ;; esac; done
+  [ "$un" = 0 ] || [ "$g" = voice ] || { echo "--unattended is only for voice" >&2; exit 2; }
+  out=$(restart "$g" "$yes" "$dry" "$un") || exit 1
   [ "$dry" = 1 ] && { echo "$out"; exit 0; }
+  [ "$un" = 0 ] || exit 0
   IFS=$'\t' read -r s id <<<"$out"
   tuios switch-session "$s" >/dev/null 2>&1 || true   # no client (a script): nothing to focus
   tuios focus-window -s "$s" "$id" >/dev/null 2>&1 || true

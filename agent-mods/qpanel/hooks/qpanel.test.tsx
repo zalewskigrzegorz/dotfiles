@@ -115,6 +115,15 @@ test('a pane that is no orchestrator is sent to AskUserQuestion, nothing is regi
   expect(text(await $.tool.call({ tool: TOOL, action: 'list' }))).toBe('No open questions.')
 })
 
+test('ORCH voice is refused every call: its questions go to the voice list', async ($, on) => {
+  await start([$, on])
+  group = 'voice\n'
+  for (const args of [{ action: 'add', question: 'Wysłać?' }, { action: 'list' }])
+    expect(text(await $.tool.call({ tool: TOOL, ...args } as never).catch(String))).toContain('pytanie na listę')
+  group = 'home\n'
+  expect(text(await $.tool.call({ tool: TOOL, action: 'list' }))).toBe('No open questions.')
+})
+
 test('the pane shows the context on a click, and an option answers it', async ($, on) => {
   await start([$, on])
   await $.tool.call({ tool: TOOL, action: 'add', question: 'Zmieniamy oba wpisy?', context: 'Stary token czyta lab.', options: ['oba (poleca)', 'tylko nowy'] })
