@@ -30,7 +30,8 @@ Steps 1–3 happen on the old Mac, the rest on the new one.
 7. Put `chezmoi.toml` in `~/.config/chezmoi/` (add `setapp = true`) and the token
    in `~/.config/op/sa-token` (mode 600), then `chezmoi apply`.
 8. `chsh -s /opt/homebrew/bin/nu` (after adding it to `/etc/shells`). Touch ID for
-   sudo comes from stage 13 when apply runs in a terminal.
+   sudo comes from stage 13 when apply runs in a terminal. Stage 14 turns idle sleep
+   off on the charger only (`pmset -c sleep 0`, asks for sudo when the value differs).
 9. 1Password app → Settings → Developer → **Use the SSH agent**. The GitHub key was
    a file, not in 1Password, so the new Mac got its own: `ssh-keygen -t ed25519`,
    then `gh auth login -p ssh` uploads it. Add it to the lab's `authorized_keys`.

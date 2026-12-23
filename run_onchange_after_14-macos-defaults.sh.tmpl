@@ -85,5 +85,16 @@ done
 # The plist goes, a VM already running stays up until the next stop or reboot.
 # shortcut: a fresh Mac boots colima with its defaults (2 CPU, 2 GB); size it once with `colima stop && colima start --cpu 8 --memory 20 --disk 100`.
 rm -f "$HOME/Library/LaunchAgents/sh.brew.colima.plist"
+
+# No idle sleep on the charger (battery keeps its own value): a sleeping Mac stalls
+# the orchestrators and the voice inbox. sudo only when the value differs.
+ac_sleep=$(pmset -g custom | awk '/^AC Power:/ {ac=1} ac && $1 == "sleep" {print $2; exit}')
+if [ -n "$ac_sleep" ] && [ "$ac_sleep" != 0 ]; then
+  if [ -t 0 ] || sudo -n true 2>/dev/null; then
+    sudo pmset -c sleep 0
+  else
+    echo "macos-defaults: no TTY for sudo, run: sudo pmset -c sleep 0"
+  fi
+fi
 echo "macos-defaults: applied"
 {{- end }}
