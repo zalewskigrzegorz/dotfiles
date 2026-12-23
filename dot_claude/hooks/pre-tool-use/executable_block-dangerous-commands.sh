@@ -111,7 +111,9 @@ path_in_list() {
 }
 
 # ── sudo: ask (was deny until 2026-07-31) ────────────────────────────────
-if contains_cmd '(^|[;&|(]|[[:space:]])sudo([[:space:]]|$)'; then
+# sudo-scan.pl tells a sudo that runs from the word in quoted text; it exits 0
+# only when certain, so a parse failure or a missing file asks too.
+if [[ $COMMAND == *sudo* ]] && ! printf '%s' "$COMMAND" | perl "$(dirname "${BASH_SOURCE[0]}")/sudo-scan.pl" 2>/dev/null; then
   emit_guard "sudo — elevated privileges."
 fi
 
