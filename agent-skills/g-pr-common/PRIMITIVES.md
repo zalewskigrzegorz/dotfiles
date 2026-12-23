@@ -194,7 +194,8 @@ question instead, or on APPROVE leaves the review on GitHub as the report.
 
 ## P11. Shared never
 
-- No post without an explicit Yes; no GitHub-bound body that skipped P5.5.
+- No post without an explicit Yes, except the repeat approve that `review-watch
+  verdict` sends (empty body); no GitHub-bound body that skipped P5.5.
 - Nothing non-English on GitHub.
 - Never delete or edit other people's comments on the PR.
 - Never `--no-verify`; a failed pre-commit hook → fix, re-stage, a **new**

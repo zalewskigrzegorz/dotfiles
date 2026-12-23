@@ -1,17 +1,20 @@
 #!/usr/bin/python3 -I
-"""Follow someone else's PR after Greg's review, until he approves it, it is merged or closed, or he says stop.
+"""Follow someone else's PR after Greg's review, until it is approved, merged or closed, or he says stop.
 
   review-watch                         what is watched, last seen, what it waits for
   review-watch add <pr> [--here]       wake this PR's open review window when the author moves (--here: this pane)
   review-watch stop <pr>               stop watching until Greg reviews it again
+  review-watch hold <pr> [--off]       Greg said "nie approvuj" / "sam obejrzę": keep watching, but ask him before the approve
   review-watch open <pr>               open a review window for a PR that has none (workctl --action review)
   review-watch facts <pr>              JSON for the agent: Greg's comments, commits since his review, CI, auto-merge
-  review-watch verdict <pr> --head <sha> --json <file>   the agent's verdict per comment; says whether to ask Greg
+  review-watch verdict <pr> --head <sha> --json <file>   the agent's verdict per comment; sends the approve when all holds
   review-watch status <pr>             unsent | watching <what> | over <why> (scripts/crew of g-orch reads it)
   review-watch tick [--dry-run|--force]  launchd (com.greg.pr-eyes) every 10 min; --force ignores the hours
 
 <pr> is a number (WORK_MAIN_REPO, or the one watched PR with it), owner/repo#n or a PR URL.
-Never writes to GitHub: the approve is sent by the review agent, after Greg's click (skill g-pr-review, Flow C).
+The repeat approve goes out by itself (Greg, 2026-12-23), only from `verdict` and only when all of this holds: he sent a
+review here before, every comment of his is closed, the agent found no new blocking problem, required CI is green, the head
+is the checked commit, the PR is open and no draft, he said neither stop nor hold. Nothing else here writes to GitHub.
 An idle window costs nothing. A wake makes its agent re-read the whole session, so one round of changes = one wake.
 State and log: ~/.local/state/review-watch/{state.json,log}.
 """
@@ -160,6 +163,7 @@ def all_closed(pr, me, verdicts):
         ok = (i["resolved_by_greg"]
               or (kind == "fixed" and bool(v.get("ref")))
               or (kind == "answered" and i["author_replied"])
+              or (kind == "deferred" and i["author_replied"] and bool(v.get("note")))
               or (kind == "nothing-asked" and i["kind"] != "thread"))
         if not ok:
             left.append({"id": i["id"], "where": "%s:%s" % (i["path"], i["line"]) if i["kind"] == "thread" else i["kind"],
@@ -167,6 +171,27 @@ def all_closed(pr, me, verdicts):
     if pr["reviewThreads"]["totalCount"] > 100:
         left.append({"id": "", "where": "threads", "url": pr["url"], "disagrees": False, "note": "over 100 threads, not all read"})
     return not left, left
+
+
+def ask_first(entry, verdicts):
+    """All comments closed and CI green: why Greg still decides himself; empty = the approve goes out."""
+    new = verdicts.get("new") or {}
+    why = ["Greg said he decides on this one (review-watch hold)"] if entry.get("hold") else []
+    if new.get("blocking") is not False:  # an older skill does not write it: no approve on a guess
+        why.append("new problem: %s" % new["note"] if new.get("note") else 'the file says nothing about the new changes ("new")')
+    return why
+
+
+def approved_line(pr, me, verdicts):
+    """What Greg reads after the approve: what was checked, what the author put off."""
+    names = {"fixed": "poprawione", "answered": "wyjaśnione", "deferred": "odłożone"}
+    its = items(pr, me)
+    kinds = [(verdicts.get(i["id"]) or {}).get("verdict") for i in its]
+    done = ", ".join("%s %d" % (names[k], kinds.count(k)) for k in names if k in kinds) or "bez otwartych"
+    off = "; ".join(verdicts[i["id"]]["note"] for i, k in zip(its, kinds) if k == "deferred")
+    return "%s: approve wysłany. Uwagi: %s.%s Nowe zmiany: %s.%s %s" % (
+        pr["title"], done, " Odłożone: %s." % off if off else "", verdicts["new"].get("note") or "bez problemów",
+        " Auto-merge jest włączony." if pr["autoMergeRequest"] else "", pr["url"])
 
 
 def wants_wake(entry, key, state):
@@ -358,7 +383,8 @@ def wake(st, ref, a):
     n = ref.split("#")[1]
     text = ("review-watch: the author moved on PR %s (%s). Load the g-pr-review skill again (this session may hold an older "
             "version: .claude/skills/g-pr-review/SKILL.md) and run its section \"Woken by review-watch\", starting with "
-            "review-watch facts %s. Write to Greg in Polish." % (n, ref, ref))
+            "review-watch facts %s. The approve goes out by itself from review-watch verdict: ask Greg only when it prints "
+            "ask_greg true. Write to Greg in Polish." % (n, ref, ref))
     r = run(["tuios", "queue", "-s", a["session"], "-w", a["window_id"], "--", text], env=tuios_env(st))
     if r.returncode != 0:
         raise RuntimeError("tuios queue: " + (r.stderr or r.stdout).strip()[:200])
@@ -411,7 +437,7 @@ def one(st, ref, ags, dry, count, homeless):
     p = phase(pr, me, e.get("stopped_at", ""))
     if p == "over stopped":
         return
-    if p != "watching" and not (p == "unsent" and e.get("window")):
+    if p != "watching" and not (p == "unsent" and (e.get("window") or e.get("hold"))):
         if ref in prs:
             log("%s %s, dropped" % (ref, p))
             del prs[ref]
@@ -503,6 +529,25 @@ def stop(ref):
     print("stopped %s, a new review of yours starts it again" % ref)
 
 
+def hold(ref, off):
+    with held() as st:
+        e = st["prs"].setdefault(ref, {})
+        e.pop("hold", None)
+        if not off:
+            e["hold"] = True
+        log(ref + (" hold off" if off else " hold: Greg decides on the approve"))
+    print("%s: %s" % (ref, "the approve goes out by itself again" if off else "Greg is asked before the approve"))
+
+
+def send_approve(ref, head):
+    repo, n = ref.split("#")
+    r = run([GH, "api", "--method", "POST", "repos/%s/pulls/%s/reviews" % (repo, n), "-f", "commit_id=" + head,
+             "-f", "event=APPROVE", "--jq", ".html_url"])
+    if r.returncode != 0:
+        raise RuntimeError("approve not sent: " + (r.stderr or r.stdout).strip()[:200])
+    return r.stdout.strip()
+
+
 def open_window(ref):
     root = work_env("WORK_MONOREPO_DIR")
     repo, n = ref.split("#")
@@ -529,23 +574,39 @@ def facts(ref):
 def verdict(ref, head, path):
     with open(path) as f:
         verdicts = json.load(f)
-    pr, me = fetch(ref)
-    if pr["headRefOid"] != head:
-        sys.exit("review-watch: the head moved to %s, run facts again" % pr["headRefOid"])
-    closed, left = all_closed(pr, me, verdicts)
-    state, names = ci(checks_of(pr))
-    total = len(items(pr, me))
+    checks = checks_of(fetch(ref)[0])
     with held() as st:
+        pr, me = fetch(ref)  # read after CI, right before the send
         e = st["prs"].setdefault(ref, {"title": pr["title"], "url": pr["url"]})
+        if pr["headRefOid"] != head:
+            sys.exit("review-watch: the head moved to %s, run facts again" % pr["headRefOid"])
+        p = phase(pr, me, e.get("stopped_at", ""))
+        if p != "watching":
+            sys.exit("review-watch: %s is %s, no approve from here" % (ref, p))
+        closed, left = all_closed(pr, me, verdicts)
+        # A draft waits like missing CI: ready for review wakes the agent again.
+        state, names = ("draft", []) if pr["isDraft"] else ci(checks)
+        total, ready = len(items(pr, me)), closed and state == "green"
+        why = ask_first(e, verdicts) if ready else []
+        url, mailed = send_approve(ref, head) if ready and not why else "", False
         e["checked"] = {"key": work_key(pr, me), "ci": state, "closed": closed, "head": head, "at": iso(now())}
         e["open"] = left
         e.pop("woken_key", None)
-        if closed and state == "green":
+        if url:
+            e["status"] = "approve sent"
+            r = run(["orch-mail", e.get("group") or "work", "--subject", ("review-watch: approve, " + pr["title"])[:120],
+                     "For Greg, one line, no question: " + approved_line(pr, me, verdicts)], env=tuios_env(st))
+            mailed = r.returncode == 0
+            if not mailed:
+                log("%s approve mail FAIL %s" % (ref, (r.stderr or r.stdout).strip()[:200]))
+        elif ready:
             e["status"] = "asking Greg about the approve"
+        elif closed and state == "draft":
+            e["status"] = "comments closed, still a draft"
         elif closed:
             e["status"] = "comments closed, CI %s: %s" % (state, ", ".join(names[:3]))
             if state == "red":
-                notify(st, pr["title"], "Uwagi zamknięte, ale CI czerwone: %s. Zapytam o approve, gdy będzie zielone." % ", ".join(names[:3]), ref, pr["url"], e.get("group"))
+                notify(st, pr["title"], "Uwagi zamknięte, ale CI czerwone: %s. Approve po zielonym CI." % ", ".join(names[:3]), ref, pr["url"], e.get("group"))
         else:
             e["status"] = "%d of %d comments open" % (len(left), total)
             no = [i for i in left if i["disagrees"]]
@@ -553,7 +614,7 @@ def verdict(ref, head, path):
             notify(st, pr["title"], ("Autor się nie zgadza, przeczytaj: %s." % "; ".join("%s (%s)" % (i["note"], i["where"]) for i in no[:3]) if no else
                                      "Otwarte uwagi: %d z %d. %s. Pilnuję dalej." % (len(left), total, what)), ref, pr["url"], e.get("group"))
         log("%s verdict: %s" % (ref, e["status"]))
-    print(json.dumps({"ask_greg": closed and state == "green", "all_closed": closed, "open": left,
+    print(json.dumps({"approved": bool(url), "url": url, "mailed": mailed, "ask_greg": bool(why), "why": why, "all_closed": closed, "open": left,
                       "ci": {"state": state, "names": names}, "head": head, "auto_merge": bool(pr["autoMergeRequest"])}, indent=1, ensure_ascii=False))
 
 
@@ -570,6 +631,8 @@ def show():
     print("last run: %s" % ("%d min ago" % (age(at) / 60) if at else "never"))
     for ref, e in sorted(st["prs"].items(), key=lambda x: not x[1].get("window")):
         print("\n%s  %s\n  %s\n  window: %s" % (ref, e.get("title", ""), e.get("status", ""), e.get("session", "none")))
+        if e.get("hold"):
+            print("  hold: Greg is asked before the approve")
         for i in e.get("open") or []:
             print("  open: %s (%s)" % (i["note"], i["where"]))
     if not st["prs"]:
@@ -584,10 +647,12 @@ def main(argv):
         return show()
     if cmd == "tick":
         return tick("--dry-run" in rest, "--force" in rest)
-    if cmd in ("add", "stop", "open", "facts", "verdict", "status") and rest and not rest[0].startswith("--"):
+    if cmd in ("add", "stop", "hold", "open", "facts", "verdict", "status") and rest and not rest[0].startswith("--"):
         ref = ref_of(rest[0], load())
         if cmd == "add":
             return add(ref, "--here" in rest)
+        if cmd == "hold":
+            return hold(ref, "--off" in rest)
         if cmd == "verdict" and len(opt) == 2:
             return verdict(ref, opt["--head"], opt["--json"])
         if cmd != "verdict":

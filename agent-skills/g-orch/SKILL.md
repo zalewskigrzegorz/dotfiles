@@ -104,7 +104,8 @@ push on a feature branch inside the brief; a rebase that is not large or
 risky; re-running a flaky CI job; branch names, the split between workers,
 model and effort; non-blocking or nit review notes.
 
-**Greg's**: anything sent in his name (Slack, replies to reviewers, issues);
+**Greg's**: anything sent in his name (Slack, replies to reviewers, issues, a first approve; the repeat
+approve goes out by itself, `review-watch` below);
 merge, deploy, prod, databases, secrets, installs, money; changing the scope or
 contradicting what he said; a choice between two approaches users would feel
 differently; anything irreversible.
@@ -228,9 +229,9 @@ failed, nothing is known about the PR: run `crew ls` again, never report it as f
   Greg), `fresh` (a shared checkout with files changed in the last 30 min),
   `awaits-greg` (a review worker on someone else's open PR, Greg's review not sent yet:
   a worktree worker's tuicr draft dies with the worktree), `watching` (his review is out, no
-  approve yet). **A review window stays until Greg approved the PR, it is merged or closed, or he
+  approve yet). **A review window stays until the PR is approved, merged or closed, or he
   said "przestań pilnować"** (`review-watch stop <pr>`): the same agent, which holds the
-  context of his review, checks the author's fixes and asks him before the approve. Then
+  context of his review, checks the author's fixes and sends the repeat approve itself (below). Then
   `crew reap` closes it, with its own session `<repo>-review-<n>` when it has no worktree. Before a review
   worker goes, one `gh pr view <n> --json state,mergedAt` and a check that
   Greg's review comments are on GitHub; a PR merged before his review gets one
@@ -464,9 +465,13 @@ end the turn. Start again whichever watcher ended.
   last and what is open. `bin/review-watch` wakes the review window itself, every 10 min on
   workdays 8–19: never `tuios queue` "check the PR again" to it, never start an agent for a PR
   that has no window. Greg asks for one → `review-watch open <pr>`; a review window opened
-  before it was watched → `review-watch add <pr>`. Its question away from the Mac reaches you as
-  `<slug>: ask` like a worker's, also from a review window that is not in your crew. Send the
-  approve yourself never: his answer goes back to that window.
+  before it was watched → `review-watch add <pr>`. **The repeat approve goes out from that window without
+  asking Greg** (his decision, 2026-12-23) once he has reviewed the PR and the agent finds his comments closed, no
+  new blocking problem and CI green; conditions in `g-pr-review`, "Woken by review-watch". Its mail
+  `review-watch: approve, …` is one line to Greg with the PR title and what was put off, no question.
+  He says "nie approvuj" or "sam obejrzę" → `review-watch hold <pr>` in the same turn (`--off` takes it
+  back). Only a doubt or a new problem still comes as a question, away from the Mac as `<slug>: ask`, also from
+  a review window outside your crew: his answer goes back to that window, never send an approve from yours.
 - **`lost` in `crew ls` → ask Greg** (Where Greg is): the task and "wznowić?" (a resume by its session id).
   Yes → `crew resume <id> '<prompt>'` prints the `start-agent … --resume` line for an empty
   workspace, then `crew add` the new window and `crew drop` the old row. No → `crew drop`.

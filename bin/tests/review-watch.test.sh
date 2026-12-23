@@ -78,5 +78,77 @@ eq(rw.wants_wake({}, "k", "green"), True, "never checked")
 eq(rw.wants_wake({"checked": {"key": "k", "closed": True, "ci": "green"}}, "k", "green"), False, "the same state twice")
 eq(rw.wants_wake({"checked": {"key": "k", "closed": True, "ci": "red"}}, "k", "green"), True, "CI was the last thing missing")
 eq(rw.wants_wake({"checked": {"key": "k", "closed": False, "ci": "red"}}, "k", "green"), False, "comments still open, CI alone changes nothing")
+
+# deferred: the author put it off with a reason, it does not block
+later = {"verdict": "deferred", "note": "osobny PR"}
+eq(closed(two, {"T1": later, "T2": fixed}), True, "deferred with a reason and a reply")
+eq(closed(two, {"T1": {"verdict": "deferred"}, "T2": fixed}), False, "deferred needs the reason")
+eq(closed(two, {"T1": fixed, "T2": later}), False, "deferred, but the author never replied")
+
+# verdict: the approve goes out by itself, or Greg is asked. gh, gzyms and orch-mail are a stub that records.
+import contextlib, io, json, os
+H, REF = "a" * 40, "o/r#1"
+NEW = {"blocking": False, "note": "nic"}
+GOOD = {"T1": answered, "T2": fixed, "new": NEW}
+def judge(p, v, checks=(("build", "pass"),), entry=None, second=None, head=H, code=0):
+    """-> (printed JSON or the exit message, POSTs, mails, saved entry); second: the PR as it is right before the send"""
+    calls, prs = [], [p, second or p]
+    def run(cmd, env=None, timeout=60):
+        calls.append(cmd)
+        return type("R", (), {"returncode": code if "POST" in cmd else 0, "stdout": "mac-active" if cmd[0] == "greg-where" else "https://review", "stderr": "HTTP 502"})
+    rw.run, rw.fetch = run, lambda ref: (prs.pop(0) if len(prs) > 1 else prs[0], ME)
+    rw.checks_of = lambda pr: [c(*x) for x in checks]
+    os.makedirs(rw.DIR, exist_ok=True)
+    with open(rw.STATE, "w") as f: json.dump({"prs": {REF: dict({"group": "work"}, **(entry or {}))}}, f)
+    path = os.path.join(rw.DIR, "v.json")
+    with open(path, "w") as f: json.dump(v, f)
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out): rw.verdict(REF, head, path)
+        res = json.loads(out.getvalue())
+    except (SystemExit, RuntimeError) as e:
+        res = str(e)
+    return res, [x for x in calls if "POST" in x], [x for x in calls if x[0] == "orch-mail"], rw.load()["prs"][REF]
+def live(**k): return pr([t("T1", reply("a1")), t("T2")], **dict({"headRefOid": H, "autoMergeRequest": None}, **k))
+
+res, posts, mails, e = judge(live(), GOOD)
+eq((res["approved"], res["mailed"], res["ask_greg"], len(posts)), (True, True, False, 1), "everything holds: approved, no question")
+eq([posts[0][posts[0].index("--method") + 2], "commit_id=" + H in posts[0], "event=APPROVE" in posts[0], any(x.startswith("body") for x in posts[0])],
+   ["repos/o/r/pulls/1/reviews", True, True, False], "pinned to the checked commit, no body")
+eq((len(mails), mails[0][1], "t" in mails[0][-1], e["status"]), (1, "work", True, "approve sent"), "one line through the orchestrator, also with Greg at the Mac")
+eq("osobny PR" in judge(live(), dict(GOOD, T1=later))[2][0][-1], True, "the line names what was put off")
+
+def asks(what, *a, **k):
+    res, posts, mails, _ = judge(*a, **k)
+    eq((res["approved"], res["ask_greg"], len(posts), len(mails), bool(res["why"])), (False, True, 0, 0, True), what)
+asks("a new blocking problem", live(), dict(GOOD, new={"blocking": True, "note": "wyciek"}))
+asks("no word on the new changes, as an older skill writes it", live(), {"T1": answered, "T2": fixed})
+asks("blocking is not a plain false", live(), dict(GOOD, new={"note": "?"}))
+asks("Greg looks himself", live(), GOOD, entry={"hold": True})
+
+def quiet(what, *a, **k):
+    res, posts, _, _ = judge(*a, **k)
+    eq((res["approved"], res["ask_greg"], len(posts)), (False, False, 0), what)
+quiet("an open comment", live(), {"T1": answered, "new": NEW})
+quiet("a dispute", live(), dict(GOOD, T1={"verdict": "disagrees", "note": "n"}))
+quiet("red CI", live(), GOOD, checks=(("build", "fail"),))
+quiet("a draft", live(isDraft=True), GOOD)
+eq(rw.wants_wake(judge(live(isDraft=True), GOOD)[3], rw.work_key(live(), ME), "green"), True, "ready for review wakes the agent again")
+
+def refused(what, *a, **k):
+    res, posts, mails, _ = judge(*a, **k)
+    eq((type(res), len(posts), len(mails)), (str, 0, 0), what)
+refused("another head than the checked one", live(), GOOD, head="b" * 40)
+refused("the head moved while CI was read", live(), GOOD, second=live(headRefOid="b" * 40))
+refused("no review of Greg's yet", live(reviews=[]), GOOD)
+refused("approved in the meantime", live(), GOOD, second=live(reviews=[review("r1", "APPROVED", G, "c1")]))
+refused("merged", live(state="MERGED"), GOOD)
+refused("he said stop", live(), GOOD, entry={"stopped_at": A})
+res, posts, mails, e = judge(live(), GOOD, code=1)
+eq(("HTTP 502" in res, len(posts), len(mails), "checked" in e), (True, 1, 0, False), "a failed send is an error and is not recorded as checked")
+with contextlib.redirect_stdout(io.StringIO()): rw.main(["hold", REF])
+eq(rw.load()["prs"][REF]["hold"], True, "hold")
+with contextlib.redirect_stdout(io.StringIO()): rw.main(["hold", REF, "--off"])
+eq("hold" in rw.load()["prs"][REF], False, "hold --off")
 print("ok, %d checks" % n)
 PY
