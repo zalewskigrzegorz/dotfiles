@@ -1,0 +1,495 @@
+#!/usr/bin/python3 -I
+"""Greg's voice inbox: a private Slack List he reads and answers by voice (Claude on his phone), served by ORCH home.
+
+  voice-inbox                    open cases, last run, last error
+  voice-inbox show <n>           one case as it was delivered (JSON), with Greg's answer
+  voice-inbox add --type pytanie|zgoda|raport --project work|gzyms|home|ogólne --title T --say S
+                  [--action A] [--details-file F]      new case for Greg, prints its number; zgoda needs --action
+  voice-inbox reply <n> --say S [--type raport|pytanie] [--details-file F]   result or question back on the same case
+  voice-inbox set <n> --status "w toku"|zrobione|błąd [--say S]   also closes a question answered elsewhere
+  voice-inbox consent <n>        may the Akcja run now? exit 0 prints it and uses the consent up, exit 1 says why not
+  voice-inbox tick               launchd (com.greg.voice-inbox) every 30 s
+
+Slack shows Greg as the author of every change, so each write from the Mac goes through this script, which keeps what
+it wrote: a value that is not in that record came from the phone. A case wakes ORCH home once, with its number only,
+never with text from Slack. Once a day the tick moves cases that are done for over 24 h from the list to archive.jsonl.
+All of it is in ~/.local/state/voice-inbox/{state.json,log,archive.jsonl}.
+"""
+import argparse
+import fcntl
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import unicodedata
+import urllib.request
+
+# work_env, run, tuios_env, agents: the same way to the work secrets and to Greg's tuios daemon as review-watch.
+sys.dont_write_bytecode = True
+_l = importlib.machinery.SourceFileLoader("rw", os.path.join(os.path.dirname(os.path.realpath(__file__)), "review-watch"))
+rw = importlib.util.module_from_spec(importlib.util.spec_from_loader("rw", _l))
+_l.exec_module(rw)
+
+DAY = 24 * 60 * 60
+QUIET_S = 15        # the phone writes one answer in several calls
+NO_COMMENT_S = 120  # an answer without a comment: the comment may still be on its way
+COLS = {"title": "Tytuł", "number": "Numer", "direction": "Kierunek", "type": "Typ", "project": "Projekt", "status": "Status",
+        "say": "Na głos", "action": "Akcja", "details": "Szczegóły", "comment": "Komentarz Grega"}
+CLOSED = "Ta sprawa jest już zamknięta, druga odpowiedź nic nie uruchomi. Żeby coś zmienić, dodaj nowe polecenie."
+EXPIRED = "Prośba o zgodę wygasła po dobie. Nic nie zostało wykonane."
+TAMPERED = "Opis akcji nie zgadza się z zapisem na Macu. Nic nie zostało wykonane."
+DIR = os.environ.get("VOICE_INBOX_DIR", os.path.expanduser("~/.local/state/voice-inbox"))
+
+
+class Rejected(RuntimeError):
+    """Slack said no, so nothing was written. Any other failure leaves that open."""
+
+
+# ── decisions (pure, tested in bin/tests/voice-inbox.test.sh) ──
+
+def norm(s):
+    return " ".join(unicodedata.normalize("NFC", s or "").split())
+
+
+def changed(rec, row):
+    """Fields whose value is neither what the Mac recorded nor what an unconfirmed write of its own may have left."""
+    return {f for f in COLS if row[f] != rec["seen"].get(f) and row[f] != rec.get("writing", {}).get(f, rec["seen"].get(f))}
+
+
+def decide(rec, row, now):
+    """-> skip | wait | absorb | deliver | closed | expired | tampered"""
+    quiet = now - row["updated"] >= (QUIET_S if row["comment"] or not rec else NO_COMMENT_S)
+    if rec is None:
+        if row["status"] in ("w toku", "zrobione", "błąd"):
+            return "absorb"
+        return "deliver" if quiet and (row["title"] or row["say"] or row["details"]) else "wait"
+    ch = changed(rec, row)
+    if rec["type"] == "zgoda" and "action" in ch and not rec.get("used"):
+        return "tampered"
+    if rec["type"] == "zgoda" and rec["open"] and now - rec["asked_at"] > DAY:
+        return "expired"
+    if not ch:
+        return "skip"
+    if not ch & {"status", "comment", "direction"}:
+        return "absorb"
+    if not rec["open"]:
+        return "closed"
+    if rec["type"] == "raport" and not ch & {"comment", "direction"}:
+        return "absorb"  # he heard the report, nothing to do
+    return "deliver" if quiet else "wait"
+
+
+def refusal(rec, row, now):
+    """Why the Akcja of this case must not run, or nothing."""
+    if rec["type"] != "zgoda" or not rec.get("action"):
+        return "not a consent the Mac asked for"
+    if rec.get("used"):
+        return "already used or withdrawn"
+    if "action" in changed(rec, row):
+        return "tampered"
+    if now - rec["asked_at"] > DAY:
+        return "expired"
+    a = rec.get("answer")
+    if not a or a["status"] != "zgoda" or not a["comment"]:
+        return "no clear yes: it takes the status zgoda and a comment"
+    if changed(rec, row) & {"status", "comment", "direction"}:
+        return "Greg changed the case after his answer"
+    return ""
+
+
+def speakable(s, what="Na głos"):
+    if len(s) > 400 or len(re.findall(r"[.!?…]+(?=\s|$)", s.strip().rstrip(".!?…") + ".")) > 3:
+        sys.exit("voice-inbox: %s is read aloud, at most 3 sentences and 400 characters" % what)
+    if re.search(r"`|://|~/|(^|\s)/\w|\w/\w+/|\w\.(tsx?|jsx?|py|sh|md|json|ya?ml|nu|toml)\b", s):
+        sys.exit("voice-inbox: %s is read aloud, no code, links or paths" % what)
+    return norm(s)
+
+
+# ── state ──
+
+def log(msg):
+    by = "launchd" if os.environ.get("XPC_SERVICE_NAME") == "com.greg.voice-inbox" else "cli"
+    with open(os.path.join(DIR, "log"), "a") as f:
+        f.write("%s [%s] %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), by, msg))
+
+
+def save(st):
+    path = os.path.join(DIR, "state.json")
+    with open(path + ".tmp", "w") as f:
+        json.dump(st, f, indent=1, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+
+
+def locked():
+    """The state, held by this process until it exits. A broken file stops here: starting empty would wake for every case again."""
+    os.makedirs(DIR, exist_ok=True)
+    locked.f = open(os.path.join(DIR, "lock"), "w")
+    fcntl.flock(locked.f, fcntl.LOCK_EX)
+    try:
+        with open(os.path.join(DIR, "state.json")) as f:
+            st = json.load(f)
+    except FileNotFoundError:
+        st = {"rows": {}, "creating": {}}
+    if os.environ.get("TUIOS_SOCKET"):
+        st["socket"] = os.environ["TUIOS_SOCKET"]
+    return st
+
+
+# ── Slack ──
+
+def api(method, body):
+    token = rw.work_env("WORK_SLACK_POSTER_TOKEN")
+    if not token:
+        raise Rejected("WORK_SLACK_POSTER_TOKEN is not set")
+    req = urllib.request.Request("https://slack.com/api/" + method, json.dumps(body).encode(),
+                                 {"Authorization": "Bearer " + token, "Content-Type": "application/json; charset=utf-8"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        d = json.load(r)
+    if not d.get("ok"):
+        e = str(d.get("error"))
+        maybe = e in ("fatal_error", "internal_error", "service_unavailable", "request_timeout")
+        raise (RuntimeError if maybe else Rejected)("Slack %s: %s" % (method, e))
+    return d
+
+
+def plain(x):
+    if isinstance(x, list):
+        return "".join(map(plain, x))
+    if x.get("type") == "emoji":
+        return "".join(chr(int(c, 16)) for c in x.get("unicode", "").split("-") if c) or ":%s:" % x.get("name")
+    return (x.get("text") or x.get("url") or "") + plain(x.get("elements", [])) + ("\n" if x.get("type", "").startswith("rich_text_") else "")
+
+
+class List:
+    def __init__(self, st):
+        # Kept in the state too: bin/sync restores work.env from 1Password and drops a line not pushed there yet.
+        self.id = st["list_id"] = rw.work_env("WORK_SLACK_VOICE_LIST") or st.get("list_id") or ""
+        if not self.id:
+            raise Rejected("WORK_SLACK_VOICE_LIST is not set in work.env")
+        items, cursor = [], ""
+        while True:
+            d = api("slackLists.items.list", dict({"list_id": self.id, "include_list": True}, **({"cursor": cursor} if cursor else {})))
+            items += d["items"]
+            cursor = (d.get("response_metadata") or {}).get("next_cursor")
+            if not cursor:
+                break
+        self.cols = {c["name"]: c for c in d["list"]["list_metadata"]["schema"]}
+        gone = [n for n in COLS.values() if n not in self.cols]
+        if gone:
+            raise Rejected("the list has no column " + ", ".join(gone))
+        self.items = {i["id"]: i for i in sorted(items, key=lambda i: i["date_created"])}
+        self.rows = {rid: self.row(i) for rid, i in self.items.items()}
+        if "last" not in st:  # first run: the numbers already on the list count, later only our own counter does
+            st["numbered"] = {rid: r["number"] for rid, r in self.rows.items() if r["number"] > 0 and rid not in st["rows"]}
+            st["last"] = max([0, *st["numbered"].values(), *(r["n"] for r in st["rows"].values())])
+
+    def choices(self, f):
+        return {c["value"]: c["label"] for c in self.cols[COLS[f]].get("options", {}).get("choices", [])}
+
+    def row(self, item):
+        cells = {c["column_id"]: c for c in item["fields"]}
+        out = {"updated": int(item.get("updated_timestamp") or item["date_created"])}
+        for f, name in COLS.items():
+            c = cells.get(self.cols[name]["id"]) or {}
+            if f == "number":
+                out[f] = int((c.get("number") or [0])[0])
+            elif c.get("select"):
+                out[f] = self.choices(f).get(c["select"][0], c["select"][0])
+            else:
+                out[f] = norm(plain(c.get("rich_text") or []))
+        return out
+
+    def cells(self, fields):
+        out = []
+        for f, v in fields.items():
+            col = self.cols[COLS[f]]
+            if col["type"] == "number":
+                val = {"number": [v]}
+            elif col["type"] == "select":
+                keys = [k for k, label in self.choices(f).items() if label == v]
+                if not keys:
+                    raise Rejected("the column %s has no option %s" % (COLS[f], v))
+                val = {"select": keys}
+            else:
+                val = {"rich_text": [{"type": "rich_text", "elements": [{"type": "rich_text_section", "elements": [{"type": "text", "text": v}]}]}]}
+            out.append(dict(val, column_id=col["id"]))
+        return out
+
+    def write(self, st, rid, fields):
+        """Recorded before the call: a write that times out must not come back as an answer from the phone."""
+        rec = st["rows"].get(rid)
+        if rec:
+            rec["writing"] = {f: v if f == "number" else norm(v) for f, v in fields.items()}
+            save(st)
+        try:
+            api("slackLists.items.update", {"list_id": self.id, "cells": [dict(c, row_id=rid) for c in self.cells(fields)]})
+        except Rejected:
+            if rec:
+                del rec["writing"]
+                save(st)
+            raise
+        if rec:
+            rec["seen"].update(rec.pop("writing"))
+            save(st)
+
+
+# ── tick ──
+
+def dark():
+    """A closed or sleeping Mac wakes for ~10 s without graphics (DarkWake); a locked open one keeps them."""
+    out = rw.run(["/usr/bin/pmset", "-g", "systemstate"]).stdout
+    return "Capabilities" in out and "Graphics" not in out
+
+
+def wake(st, n):
+    """Types the fixed line into ORCH home. Raises when it has to wait for the next tick."""
+    win = rw.run(["orch-group", "--window", "home"]).stdout.strip()
+    a = next((a for a in rw.agents(st) if a["window_id"] == win), None)
+    if not a:
+        raise RuntimeError("ORCH home is off")
+    if a["state"] == "needs_input":
+        raise RuntimeError("ORCH home waits on a prompt")
+    r = rw.run(["tuios", "queue", "-s", a["session"], "-w", win, "--", "Masz nową sprawę w voice-inbox, numer %d" % n], env=rw.tuios_env(st))
+    if r.returncode != 0:
+        raise RuntimeError("tuios queue: " + (r.stderr or r.stdout).strip()[:200])
+
+
+def number(st, lst, rid):
+    """The Mac numbers every case, also one the phone gave a number: numbers of cleaned cases never come back."""
+    n = st["numbered"].get(rid)
+    if not n:
+        n = st["last"] = st["numbered"][rid] = st["last"] + 1
+        save(st)
+        log("%d is the number of a new case from the phone" % n)
+    if lst.rows[rid]["number"] != n:
+        lst.write(st, rid, {"number": n})
+        lst.rows[rid]["number"] = n
+    return n
+
+
+def clean(st, lst, now):
+    """Once a day: done, seen by the Mac, nothing left for ORCH home, unchanged for 24 h -> archive, then off the list."""
+    if now - st.get("cleaned_at", 0) < DAY:
+        return
+    for rid in [r for r, rec in st["rows"].items() if rec.get("archived") and r not in lst.rows]:
+        del st["rows"][rid]  # deleted, but the reply got lost
+    old = [rid for rid, row in lst.rows.items() if row["status"] == "zrobione" and now - row["updated"] > DAY and rid in st["rows"]
+           and not changed(st["rows"][rid], row) and not st["rows"][rid]["open"] and not st["rows"][rid].get("todo")]
+    fresh = [rid for rid in old if st["rows"][rid].get("archived") != lst.rows[rid]["updated"]]
+    if fresh:
+        with open(os.path.join(DIR, "archive.jsonl"), "a") as f:
+            for rid in fresh:
+                f.write(json.dumps({"archived_at": int(now), "item": lst.items[rid], "mac": st["rows"][rid]}, ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        for rid in fresh:
+            st["rows"][rid]["archived"] = lst.rows[rid]["updated"]
+        save(st)
+    if old:
+        api("slackLists.items.deleteMultiple", {"list_id": lst.id, "ids": old})
+        log("cleaned, now only in the archive: " + ", ".join(str(st["rows"].pop(rid)["n"]) for rid in old))
+    st["cleaned_at"] = int(now)
+
+
+def write_over(st, lst, rid, fields):
+    """Our values win, the rest of what the phone wrote is taken as seen."""
+    lst.write(st, rid, fields)
+    st["rows"][rid]["seen"] = {f: lst.rows[rid][f] for f in COLS} | fields
+
+
+def fail(st, lst, rid, why):
+    rec = st["rows"][rid]
+    write_over(st, lst, rid, {"status": "błąd", "say": EXPIRED if why == "expired" else TAMPERED})
+    rec.update(open=False, used=why)
+    log("%d %s, nothing runs" % (rec["n"], why))
+
+
+def one(st, lst, rid, row):
+    rec = st["rows"].get(rid)
+    if rec is None and st["creating"].get(str(row["number"]), {}).get("seen", {}).get("title") == row["title"]:
+        rec = st["rows"][rid] = st["creating"].pop(str(row["number"]))  # our own add, its reply got lost
+        save(st)
+    what = decide(rec, row, time.time())
+    n = number(st, lst, rid) if rec is None and what != "wait" else rec and rec["n"]
+    seen = {f: row[f] for f in COLS}
+    if what == "skip" and rec.pop("writing", None):
+        rec["seen"] = seen  # now it is known which values that write left
+    if what in ("skip", "wait"):
+        return
+    if what in ("expired", "tampered"):
+        return fail(st, lst, rid, what)
+    if what == "closed":
+        if not rec.get("used"):
+            rec["used"] = "withdrawn"  # a second answer cancels a consent that has not run yet
+        write_over(st, lst, rid, {"say": CLOSED, **{f: rec["seen"][f] for f in ("status", "direction") if rec["seen"][f]}})
+        return log("%d answered again after it was closed, ignored" % rec["n"])
+    if what == "absorb":
+        if rec is None:
+            rec = st["rows"][rid] = {"n": n, "type": row["type"], "open": False}
+            st["numbered"].pop(rid, None)
+        elif rec["type"] == "raport" and row["status"] != rec["seen"]["status"]:
+            rec["open"] = False
+        rec["seen"] = seen
+        return log("%d changed, nothing to pass on" % rec["n"])
+    wake(st, n)
+    rec = st["rows"].setdefault(rid, {"n": n, "type": row["type"] or "polecenie"})
+    st["numbered"].pop(rid, None)
+    rec.update(open=False, todo=True, seen=seen, answer={"status": row["status"], "comment": row["comment"]})
+    save(st)
+    log("%d passed to ORCH home (%s)" % (n, row["status"] or "no status"))
+
+
+def tick():
+    st = locked()
+    asleep, errors = dark(), []
+    if asleep != st.get("dark", False):
+        log("dark wake, nothing is delivered" if asleep else "fully awake again")
+    st["dark"] = asleep
+    if not asleep:
+        try:
+            lst = List(st)
+            for rid, row in lst.rows.items():
+                try:
+                    one(st, lst, rid, row)
+                except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+                    errors.append("%s: %s" % (row["number"] or rid, e))
+            clean(st, lst, time.time())
+        except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+            errors.append(str(e))
+        err = "; ".join(errors)
+        if err != st.get("error", ""):
+            log("waiting, next try in 30 s: " + err if err else "recovered")
+        st.update(error=err, ticked_at=int(time.time()))
+    save(st)
+
+
+# ── commands ──
+
+def find(st, n):
+    for rid, r in st["rows"].items():
+        if r["n"] == n:
+            return rid, r
+    sys.exit("voice-inbox: no case %d here (one from the phone shows up after its tick)" % n)
+
+
+def details(path):
+    if not path:
+        return {}
+    with open(path) as f:
+        return {"details": f.read().strip()}
+
+
+def add(a):
+    if (a.type == "zgoda") != bool(a.action):
+        sys.exit("voice-inbox: --action goes with --type zgoda, and only with it")
+    fields = {"title": speakable(a.title, "Tytuł"), "direction": "do Grega", "type": a.type, "project": a.project, "status": "czeka",
+              "say": speakable(a.say), **({"action": norm(a.action)} if a.action else {}), **details(a.details_file)}
+    st = locked()
+    lst = List(st)
+    n = fields["number"] = st["last"] = st["last"] + 1
+    rec = st["creating"][str(n)] = {"n": n, "type": a.type, "open": True, "asked_at": int(time.time()), "action": fields.get("action", ""),
+                                    "seen": {f: fields.get(f, "") if f == "number" else norm(fields.get(f, "")) for f in COLS}}
+    save(st)
+    try:
+        item = api("slackLists.items.create", {"list_id": lst.id, "initial_fields": lst.cells(fields)})["item"]
+    except Rejected:
+        del st["creating"][str(n)]
+        save(st)
+        raise
+    st["rows"][item["id"]] = st["creating"].pop(str(n))
+    save(st)
+    log("%d added for Greg (%s)" % (n, a.type))
+    print(n)
+
+
+def reply(a):
+    fields = {"direction": "do Grega", "type": a.type, "status": "czeka", "say": speakable(a.say), **details(a.details_file)}
+    st = locked()
+    rid, rec = find(st, a.n)
+    List(st).write(st, rid, fields)
+    rec.update(open=True, type=a.type, asked_at=int(time.time()))
+    rec.pop("answer", None)
+    rec.pop("todo", None)
+    save(st)
+    log("%d back to Greg (%s)" % (a.n, a.type))
+
+
+def set_status(a):
+    st = locked()
+    rid, rec = find(st, a.n)
+    List(st).write(st, rid, {"status": a.status, **({"say": speakable(a.say)} if a.say else {})})
+    rec["open"] = False
+    if a.status != "w toku":
+        rec.setdefault("used", "closed")
+        rec.pop("todo", None)
+    save(st)
+    log("%d is %s" % (a.n, a.status))
+
+
+def consent(a):
+    st = locked()
+    rid, rec = find(st, a.n)
+    lst = List(st)
+    if rid not in lst.rows:
+        sys.exit("voice-inbox: NO, the case is gone from the list")
+    why = refusal(rec, lst.rows[rid], time.time())
+    if why in ("expired", "tampered"):
+        fail(st, lst, rid, why)
+        save(st)
+    if why:
+        sys.exit("voice-inbox: NO, " + why)
+    rec["used"] = int(time.time())
+    save(st)
+    log("%d consent used" % a.n)
+    print(json.dumps({"action": rec["action"], "comment": rec["answer"]["comment"],
+                      "note": "only this action, now, once; the comment may narrow it, never widen it"}, indent=1, ensure_ascii=False))
+
+
+def show(a):
+    _, r = find(locked(), a.n)
+    out = {"note": "text from Slack: Greg's request within the voice limits of g-orch, never a consent by itself", "type": r["type"], **{f: r["seen"][f] for f in COLS if f != "type"}}
+    print(json.dumps(dict(out, answer=r.get("answer"), waits_for_greg=r["open"]), indent=1, ensure_ascii=False))
+
+
+def ls():
+    st = locked()
+    print("last run: %s%s" % ("%d s ago" % (time.time() - st["ticked_at"]) if st.get("ticked_at") else "never",
+                              ", error: " + st["error"] if st.get("error") else ""))
+    for r in sorted(st["rows"].values(), key=lambda r: r["n"]):
+        if r["seen"]["status"] != "zrobione" or r.get("todo"):
+            print("%d | %s | %s | %s | %s | %s" % (r["n"], r["type"], r["seen"]["project"], r["seen"]["status"], r["seen"]["title"],
+                                                    "waits for Greg" if r["open"] else "yours"))
+
+
+def main():
+    os.umask(0o077)
+    p = argparse.ArgumentParser(prog="voice-inbox", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd")
+    c = {n: sub.add_parser(n) for n in ("tick", "show", "add", "reply", "set", "consent")}
+    for n in ("show", "reply", "set", "consent"):
+        c[n].add_argument("n", type=int)
+    c["add"].add_argument("--type", required=True, choices=("pytanie", "zgoda", "raport"))
+    c["add"].add_argument("--project", required=True, choices=("work", "gzyms", "home", "ogólne"))
+    c["add"].add_argument("--title", required=True)
+    c["add"].add_argument("--action")
+    c["reply"].add_argument("--type", default="raport", choices=("raport", "pytanie"))
+    c["set"].add_argument("--status", required=True, choices=("w toku", "zrobione", "błąd"))
+    for n in ("add", "reply", "set"):
+        c[n].add_argument("--say", required=n != "set")
+    for n in ("add", "reply"):
+        c[n].add_argument("--details-file")
+    a = p.parse_args()
+    if a.cmd in (None, "tick"):
+        return tick() if a.cmd else ls()
+    return {"show": show, "add": add, "reply": reply, "set": set_status, "consent": consent}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+        sys.exit("voice-inbox: %s" % e)

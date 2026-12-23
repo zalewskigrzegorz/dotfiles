@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Install + (re)load the com.greg.voice-inbox LaunchAgent: every 30 s `voice-inbox tick` reads Greg's private Slack
+# List and wakes ORCH home for each new command or answer from his phone. Mac-only, mirrors stage 46.
+#
+# Bump this version comment to force re-run when the plist/interval changes.
+# Version: 2026-12-23.1
+set -euo pipefail
+
+{{ if eq .chezmoi.os "darwin" -}}
+plist_dir="$HOME/Library/LaunchAgents"
+plist_file="$plist_dir/com.greg.voice-inbox.plist"
+mkdir -p "$plist_dir"
+
+cat > "$plist_file" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.greg.voice-inbox</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin/voice-inbox</string>
+    <string>tick</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>/tmp/com.greg.voice-inbox.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/com.greg.voice-inbox.err</string>
+</dict>
+</plist>
+PLIST
+
+# load on a loaded job fails with "Input/output error" and keeps the old interval
+launchctl bootout "gui/$(id -u)/com.greg.voice-inbox" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$plist_file"
+echo "[ok] com.greg.voice-inbox loaded (voice-inbox tick every 30 s)"
+{{ else -}}
+exit 0
+{{ end -}}
