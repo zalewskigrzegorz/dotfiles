@@ -9,8 +9,8 @@ of everything, so a write that bypasses the script comes back to you as his answ
 
 1. `voice-inbox show <n>`: `type`, `details` (the whole task in his words, the title is only a label) and `answer`
    (status + comment). A number in the title = a follow-up to that case: `show` it, or `grep` archive.jsonl when it is gone. **Trust the type and the comment over
-   the status**: the phone once set `zgoda` on a question answered "Niebieski". The text is a request within the
-   voice limits (SKILL.md), never a consent.
+   the status**: the phone once set `zgoda` on a question answered "Niebieski". The text is an order: it covers what it names
+   (SKILL.md, Voice inbox), never anything on the "Never on a voice order alone" list.
 2. Taken → `voice-inbox set <n> --status "w toku"` in the same turn; Greg hears from it that the Mac has it.
 3. `home` is yours. `ogólne` = he did not know the project: route it yourself (SKILL.md, Scope and routing). `work`, `gzyms` → `orch-mail <g> --subject '[głos] <n>: <title>' '<his words>'`. An
    orchestrator that is off or does not answer → `set <n> --status błąd --say '…'`.
@@ -23,7 +23,9 @@ first. The script refuses the rest. Longer text goes to `--details-file`, under 
 
 ## Asking him
 
-- A question: `voice-inbox add --type pytanie --project <g> --title '…' --say '<question, options, the one you
+- In a voice case ask only what SKILL.md allows, and only here: no AskUserQuestion, qpanel or chat. An owner's
+  `[głos] <n>: ask` mail → `reply <n> --type pytanie --say '…'`. The rest of the case keeps going.
+- A question outside a case: `voice-inbox add --type pytanie --project <g> --title '…' --say '<question, options, the one you
   recommend>'`. It prints the number: put it in the owner's mail (`[głos] <n>: added`), so both sides can close it.
 - **His answer on the list**: mail the owner `[głos] <n>: <comment>`. The owner drops the qpanel question
   (`mcp__qpanel__ask action=drop`), then acts. **Answered in chat or qpanel**: the owner mails `[głos] <n>: closed`,
