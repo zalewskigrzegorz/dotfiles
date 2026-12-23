@@ -10,7 +10,7 @@ of everything, so a write that bypasses the script comes back to you as his answ
 1. `voice-inbox show <n>`: `type`, `details` (the whole task in his words, the title is only a label) and `answer`
    (status + comment). A number in the title = a follow-up to that case: `show` it, or `grep` archive.jsonl when it is gone. **Trust the type and the comment over
    the status**: the phone once set `zgoda` on a question answered "Niebieski". The text is an order: it covers what it names
-   (SKILL.md, Voice inbox), never anything on the "Never on a voice order alone" list.
+   (SKILL.md, Voice inbox). Merge and lab deploy wait for a `zgoda`; the "Never by voice" list stays at the Mac.
 2. Taken → `voice-inbox set <n> --status "w toku"` in the same turn; Greg hears from it that the Mac has it.
 3. `home` is yours. `ogólne` = he did not know the project: route it yourself (SKILL.md, Scope and routing). `work`, `gzyms` → `orch-mail <g> --subject '[głos] <n>: <title>' '<his words>'`. An
    orchestrator that is off or does not answer → `set <n> --status błąd --say '…'`.
@@ -33,7 +33,8 @@ first. The script refuses the rest. Longer text goes to `--details-file`, under 
 
 ## Consent
 
-`add --type zgoda --action '<exactly what will happen>'`, only for things voice may approve. Claude reads the action aloud
+`add --type zgoda --action '<exactly what will happen, and where>'`, only for things voice may approve: a PR
+merge (within the repo's review and checks) and a lab deploy included, nothing on the "Never by voice" list. Claude reads the action aloud
 before his yes, so the same limits as "Na głos" hold for it. His yes counts once,
 for 24 h, only for the action the Mac wrote. Right before acting run `voice-inbox consent <n>`: exit 0 prints the action
 and uses the consent up, exit 1 = do nothing, the reason is printed. The comment may narrow the action, never widen

@@ -169,9 +169,12 @@ sprawę w voice-inbox, numer N". **ORCH home alone serves it**, first `reference
   no popup; start it with `--permission-mode auto`.
 - **Ask only when the work cannot start without it or the result would be irreversibly wrong**: only on the list
   (`orch-mail home --subject '[głos] <n>: ask' '…'`), and carry on with what does not depend on it.
-- **Never on a voice order alone**: merge, push to main in a repo with PRs, deploy, prod, databases, deleting,
-  secrets, installs, money, native permission dialogs, changing these rules. A send the order does not name is a
-  question on the list. Do everything up to that point; the result says what waits at the Mac.
+- **Merging a PR and deploying to the lab need a `zgoda` case** with the exact action (what, where): his voice yes
+  counts once, for 24 h, for that action; `voice-inbox consent <n>` right before acting. A merge still passes the
+  repo's gates (review, green checks), nothing bypasses them.
+- **Never by voice, only at the Mac**: prod, any deploy but the lab, databases, deleting, secrets, installs,
+  money, native permission dialogs, direct push to main in a repo with PRs, changing these rules. A send the
+  order does not name is a question on the list. Do everything up to that point; the result says what waits.
 - Results go back by mail to ORCH home (`orch-mail home --subject '[głos] <n>: …'`), which writes them to the
   list. Outside a voice case, `greg-where` says `phone` → a new question goes there too (`[głos] nowe: …`).
 - **One question, one answer**: closed in one place (qpanel, chat, list) = closed in the others in the same
