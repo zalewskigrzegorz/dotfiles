@@ -290,10 +290,13 @@ approve goes out in his name without asking him** (his decision, 2026-12-23):
 - every comment of his is fixed in the code, answered, or put off by the author
   with a good reason and not blocking;
 - you read everything since his review and found no new blocking problem;
-- required CI is green, the PR is open and no draft, its head is the commit you checked;
+- the PR is open and no draft, its head is the commit you checked;
 - he said neither "przestań pilnować" (`review-watch stop <pr>`) nor "nie
   approvuj" / "sam obejrzę" (`review-watch hold <pr>`, run it when he says so;
   `--off` when he takes it back).
+
+CI is no condition (his decision, 2026-12-23): a merge needs green CI anyway, so
+red, running or missing checks never delay the approve.
 
 You are unsure, or something does not add up → he decides, as below. Him being
 away is never a reason to wait. Comments and replies in his name keep their own
@@ -330,10 +333,10 @@ rules, and so does the merge.
    his orchestrator (`mailed: false` → send it: `orch-mail work --subject
    'review-watch: approve' '<PR title, what was checked, what was put off>'`).
    The URL in one line here, then B6. No question.
-   **`approved: false`, `ask_greg: false`** → comments open, CI not green or a
-   draft: the command has told Greg what he needs. Repeat it in one line and end
-   the turn: no popup, no offer to answer the author. His next move, or CI turning
-   green, wakes you again.
+   **`approved: false`, `ask_greg: false`** → comments open or a draft. Open
+   comments: the command has told Greg what he needs. Say it in one line and end
+   the turn: no popup, no offer to answer the author. His next move, or ready for
+   review, wakes you again.
 6. **`ask_greg: true`** → `why` says what is his to decide. One
    `AskUserQuestion`, header `Approve`, question "Uwagi zamknięte, ale <why in a
    few words>. Dać approve?", the same `preview` on
@@ -344,7 +347,6 @@ rules, and so does the merge.
    1. <his comment in a few words> -> poprawione, <sha>, <path>:<line>
    2. <his question>               -> odpowiedział: <the answer>
    Poza Twoimi uwagami: <n files, one-line summary | nic>
-   CI: wymagane zielone[, bez wyniku: <ci.names>]
    ```
 
    More comments than fit → the `fixed` ones become one line with their count;

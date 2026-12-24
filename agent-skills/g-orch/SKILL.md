@@ -467,7 +467,7 @@ end the turn. Start again whichever watcher ended.
   that has no window. Greg asks for one → `review-watch open <pr>`; a review window opened
   before it was watched → `review-watch add <pr>`. **The repeat approve goes out from that window without
   asking Greg** (his decision, 2026-12-23) once he has reviewed the PR and the agent finds his comments closed, no
-  new blocking problem and CI green; conditions in `g-pr-review`, "Woken by review-watch". Its mail
+  new blocking problem (CI is no condition); conditions in `g-pr-review`, "Woken by review-watch". Its mail
   `review-watch: approve, …` is one line to Greg with the PR title and what was put off, no question.
   He says "nie approvuj" or "sam obejrzę" → `review-watch hold <pr>` in the same turn (`--off` takes it
   back). Only a doubt or a new problem still comes as a question, away from the Mac as `<slug>: ask`, also from

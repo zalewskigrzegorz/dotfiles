@@ -69,16 +69,6 @@ again = pr([t("T1", reply("a1"), say("g2", ME, "2026-01-04T00:00:00Z")), t("T2")
 eq(rw.moved(again, ME), False, "Greg spoke last")
 eq(rw.work_key(again, ME), rw.work_key(pr([t("T1", reply("a1")), t("T2")]), ME), "Greg's own reply keeps the key")
 
-# ci + wants_wake
-c = lambda name, bucket: {"name": name, "bucket": bucket}
-eq(rw.ci([c("build", "pass"), c("review gate", "pending"), c("E2E tests", "pending")]), ("green", ["review gate", "E2E tests"]), "gates after the approve do not block")
-eq(rw.ci([c("build", "pending")])[0], "running", "a running check")
-eq(rw.ci([c("build", "fail"), c("lint", "pending")]), ("red", ["build"]), "a red check")
-eq(rw.wants_wake({}, "k", "green"), True, "never checked")
-eq(rw.wants_wake({"checked": {"key": "k", "closed": True, "ci": "green"}}, "k", "green"), False, "the same state twice")
-eq(rw.wants_wake({"checked": {"key": "k", "closed": True, "ci": "red"}}, "k", "green"), True, "CI was the last thing missing")
-eq(rw.wants_wake({"checked": {"key": "k", "closed": False, "ci": "red"}}, "k", "green"), False, "comments still open, CI alone changes nothing")
-
 # deferred: the author put it off with a reason, it does not block
 later = {"verdict": "deferred", "note": "osobny PR"}
 eq(closed(two, {"T1": later, "T2": fixed}), True, "deferred with a reason and a reply")
@@ -90,14 +80,18 @@ import contextlib, io, json, os
 H, REF = "a" * 40, "o/r#1"
 NEW = {"blocking": False, "note": "nic"}
 GOOD = {"T1": answered, "T2": fixed, "new": NEW}
-def judge(p, v, checks=(("build", "pass"),), entry=None, second=None, head=H, code=0):
-    """-> (printed JSON or the exit message, POSTs, mails, saved entry); second: the PR as it is right before the send"""
-    calls, prs = [], [p, second or p]
+def stub(p, calls, ci, code=0):
+    """gh, gzyms, orch-mail and tuios; ci: the bucket of the one check, None = gh pr checks fails"""
     def run(cmd, env=None, timeout=60):
         calls.append(cmd)
-        return type("R", (), {"returncode": code if "POST" in cmd else 0, "stdout": "mac-active" if cmd[0] == "greg-where" else "https://review", "stderr": "HTTP 502"})
-    rw.run, rw.fetch = run, lambda ref: (prs.pop(0) if len(prs) > 1 else prs[0], ME)
-    rw.checks_of = lambda pr: [c(*x) for x in checks]
+        out = "mac-active" if cmd[0] == "greg-where" else "https://review"
+        if "checks" in cmd: out = json.dumps([{"name": "build", "bucket": ci}]) if ci else ""
+        return type("R", (), {"returncode": code if "POST" in cmd else 0, "stdout": out, "stderr": "HTTP 502"})
+    rw.run, rw.fetch = run, lambda ref: (p, ME)
+def judge(p, v, ci="pass", entry=None, head=H, code=0):
+    """-> (printed JSON or the exit message, POSTs, mails, saved entry)"""
+    calls = []
+    stub(p, calls, ci, code)
     os.makedirs(rw.DIR, exist_ok=True)
     with open(rw.STATE, "w") as f: json.dump({"prs": {REF: dict({"group": "work"}, **(entry or {}))}}, f)
     path = os.path.join(rw.DIR, "v.json")
@@ -131,17 +125,18 @@ def quiet(what, *a, **k):
     eq((res["approved"], res["ask_greg"], len(posts)), (False, False, 0), what)
 quiet("an open comment", live(), {"T1": answered, "new": NEW})
 quiet("a dispute", live(), dict(GOOD, T1={"verdict": "disagrees", "note": "n"}))
-quiet("red CI", live(), GOOD, checks=(("build", "fail"),))
+for ci in ("fail", "cancel", "pending", None):
+    res, posts, _, _ = judge(live(), GOOD, ci=ci)
+    eq((res["approved"], len(posts)), (True, 1), "CI %s does not stop the approve" % ci)
 quiet("a draft", live(isDraft=True), GOOD)
-eq(rw.wants_wake(judge(live(isDraft=True), GOOD)[3], rw.work_key(live(), ME), "green"), True, "ready for review wakes the agent again")
+eq(rw.wants_wake(judge(live(isDraft=True), GOOD)[3], rw.work_key(live(), ME)), True, "ready for review wakes the agent again")
 
 def refused(what, *a, **k):
     res, posts, mails, _ = judge(*a, **k)
     eq((type(res), len(posts), len(mails)), (str, 0, 0), what)
 refused("another head than the checked one", live(), GOOD, head="b" * 40)
-refused("the head moved while CI was read", live(), GOOD, second=live(headRefOid="b" * 40))
 refused("no review of Greg's yet", live(reviews=[]), GOOD)
-refused("approved in the meantime", live(), GOOD, second=live(reviews=[review("r1", "APPROVED", G, "c1")]))
+refused("approved in the meantime", live(reviews=[review("r1", "APPROVED", G, "c1")]), GOOD)
 refused("merged", live(state="MERGED"), GOOD)
 refused("he said stop", live(), GOOD, entry={"stopped_at": A})
 res, posts, mails, e = judge(live(), GOOD, code=1)
@@ -150,5 +145,30 @@ with contextlib.redirect_stdout(io.StringIO()): rw.main(["hold", REF])
 eq(rw.load()["prs"][REF]["hold"], True, "hold")
 with contextlib.redirect_stdout(io.StringIO()): rw.main(["hold", REF, "--off"])
 eq("hold" in rw.load()["prs"][REF], False, "hold --off")
+
+# wants_wake: once per state, also what an older version left in state.json
+done = lambda **k: {"checked": dict({"key": "k", "closed": True}, **k)}
+eq(rw.wants_wake({}, "k"), True, "never checked")
+eq(rw.wants_wake(done(), "k"), False, "the same state twice")
+eq(rw.wants_wake(done(), "k2"), True, "the author did something")
+eq(rw.wants_wake(done(ci="green"), "k"), False, "old entry, Greg was asked")
+eq([rw.wants_wake(done(ci=x), "k") for x in ("red", "running", "draft")], [True] * 3, "old entry, the approve only waited")
+eq(rw.wants_wake(done(ci="red", closed=False), "k"), False, "comments still open")
+
+# tick, one PR: CI delays no wake
+pushed = live(commits=("c1", "c2"))
+KEY = rw.work_key(pushed, ME)
+def ticked(ci, **entry):
+    calls = []
+    stub(pushed, calls, ci)
+    st = {"prs": {REF: dict({"window": "w1", "session_id": "s1", "seen_key": KEY, "seen_key_at": "2026-01-01T00:00:00Z"}, **entry)}}
+    ags = [{"window_id": "w1", "agent_session_id": "s1", "session": "r-review-1", "state": "idle"}]
+    rw.one(st, REF, ags, False, {"watched": 0, "woken": 0, "failed": 0}, [])
+    return len([x for x in calls if x[:2] == ["tuios", "queue"]]), st["prs"][REF]["status"]
+for ci in ("pending", "fail", None):
+    eq(ticked(ci), (1, "agent is checking"), "CI %s delays no wake" % ci)
+for old, ci in (("red", "fail"), ("running", "pending")):
+    eq(ticked(ci, checked={"key": KEY, "closed": True, "ci": old}, status="comments closed, CI %s: build" % old),
+       (1, "agent is checking"), "waited for CI %s before this change, woken again" % old)
 print("ok, %d checks" % n)
 PY
