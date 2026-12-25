@@ -160,4 +160,10 @@ grep -q "send-agent-message -s dotfiles -w new2" "$LOG" || fail "#k blocked: $(c
 "$og" --register voice gone
 : > "$LOG"; "$om" voice --subject s 'to home' >/dev/null; grep -q "send-agent-message -s dotfiles -w new2" "$LOG" || fail "#k off: $(cat "$LOG")"
 
+# (l) ORCH voice on the lab: shown as such, never started or restarted here
+echo lab > "$ORCH_STATE/voice/host"
+out=$(TUIOS_SESSION=bazgroly "$SCRIPT" --list); printf '%s\n' "$out" | grep -qx "voice	na labie	" || fail "#l list: $out"
+: > "$LOG"; "$SCRIPT" --restart voice --unattended 2>/dev/null && fail "#l a second voice"
+grep -qE "start-agent|close-window" "$LOG" && fail "#l started: $(cat "$LOG")"
+
 echo PASS

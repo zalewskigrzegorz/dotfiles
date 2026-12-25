@@ -1,0 +1,184 @@
+#!/usr/bin/python3 -I
+"""Carries mail between the orchestrators on the Mac and ORCH voice on the lab, both ways. Runs on the Mac only: the lab
+cannot open a connection to it. bin/orch-mail leaves the mail in <state>/courier/out of its own machine.
+
+  orch-courier                     one run (does nothing while another one works); exit 1 = something still waits
+  orch-courier out | drop <id> | has <group> <id> | put <group>    one step on this machine, used over ssh
+
+Nothing is lost or doubled when a run dies anywhere: the journal says "sending" before the delivery and "delivered" after
+it, only then the original goes. "sending" from a dead run = look for the number in the receiver's mailbox and outbox first.
+<state>/courier/{out/,journal/,log}; the log has numbers and times, no text.
+COURIER_REMOTE: how the lab starts this script (default: from its dotfiles).
+"""
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+BIN = os.path.dirname(os.path.realpath(__file__))
+DIR = os.path.join(os.environ.get("ORCH_STATE", os.path.expanduser("~/.local/state/g-orch")), "courier")
+OUT, JOURNAL = os.path.join(DIR, "out"), os.path.join(DIR, "journal")
+REMOTE = os.environ.get("COURIER_REMOTE", "Code/dotfiles/bin/orch-courier")
+ENV = dict(os.environ, PATH=":".join([os.environ.get("PATH", "/usr/bin:/bin"), "/opt/homebrew/bin", "/home/linuxbrew/.linuxbrew/bin"]))
+# No agent forwarding (whoever drives the lab must not use the Mac's keys) and no 1Password prompt: the key file only.
+SSH = ["ssh", "-a", "-o", "BatchMode=yes", "-o", "IdentityAgent=none", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2"]
+ROUTES = ([], ["-o", "HostName=100.95.94.121", "-o", "HostKeyAlias=192.168.50.10"])  # at home; away: Tailscale, same host key
+ID = re.compile(r"[0-9]+-[0-9]+(-exp)?")
+HELD = []  # the lock, handed to every child: a delivery that outlives a killed run keeps the next one out until it ends
+EXPIRED = "Zgoda wygasła, zanim dotarła. Nic nie zostało wykonane, trzeba zapytać od nowa."
+
+
+def sh(cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=40, env=ENV, pass_fds=HELD)
+    if r.returncode != 0:
+        raise RuntimeError("%s: %s" % (os.path.basename(cmd[0]), (r.stderr or r.stdout).strip()[-200:] or "exit %d" % r.returncode))
+    return r.stdout
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = os.path.join(os.path.dirname(path), "." + os.path.basename(path))
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+# ── one machine ──
+
+def out():
+    mails = []
+    for name in sorted(os.listdir(OUT)) if os.path.isdir(OUT) else []:
+        if ID.fullmatch(name):
+            with open(os.path.join(OUT, name)) as f:
+                group, expires, subject, text = f.read().split("\n", 3)
+            mails.append({"id": name, "group": group, "expires": int(expires or 0), "subject": subject, "text": text})
+    return mails
+
+
+def drop(n):
+    try:
+        os.remove(os.path.join(OUT, n))
+    except FileNotFoundError:
+        pass
+
+
+def window(group):
+    """(its session, its window), or nothing while it is off. Raises when tuios does not say."""
+    win = sh([BIN + "/orch-group", "--window", group]).strip()
+    agents = json.loads(sh(["tuios", "list-agents", "--all", "--all-sessions", "--json"])).get("agents")
+    if agents is None:
+        raise RuntimeError("tuios gave no agent list")
+    return next(((a["session"], win) for a in agents if win and a["window_id"] == win), None)
+
+
+def has(group, n):
+    box = os.path.join(os.path.dirname(DIR), group, "outbox")
+    for name in os.listdir(box) if os.path.isdir(box) else []:
+        with open(os.path.join(box, name)) as f:
+            if n in f.read():
+                return True
+    w = window(group)
+    if not w:
+        return False
+    d = json.loads(sh(["tuios", "read-agent-messages", "-s", w[0], "-w", w[1], "--peek", "--json", "--limit", "1000"]))
+    return any("[list %s " % n in m["text"] for m in d["messages"] or [])
+
+
+def put(group, m):
+    if sh([BIN + "/orch-group", "--host", group]).strip():
+        raise RuntimeError("ORCH %s is not on this machine" % group)
+    window(group)  # orch-mail takes silence for "off"
+    sh([BIN + "/orch-mail", group, "--subject", m["subject"], m["text"]])
+
+
+# ── the run ──
+
+class Lab:
+    route = None
+
+    def __call__(self, *cmd, stdin=""):
+        for r in ROUTES if self.route is None else (self.route,):
+            p = subprocess.run([*SSH, *r, "mrglaszki", " ".join([REMOTE, *cmd])], input=stdin, capture_output=True, text=True, timeout=40, pass_fds=HELD)
+            if p.returncode != 255:
+                self.route = r
+                break
+        if p.returncode != 0:
+            raise RuntimeError("lab: " + (p.stderr.strip()[-200:] or "exit %d" % p.returncode))
+        return json.loads(p.stdout)
+
+
+def log(msg):
+    with open(os.path.join(DIR, "log"), "a") as f:
+        f.write(time.strftime("%Y-%m-%dT%H:%M:%S ") + msg + "\n")
+
+
+def carry(m, state, there, delete, find, deliver):
+    n, path = m["id"], os.path.join(JOURNAL, m["id"])
+    if state == "sending" and find(m["group"], n):
+        state = "delivered"
+        write(path, state)
+        log("%s was there already" % n)
+    if state != "delivered":
+        if m["expires"] and time.time() > m["expires"]:
+            write(os.path.join(OUT, n + "-exp"), "voice\n\n%s\n%s" % (m["subject"], EXPIRED))
+            log("%s expired" % n)
+        else:
+            write(path, "sending")
+            deliver(m["group"], dict(m, text="[list %s %s]\n%s" % (n, there, m["text"])))
+            log("%s to %s, %.1f s" % (n, m["group"], time.time() - int(n.split("-")[0]) / 1e6))
+        write(path, "delivered")
+    delete(n)
+
+
+def run():
+    os.makedirs(JOURNAL, exist_ok=True)
+    lock = open(os.path.join(DIR, "lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return 0
+    HELD.append(lock.fileno())
+    lab, errors = Lab(), []
+    try:
+        theirs = lab("out")
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+        sys.exit("orch-courier: %s" % e)
+    known = {m["id"] for m in theirs + out()}
+    journal = {}
+    for n in os.listdir(JOURNAL):
+        if n in known:
+            with open(os.path.join(JOURNAL, n)) as f:
+                journal[n] = f.read()
+        else:
+            os.remove(os.path.join(JOURNAL, n))  # its original is gone
+    for mails, groups, there, delete, find, deliver in (
+            (lambda: theirs, ("work", "gzyms", "home"), "z laba", lambda n: lab("drop", n), has, put),
+            (out, ("voice",), "z Wintermute", drop, lambda g, n: lab("has", g, n), lambda g, m: lab("put", g, stdin=json.dumps(m)))):
+        stuck = set()  # a group whose mail did not go: the later ones wait behind it
+        for m in mails():
+            if not ID.fullmatch(m["id"]) or m["group"] not in groups:
+                errors.append("%s: not a mail for this side" % m["id"])
+            elif m["group"] not in stuck:
+                try:
+                    carry(m, journal.get(m["id"]), there, delete, find, deliver)
+                except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as e:
+                    stuck.add(m["group"])
+                    errors.append("%s: %s" % (m["id"], e))
+    for e in errors:
+        log(e.replace("\n", " "))
+        print("orch-courier: " + e, file=sys.stderr)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    a = sys.argv[1:]
+    steps = {"out": (out, 0), "drop": (drop, 1), "has": (has, 2), "put": (lambda g: put(g, json.load(sys.stdin)), 1)}
+    if not a:
+        sys.exit(run())
+    if a[0] not in steps or len(a) - 1 != steps[a[0]][1] or (a[0] in ("drop", "has") and not ID.fullmatch(a[-1])):
+        sys.exit(__doc__)
+    print(json.dumps(steps[a[0]][0](*a[1:])))

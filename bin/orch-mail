@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # Mail an orchestrator by group, not by pane id: the window is looked up at send time.
 # A pane id goes stale when the orchestrator restarts (the old window's unread mail dies with it).
-# Usage: orch-mail <group> [--subject <line>] <text>   group: work | gzyms | home | voice (bin/orch-group --all)
+# Usage: orch-mail <group> [--subject <line>] [--expires <epoch>] <text>   group: work | gzyms | home | voice (bin/orch-group --all)
 #        orch-mail --flush <group>                     run by tuios-orch --mark in the new pane:
 #                                                      deliver the mail queued while the group was off
 # The group's window has to be running; otherwise the mail waits in <state>/<group>/outbox and
 # the next orchestrator that registers (tuios-orch --mark) gets it, oldest first.
 # Mail for voice never waits: while voice is off or on a prompt, ORCH home stands in for it and gets the mail.
+# A group on the other machine (orch-group --host) → a file in <state>/courier/out, carried by bin/orch-courier on the Mac.
+# --expires: a consent is not delivered there after this time; one without it is refused.
 set -u
 og="$(dirname "$0")/orch-group"
 state="${ORCH_STATE:-$HOME/.local/state/g-orch}"
 
 if [ "${1:-}" = "--flush" ]; then
-  g="${2:-}"; [ -n "$g" ] || { sed -n 3,8p "$0" >&2; exit 2; }
+  g="${2:-}"; [ -n "$g" ] || { sed -n 3,11p "$0" >&2; exit 2; }
   : "${TUIOS_PANE_ID:?--flush runs inside the orchestrator pane}" "${TUIOS_SESSION:?}"
   for f in "$state/$g/outbox"/*; do
     [ -f "$f" ] || continue
@@ -24,23 +26,50 @@ if [ "${1:-}" = "--flush" ]; then
 fi
 
 g="${1:-}"; shift || true
-printf '%s\n' $("$og" --all) | grep -qx "$g" || { sed -n 3,8p "$0" >&2; exit 2; }
-subj=""
-[ "${1:-}" != "--subject" ] || { subj="${2:-}"; shift 2 || true; }
+printf '%s\n' $("$og" --all) | grep -qx "$g" || { sed -n 3,11p "$0" >&2; exit 2; }
+subj=""; expires=""
+while :; do
+  case "${1:-}" in
+    --subject) subj="${2:-}" ;;
+    --expires) expires="${2:-}" ;;
+    *) break ;;
+  esac
+  shift 2 || break
+done
 [ -n "${1:-}" ] || { echo "orch-mail: no text" >&2; exit 2; }
 text="$1"
 
+host=$("$og" --host "$g")
+if [ -n "$host" ]; then
+  # tuios takes 8 KiB a message and 120 characters of subject: what it would never take must not block the queue.
+  [ "$(printf '%s' "$text" | wc -c)" -le 7000 ] && [ "${#subj}" -le 120 ] || { echo "orch-mail: over 7000 bytes, or a subject over 120 characters" >&2; exit 2; }
+  case "$subj" in *": consent") [ -n "$expires" ] || { echo "orch-mail: a consent for another machine needs --expires" >&2; exit 2; } ;; esac
+  case "$expires" in *[!0-9]*) echo "orch-mail: --expires takes seconds since 1970" >&2; exit 2 ;; esac
+  box="$state/courier/out"; mkdir -p "$box"
+  n="${EPOCHREALTIME//[!0-9]/}-$RANDOM" # its number for good; sorts by time
+  printf '%s\n%s\n%s\n%s' "$g" "$expires" "${subj//$'\n'/ }" "$text" > "$box/.$n" && mv "$box/.$n" "$box/$n" || exit 1
+  # Only the Mac can open the connection, so on the lab the mail waits for its next run.
+  if [ "$host" = lab ]; then
+    "$(dirname "$0")/orch-courier" >/dev/null 2>&1
+    [ -e "$box/$n" ] && echo "ORCH $g: queued for the lab" || echo "sent to ORCH $g on the lab"
+  else
+    echo "ORCH $g: queued for Wintermute"
+  fi
+  exit 0
+fi
+
 sess=""
+standin=""; [ "$g" != voice ] || [ -n "$("$og" --host home)" ] || standin=1 # ORCH home of another machine cannot serve voice
 find_window() { # -> id and sess of the group's running window
   id=$("$og" --window "$g")
   [ -n "$id" ] || return 0
   agents=$(tuios list-agents --all --all-sessions --json)
   # A pane without admin gets no agents for --all-sessions: its own session is all it can reach.
   [ "$(printf '%s' "$agents" | jq '.agents != null')" = true ] || agents=$(tuios list-agents --all --json)
-  sess=$(printf '%s' "$agents" | jq -r --arg id "$id" --arg g "$g" '(.agents // [])[] | select(.window_id == $id) | select($g != "voice" or (.state | IN("needs_input", "errored", "limit_reached") | not)) | .session' | head -1)
+  sess=$(printf '%s' "$agents" | jq -r --arg id "$id" --arg s "$standin" '(.agents // [])[] | select(.window_id == $id) | select($s == "" or (.state | IN("needs_input", "errored", "limit_reached") | not)) | .session' | head -1)
 }
 find_window
-[ "$g" != voice ] || [ -n "$sess" ] || { g=home; find_window; }
+[ -z "$standin" ] || [ -n "$sess" ] || { g=home; standin=""; find_window; }
 if [ -n "$sess" ]; then
   args=(); [ -z "$subj" ] || args=(--subject "$subj")
   # Same session: the pane may send as itself (read,write is enough); another one has no sender (admin).

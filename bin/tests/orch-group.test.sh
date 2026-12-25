@@ -64,5 +64,7 @@ export ORCH_STATE="$TMP/state"
 [ -z "$("$SCRIPT" --pane "")" ] || fail "#19 empty pane id"
 "$SCRIPT" --register home 9999 && [ -z "$("$SCRIPT" --pane 3e02e21b-aaaa)" ] || fail "#20 re-register replaces"
 "$SCRIPT" --register nope x 2>/dev/null && fail "#21 unknown group"
+[ -z "$("$SCRIPT" --host home)" ] || fail "#23 no host file = this machine"
+echo lab > "$TMP/state/home/host"; [ "$("$SCRIPT" --host home)" = lab ] || fail "#23 host"
 "$SCRIPT" --register home "$(printf 'abc\nnot ready')" 2>/dev/null && fail "#22 a multi-line id must be refused"
 echo PASS
