@@ -1,0 +1,10 @@
+# Off until enabled by hand, see voice-inbox.service.
+[Unit]
+Description=voice-inbox tick every 30 s
+
+[Timer]
+OnCalendar=*:*:0/30
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -24,6 +24,7 @@ case "$4" in
   *) echo "900 zsh" ;;
 esac
 EOF
+printf '#!/bin/sh\necho Darwin\n' > "$HOME/bin/uname"
 chmod +x "$HOME/bin/"*
 export PATH="$HOME/bin:$PATH"
 yolo() { CLAUDE_CODE_SESSION_ID="$1" "$SCRIPT" "$2"; }
@@ -53,4 +54,9 @@ yolo s5 on >/dev/null
 REAL=pane-v yolo s6 voice >/dev/null
 [ -e "$D/s3" ] && fail "#5 the old voice session keeps nothing"
 [ -f "$D/s5" ] && [ -f "$D/s6" ] || fail "#5 others stay"
+
+# Greg's decision for the lab: ORCH voice there runs on a short list of commands, never on YOLO; its --mark goes on
+printf '#!/bin/sh\necho Linux\n' > "$HOME/bin/uname"; chmod +x "$HOME/bin/uname"
+REAL=pane-v yolo s7 voice >/dev/null || fail "#6 --mark must not die on it"
+[ -e "$D/s7" ] && fail "#6 YOLO on the lab"
 echo PASS

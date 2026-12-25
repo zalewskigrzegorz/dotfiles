@@ -54,6 +54,11 @@ raycast-extensions/spam/dist/**
 .config/streamdeck/backups
 .config/streamdeck/backups/**
 
+{{ if eq .chezmoi.os "darwin" -}}
+# systemd units are for the lab.
+.config/systemd/**
+{{ end -}}
+
 {{- $profile := "workstation" -}}
 {{- with (index . "profile") -}}
 {{- $profile = . -}}

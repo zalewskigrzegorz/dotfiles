@@ -168,4 +168,15 @@ fresh; echo '{"agents":[{"session":"v","window_id":"w-voice","state":"needs_inpu
 mail voice p1 >/dev/null; [ "$(count lab p1)" = 1 ] || fail "#m prompt"
 echo '{"agents":[]}' > "$TMP/lab/agents"; mail voice p2 >/dev/null
 [ "$(cat "$TMP"/lab/voice/outbox/* | grep -c p2) $(left lab)" = "1 0" ] || fail "#m off"
+
+# (n) a closed Mac waking for seconds: nothing goes out, nothing is lost
+fresh; labmail home night >/dev/null
+/usr/bin/python3 -B - "$HERE/../orch-courier" <<'PY' || fail "#n"
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("oc", sys.argv[1])
+oc = importlib.util.module_from_spec(importlib.util.spec_from_loader("oc", loader)); loader.exec_module(oc)
+oc.dark = lambda: True
+sys.exit(oc.run())
+PY
+[ "$(count mac night) $(left lab)" = "0 1" ] && [ ! -e "$TMP/ssh.log" ] || fail "#n carried in a dark wake"
 echo PASS

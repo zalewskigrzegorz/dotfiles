@@ -4,10 +4,11 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 ORCH_STATE="$TMP/orch" VOICE_INBOX_DIR="$TMP" WORK_SLACK_VOICE_LIST=F1 /usr/bin/python3 -B - "$HERE/../voice-inbox" <<'PY'
-import contextlib, importlib.machinery, importlib.util, io, json, os, sys
+import contextlib, importlib.machinery, importlib.util, io, json, os, sys, types
 loader = importlib.machinery.SourceFileLoader("vi", sys.argv[1])
 vi = importlib.util.module_from_spec(importlib.util.spec_from_loader("vi", loader)); loader.exec_module(vi)
 STATE = os.path.join(vi.DIR, "state.json")
+vi.MAC = True  # the lab has its own part at the end
 checks = 0
 def eq(got, want, what):
     global checks; checks += 1
@@ -43,6 +44,7 @@ def do(method, body):
     for c in body["cells"]: put(c["row_id"], [c])
 # Fake tuios: the registry (group -> window), the windows, what was typed into them, the mail, the restarts, the caller's pane.
 registry, panes, typed, mailed, restarts, me, broken = {"home": "w-home"}, {}, [], [], [], [""], set()
+host, expires = [""], []  # the machine the registry names for voice; --expires of every mail
 def pane(win, state="idle", **k):
     panes[win] = dict({"window_id": win, "session": win[2:], "state": state, "agent_state_at": clock[0] * 10**9, "unread": 0,
                        "context": {"tokens": 1000}, "agent_session_id": "s-" + win}, **k)
@@ -50,6 +52,7 @@ def run(cmd, env=None, timeout=60):
     out, code = "", 0
     if cmd[:2] == ["orch-group", "--window"]: out = registry.get(cmd[2], "")
     elif cmd[:2] == ["orch-group", "--pane"]: out = me[0]
+    elif cmd[0].endswith("/orch-group") and cmd[1:] == ["--host", "voice"]: out = host[0]
     elif cmd[:2] == ["tuios", "queue"]:
         if "queue" in broken: code = 1
         else:
@@ -57,14 +60,15 @@ def run(cmd, env=None, timeout=60):
             if "numer " in cmd[-1]: woken.append(int(cmd[-1].split()[-1]))
     elif cmd[0] == "orch-mail":
         if "mail" in broken: code = 1
-        else: mailed.append((cmd[1], cmd[3], cmd[4]))
+        else: mailed.append((cmd[1], cmd[3], cmd[-1])); expires.append(int(cmd[5]) if cmd[4] == "--expires" else 0)
     elif cmd[:3] == ["tuios-orch", "--restart", "voice"]:
         restarts.append(cmd[3:]); panes.pop(registry["voice"], None); registry["voice"] = "w-voice%d" % len(restarts)
         if "start" not in broken: pane(registry["voice"])
     else: sys.exit("unexpected command %r" % (cmd,))
     return vi.subprocess.CompletedProcess(cmd, code, out, "")
 pane("w-home")
-vi.rw.run, vi.rw.agents = run, lambda st: [dict(a) for a in panes.values()]
+daemons = []  # which tuios was asked
+vi.rw.run, vi.rw.agents = run, lambda st: daemons.append(st.get("socket")) or [dict(a) for a in panes.values()]
 vi.api, vi.dark, vi.time.time = api, lambda: asleep[0], lambda: clock[0]
 def phone(rid, **f): put(rid, [cell(k, v) for k, v in f.items()])
 def later(s=30):
@@ -218,7 +222,8 @@ eq((cli("pass", "6")[:4], mailed[-1][0], mailed[-1][1], "Zielony" in mailed[-1][
 # a consent is used up in the same step, and only a real one
 def zgoda(comment, status="zgoda"):
     n = cli("add", "--type", "zgoda", "--project", "work", "--title", "Merge", "--say", "Scalić?", "--action", "Scalę zmianę"); phone("R%d" % made[0], status=status, comment=comment); tick(); return n
-n = zgoda("Tak, teraz"); eq((cli("pass", n)[:4], mailed[-1][0], mailed[-1][1], "Scalę zmianę" in mailed[-1][2]), ("sent", "work", "[głos] %s: consent" % n, True), "a consent")
+n = zgoda("Tak, teraz"); clock[0] += 3600; eq((cli("pass", n)[:4], mailed[-1][0], mailed[-1][1], "Scalę zmianę" in mailed[-1][2]), ("sent", "work", "[głos] %s: consent" % n, True), "a consent")
+eq((expires[-1], any(expires[:-1])), (rec(int(n))["asked_at"] + vi.DAY, False), "it ends 24 h after the question, not after the yes; no other mail has an end")
 eq(cli("consent", n), "EXIT voice-inbox: NO, already used or withdrawn", "is used up")
 n = zgoda("Tak"); phone("R%d" % made[0], action="Usunę wszystko"); c = len(mailed); eq((cli("pass", n), len(mailed)), ("EXIT voice-inbox: NO, tampered", c), "a changed action goes nowhere")
 n = zgoda("Nie", "odmowa"); eq((cli("pass", n)[:4], mailed[-1][1]), ("sent", "[głos] %s: answer" % n), "a no is only an answer")
@@ -273,5 +278,65 @@ panes["w-new"]["context"] = {"tokens": vi.FULL + 1}; eq([w + " " + l.split()[0] 
 panes["w-new"]["context"] = None; eq(tick(), [("w-new", vi.START)], "the first prompt a tick later: typed right behind /clear it gets lost")
 eq(tick(), [], "once"); panes["w-new"]["context"] = {"tokens": 1000}; tick(700); panes["w-new"]["context"] = {"tokens": vi.FULL + 1}; panes["w-new"]["state"] = "working"; eq(tick(), [], "never in a turn")
 eq([w for w in ("Zadanie", "Zrób", "Wynik") if w in logged()], [], "still no Slack text in the log")
+
+# ── which machine serves the list: the Akcja of the row "Wintermute" ──
+def restart_all():
+    rows.clear(); os.path.exists(STATE) and os.remove(STATE); made[0] = 0; typed.clear(); mailed.clear(); restarts.clear(); fault[0] = None
+    registry["voice"] = "w-voice"; pane("w-voice"); me[0] = "voice"
+wire = lambda: json.dumps(rows, sort_keys=True)
+NO = "FAIL the voice list is served by lab, nothing is done here"
+
+restart_all(); phone("W", title="Wintermute", status="zrobione", details="działa"); new("E1")
+eq((tick(), val("E1", "number"), "W" in vi.List({"rows": {}}).rows), ([("w-voice", "1")], 1, False), "a row without a name: the Mac serves, the row is no case")
+eq(rows["W"]["cells"].get("Cnumber"), None, "and gets no number"); cli("pass", "1"); later(vi.DAY * 2); later(vi.DAY * 2); eq("W" in rows, True, "nor is it cleaned")
+phone("W", action="wintermute"); new("E2"); eq(tick(), [("w-voice", "2")], "its own name, in any case"); cli("pass", "2")
+phone("W", title="Zwykła"); phone("W", title="Wintermute", action="lab"); new("E3"); q = ask("--type", "pytanie"); before = wire()
+eq(q, NO, "nothing is added"); eq((tick(), tick(), wire() == before), ([], [], True), "a foreign name: no case is read, no row is written")
+eq([cli(*c) for c in (("reply", "2", "--say", "Gotowe."), ("set", "2", "--status", "zrobione"), ("consent", "2"))], [NO] * 3, "no command works")
+del panes["w-voice"]; tick(); fault[0] = ("list", "down"); tick(); eq((restarts, mailed[2:], wire() == before), ([], [], True), "the guard stands still, also while Slack is down")
+eq("served by lab" in cli(), True, "the overview says who"); pane("w-voice")
+phone("W2", title="Wintermute", action="Wintermute", status="zrobione"); eq((tick(), tick()), ([], []), "two rows that disagree: nobody"); del rows["W2"]
+phone("W", action="Wintermute"); eq((tick(), tick()), ([("w-voice", "3")], []), "the name back: the case goes, once"); cli("pass", "3")
+del rows["W"]; new("E4"); eq(tick(), [("w-voice", "4")], "no row: the Mac serves"); cli("pass", "4")
+phone("E5", title="Wintermute", details="Sprawdź baterię", status="czeka"); eq(tick(), [("w-voice", "5")], "a command that only has this title is a command")
+eq(cli("add", "--type", "zgoda", "--project", "home", "--title", "wintermute", "--say", "Tak?", "--action", "Dodam")[:4], "EXIT", "a consent with this title would name a machine")
+
+# ── on the lab ──
+restart_all(); vi.MAC = False; del registry["home"], panes["w-home"]; new("F1"); before = wire(); del panes["w-voice"]
+eq((tick(), tick(), restarts, wire() == before), ([], [], [], True), "no row: the lab does nothing")
+phone("W", title="Wintermute", status="zrobione"); eq((tick(), restarts), ([], []), "no name: nothing"); phone("W", action="Wintermute"); eq((tick(), restarts), ([], []), "the Mac's name: nothing")
+os.remove(STATE); json.dump({"rows": {}, "creating": {}, "owner": "lab", "voice": {"window": "w-voice", "started": 0, "awake": 0, "tries": 0}}, open(STATE, "w")); eq((tick(), restarts), ([], []), "a state that still says lab: the list is read before the guard moves")
+phone("W", action="lab"); busy(90); eq((len(restarts), got()), (1, [("w-voice1", "1")]), "its own name: voice is started and gets the case, once")
+cli("pass", "1"); eq(mailed[-1][0], "work", "and hands it on")
+# there is no ORCH home beside it: cases and mail wait for voice
+broken.add("start"); del panes["w-voice1"]; mailed.clear(); box = os.path.join(os.environ["ORCH_STATE"], "voice", "outbox"); open(os.path.join(box, "2"), "w").write("[głos] 1: done\nWynik")
+new("F2"); busy(3600); eq(([m[:2] for m in mailed], "You serve" in mailed[0][2], os.listdir(box)), ([("home", "[głos] ORCH voice")], False, ["2"]), "given up: home hears it, the mail stays")
+eq(got(), [], "nobody else gets the case"); broken.clear(); registry["voice"] = "w-again"; pane("w-again"); tick(); eq(rec(2)["at"], "w-again", "voice is back and gets it")
+# a state copied from the Mac names the Mac's daemon and PATH
+mac = {"socket": "/tmp/tuios-501/tuios.sock", "path": "/mac/bin"}
+os.environ.update(XDG_RUNTIME_DIR="/run/user/7", TUIOS_SOCKET="/run/user/7/tuios/tuios.sock")
+eq((vi.env(mac)["XDG_RUNTIME_DIR"], vi.env(mac)["PATH"]), ("/run/user/7", os.environ["PATH"]), "the lab talks to its own daemon")
+daemons.clear(); tick(); eq(set(daemons), {"/run/user/7/tuios/tuios.sock"}, "also when it asks who runs")
+eq([k for k in ("socket", "path") if k in json.load(open(STATE))], [], "and leaves no trace of it for the way back")
+vi.MAC = True; eq((vi.env(mac).get("XDG_RUNTIME_DIR"), vi.env(mac)["PATH"]), (None, "/mac/bin"), "the Mac as before")
+del os.environ["XDG_RUNTIME_DIR"], os.environ["TUIOS_SOCKET"]
+
+# show on the Mac while voice lives on the lab: asked there, with the courier's ssh, by Tailscale when home does not answer
+phone("W", action="Wintermute"); tick(); local, asked, dead = cli("show", "1"), [], [1]
+def ssh(cmd, **k):
+    asked.append(cmd)
+    if dead[0]: dead[0] -= 1; return vi.subprocess.CompletedProcess(cmd, 255, "", "no route")
+    n = int(cmd[-1].split()[-1]); return vi.subprocess.CompletedProcess(cmd, 0 if n == 1 else 1, local if n == 1 else "", "" if n == 1 else "voice-inbox: no case 9 here")
+vi.courier.subprocess = types.SimpleNamespace(run=ssh, SubprocessError=vi.subprocess.SubprocessError)
+eq((cli("show", "1") == local, asked), (True, []), "voice is here: no ssh"); host[0] = "lab"
+eq(cli("show", "1"), local, "the same text from the lab"); eq([a[:len(vi.courier.SSH)] == vi.courier.SSH for a in asked], [True, True], "no forwarded keys")
+eq((asked[1][-1], "HostName=100.95.94.121" in asked[0], "HostName=100.95.94.121" in asked[1]), ("Code/dotfiles/bin/voice-inbox show 1", False, True), "home first, then Tailscale")
+eq(cli("show", "9"), "FAIL lab: voice-inbox: no case 9 here", "its refusal comes through"); dead[0] = 2; eq(cli("show", "1"), "FAIL lab: no route", "no lab: an error, never an old local copy")
+
+# the lid: only a Mac can say it wakes for a moment
+state = ["Capabilities are: CPU Network"]
+vi.courier.subprocess = types.SimpleNamespace(run=lambda cmd, **k: vi.subprocess.CompletedProcess(cmd, 0, state[0], ""), DEVNULL=-3)
+real, sys.platform = sys.platform, "darwin"; eq(vi.courier.dark(), True, "a dark wake"); state[0] += " Graphics"; eq(vi.courier.dark(), False, "awake")
+state[0] = ""; eq(vi.courier.dark(), False, "no answer is no dark wake"); vi.courier.subprocess = None; sys.platform = "linux"; eq(vi.courier.dark(), False, "Linux is not asked"); sys.platform = real
 print("ok, %d checks" % checks)
 PY

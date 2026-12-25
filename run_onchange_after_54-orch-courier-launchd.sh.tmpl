@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# com.greg.orch-courier: every 30 s bin/orch-courier carries the mail between the orchestrators here and ORCH voice on the lab.
+# Mac-only, and only while the registry says voice lives there (<state>/voice/host = lab): without that file this stage
+# loads nothing, and takes the job away again once voice is back. The line below re-runs it when the file changes.
+#
+{{ $host := joinPath .chezmoi.homeDir ".local/state/g-orch/voice/host" -}}
+{{ $lab := false -}}
+{{ if and (eq .chezmoi.os "darwin") (stat $host) }}{{ $lab = eq (trim (include $host)) "lab" }}{{ end -}}
+# ORCH voice on the lab: {{ $lab }}
+set -euo pipefail
+
+{{ if eq .chezmoi.os "darwin" -}}
+plist_file="$HOME/Library/LaunchAgents/com.greg.orch-courier.plist"
+{{ if $lab -}}
+mkdir -p "$(dirname "$plist_file")"
+# env -u: launchd's XDG_RUNTIME_DIR leads to another tuios daemon than the one Greg's windows live in.
+cat > "$plist_file" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.greg.orch-courier</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/env</string>
+    <string>-u</string>
+    <string>XDG_RUNTIME_DIR</string>
+    <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin/orch-courier</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>/tmp/com.greg.orch-courier.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/com.greg.orch-courier.err</string>
+</dict>
+</plist>
+PLIST
+
+launchctl bootout "gui/$(id -u)/com.greg.orch-courier" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$plist_file"
+echo "[ok] com.greg.orch-courier loaded (orch-courier every 30 s)"
+{{ else -}}
+[ -e "$plist_file" ] || exit 0
+launchctl bootout "gui/$(id -u)/com.greg.orch-courier" 2>/dev/null || true
+rm -f "$plist_file"
+echo "[ok] com.greg.orch-courier removed (ORCH voice is on this Mac)"
+{{ end -}}
+{{ else -}}
+exit 0
+{{ end -}}

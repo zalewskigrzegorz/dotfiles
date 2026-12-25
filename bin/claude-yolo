@@ -34,6 +34,8 @@ case "${1:-status}" in
     echo "   Every tool call auto-approves, incl. absolute denies. 'claude-yolo off' to restore."
     ;;
   voice)
+    # Greg's decision for the lab (2026-12-25): a short list of allowed commands there, no YOLO.
+    [ "$(uname)" = Darwin ] || { echo "claude-yolo: ORCH voice on the lab has no YOLO, guards stay on"; exit 0; }
     # Which pane this is comes from tuios, which knows it by the pid: TUIOS_PANE_ID, ORCH_GROUP, ORCH_STATE and a
     # window name can be set by anyone, so none of them counts here.
     pane=$(tuios pane-grants --json 2>/dev/null | jq -r 'select(.via == "pid") | .window // empty' 2>/dev/null)

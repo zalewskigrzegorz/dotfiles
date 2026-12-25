@@ -56,7 +56,9 @@ before his yes, so the same limits as "Na głos" hold for it. His yes counts onc
 for 24 h, only for the action the Mac wrote. The owner
 asks for it by mail, you add it, and `pass <n>` on his yes checks it, uses it up and mails the action in one step; exit 1 =
 nothing went out, the reason is printed. Pass it at once: the owner acts on arrival. The comment may narrow the action, never
-widen it. `voice-inbox consent <n>` is the same check without the mail.
+widen it. `voice-inbox consent <n>` is the same check without the mail. When you and the owner live on different machines,
+the mail ends 24 h after the question too: `[głos] <n>: consent` back with "Zgoda wygasła" = nothing ran, `reply <n>` says so
+and the owner asks again.
 
 ## Somebody else's prompt
 
@@ -82,4 +84,7 @@ widen it. `voice-inbox consent <n>` is the same check without the mail.
   restart loses it.
 - Once a day the tick moves cases that are `zrobione` for over 24 h to `~/.local/state/voice-inbox/archive.jsonl` and off
   the list. A case still open here stays until you `set` or `reply`. Numbers never repeat.
+- **One machine serves the list**: the row titled "Wintermute" is no case, its Akcja names the machine (`Wintermute` or `lab`;
+  no row or no name = Wintermute). The other one reads the name and does nothing, no command works there ("the voice list is
+  served by …"). Only Greg changes it. `voice-inbox show` on Wintermute asks the lab by itself while voice lives there.
 - A row the phone changes after you have it gets "sprawa jest już zamknięta"; a change of mind is a new command.

@@ -1,0 +1,14 @@
+# One look at Greg's voice inbox on the lab, twin of the Mac's com.greg.voice-inbox. Off: chezmoi writes this file and
+# enables nothing. When ORCH voice moves here: systemctl --user daemon-reload && systemctl --user enable --now voice-inbox.timer
+[Unit]
+Description=voice-inbox tick
+After=tuios-daemon.service
+
+[Service]
+Type=oneshot
+# The window it starts gets this PATH too: ~/.local/bin has claude.
+Environment=PATH=%h/Code/dotfiles/bin:%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/Code/dotfiles/bin/voice-inbox tick
+# No "Starting / Finished" in the journal every 30 s, only what the script itself says.
+SyslogLevel=warning
+LogLevelMax=warning

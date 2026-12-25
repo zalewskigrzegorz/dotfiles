@@ -96,12 +96,23 @@ def put(group, m):
 
 # ── the run ──
 
+def dark():
+    """A closed or sleeping Mac wakes for ~10 s without graphics (DarkWake); a locked open one keeps them."""
+    if sys.platform != "darwin":
+        return False
+    out = subprocess.run(["/usr/bin/pmset", "-g", "systemstate"], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL).stdout
+    return "Capabilities" in out and "Graphics" not in out
+
+
 class Lab:
     route = None
 
+    def __init__(self, script=REMOTE):
+        self.script = script
+
     def __call__(self, *cmd, stdin=""):
         for r in ROUTES if self.route is None else (self.route,):
-            p = subprocess.run([*SSH, *r, "mrglaszki", " ".join([REMOTE, *cmd])], input=stdin, capture_output=True, text=True, timeout=40, pass_fds=HELD)
+            p = subprocess.run([*SSH, *r, "mrglaszki", " ".join([self.script, *cmd])], input=stdin, capture_output=True, text=True, timeout=40, pass_fds=HELD)
             if p.returncode != 255:
                 self.route = r
                 break
@@ -135,6 +146,8 @@ def carry(m, state, there, delete, find, deliver):
 
 def run():
     os.makedirs(JOURNAL, exist_ok=True)
+    if dark():
+        return 0  # an agent woken now would be cut off in its turn
     lock = open(os.path.join(DIR, "lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
