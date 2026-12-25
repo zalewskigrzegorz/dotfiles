@@ -6,7 +6,8 @@
 #   push-on-start   SessionStart           — push any commits ahead of upstream
 #   push-on-stop    Stop                   — squash-commit staged + push w/ rebase fallback
 #
-# Always exits 0 — failures only log, never block follow-up tools.
+# Always exits 0 — failures never block follow-up tools; a blocked commit also
+# shows as a systemMessage, everything else only logs.
 
 set -uo pipefail
 
@@ -56,6 +57,7 @@ push_on_start() {
 
 push_on_stop() {
   repo_ok || exit 0
+  local blocked=""
   {
     echo "---"
     echo "[$(date -Iseconds)] autopush-on-stop triggered"
@@ -71,7 +73,8 @@ push_on_stop() {
     local changed ts
     changed=$(git diff --cached --name-only | head -5 | tr '\n' ' ')
     ts=$(date -Iseconds)
-    git commit -m "auto: AI turn @ $ts" -m "Changed: $changed" 2>&1 || true
+    git commit -m "auto: AI turn @ $ts" -m "Changed: $changed" 2>&1 \
+      || blocked=$(git diff --cached --name-only | wc -l | tr -d ' ')
 
     if ! git push origin master 2>&1; then
       echo "[$(date -Iseconds)] push failed, attempting pull --rebase --autostash"
@@ -82,6 +85,8 @@ push_on_stop() {
       fi
     fi
   } >>"$LOG" 2>&1
+  # A blocked commit (usually gitleaks) once went unseen for five weeks.
+  [ -z "$blocked" ] || printf '{"systemMessage":"bazgroly: commit zablokowany, %s plików bez kopii na GitHubie. Zwykle gitleaks, szczegóły: %s"}\n' "$blocked" "$LOG"
 }
 
 case "${1:-}" in
