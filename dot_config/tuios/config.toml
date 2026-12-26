@@ -90,7 +90,3 @@ effect = "random"
 [motion]
 workspace = "slide"
 layout = "on"
-
-[hosts.bebok]
-addr = "bebok"
-command = "C:/Users/maksi/tuios/tuios.exe"
