@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# The git of the second agent on the lab (bin/lab-agent): only its own branches lab/<topic>, in ~/Code/home-lab.
+# Usage: lab-git start <topic>      branch lab/<topic> from a fresh main (an existing one: back to it)
+#        lab-git status | diff | log
+#        lab-git commit <message>   everything changed, except secrets and CI
+#        lab-git push               that branch, never forced, never another
+# No option of git gets through: diff --no-index reads any file, --output writes one. No hooks: they are code of the repo.
+set -u
+usage() { sed -n 3,6p "$0" >&2; exit 2; }
+die() { echo "lab-git: $*" >&2; exit 1; }
+export GIT_PAGER=cat GIT_TERMINAL_PROMPT=0
+g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false "$@"; }
+cd "$HOME/Code/home-lab" 2>/dev/null && [ "$(g rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ] || die "nie ma kopii repo ~/Code/home-lab"
+cmd="${1:-}"; [ $# = 0 ] || shift
+branch=$(g branch --show-current)
+mine() { [[ "$branch" =~ ^lab/[a-z0-9][a-z0-9-]*$ ]] || die "tylko na gałęzi lab/<temat>, teraz: ${branch:-żadna}. Najpierw lab-git start <temat>"; }
+
+case "$cmd:$#" in
+  start:1)
+    [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "temat: małe litery, cyfry i myślniki"
+    [ -z "$(g status --porcelain)" ] || die "są niezapisane zmiany, najpierw lab-git commit"
+    if g show-ref -q --verify "refs/heads/lab/$1"; then g switch -q "lab/$1"
+    else g fetch -q origin main && g switch -q --no-track -c "lab/$1" origin/main; fi || die "nie udało się"
+    echo "gałąź lab/$1" ;;
+  status:0) g status --short --branch ;;
+  diff:0) g diff --no-ext-diff --no-textconv HEAD ;;
+  log:0) g log --oneline -20 ;;
+  commit:1)
+    mine; [ -n "$1" ] || usage
+    g add -A || exit 1
+    bad=$(g diff --cached --name-only | grep -iE '(^|/)(\.env(\..*)?|[^/]*secrets?(\.[^/]*)?|[^/]*\.(pem|key|p12|pfx))(/|$)|^\.github/')
+    [ -z "$bad" ] || { g reset -q; die "tego nie zapisuję: $bad"; }
+    g commit -q -m "$1" && g log --oneline -1 ;;
+  push:0) mine; g push -q origin "refs/heads/$branch:refs/heads/$branch" && echo "wypchnięte: $branch" ;;
+  *) usage ;;
+esac

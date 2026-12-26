@@ -1,0 +1,34 @@
+{
+  "disableClaudeAiConnectors": true,
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "Bash(docker ps)",
+      "Bash(docker ps -a)",
+      "Bash(docker logs *)",
+      "Bash(lab-git status)",
+      "Bash(lab-git diff)",
+      "Bash(lab-git log)",
+      "Bash(lab-git start *)",
+      "Bash(lab-git commit *)",
+      "Bash(lab-git push)",
+      "Bash(lab-agent done *)",
+      "Edit(~/Code/home-lab/**)",
+      "Write(~/Code/home-lab/**)"
+    ],
+    "deny": [
+      "Agent",
+      "mcp__*",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*secret*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(~/.local/state/**)",
+      "Read(~/.ssh/**)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)",
+      "Edit(**/.git/**)"
+    ]
+  }
+}

@@ -24,4 +24,10 @@ fi
 if [ -d "$HOME/.local/bin" ]; then
     PATH="$HOME/.local/bin:$PATH"
 fi
+{{ if ne .chezmoi.os "darwin" -}}
+# claude typed by hand takes the second of the two places on the lab. Off until this link exists (bin/claude-slot).
+if [ -L "$HOME/.local/share/claude-slot/bin/claude" ]; then
+    PATH="$HOME/.local/share/claude-slot/bin:$PATH"
+fi
+{{ end -}}
 export PATH

@@ -1,0 +1,180 @@
+#!/usr/bin/python3 -I
+"""Claude on the lab: at most ORCH voice and one more, each with a short list of what it may do.
+
+  claude-slot voice             ORCH voice (the preset orch-voice of the lab starts it)
+  claude-slot agent <order>     the second agent (bin/lab-agent starts it)
+  claude-slot free <role>       exit 0 when that place is free
+  claude-slot gate <role>       PreToolUse hook of both: exit 2 = denied
+  claude …                      this script under the name claude: a claude typed by hand takes the second place, nothing
+                                else about it changes. Off until the link exists on the lab (step 9 of the lab plan):
+                                mkdir -p ~/.local/share/claude-slot/bin; ln -s ~/Code/dotfiles/bin/claude-slot ~/.local/share/claude-slot/bin/claude
+
+A place is a flock on ~/.local/state/claude-slot/<role>.lock, held by the claude process itself: it goes with the process,
+kill -9 included. It guards against a mistake, not against somebody who calls ~/.local/bin/claude by its path.
+
+What the two may do is in claude-slots/<role>.json. Nothing of the normal settings is loaded (--restricted: no user, project
+or local settings, so none of their hooks, plugins, MCP servers and allow rules). dontAsk alone is not enough: Claude Code runs
+its built-in read-only commands (cat, ls, env …) without asking, so the gate checks every call against the same list.
+"""
+import fcntl
+import json
+import os
+import re
+import shlex
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+CLAUDE = os.path.join(HOME, ".local/bin/claude")
+STATE = os.path.join(HOME, ".local/state/claude-slot")
+PROBE_S = 3  # "free" holds the place for a moment, a start in that moment is not a third claude
+ROLES = {  # folder, tools, seconds to wait for the place: a restarted voice starts while the old one is still dying
+    "voice": (os.path.join(STATE, "voice"), "Bash", 20, ("--model", "sonnet", "--effort", "medium")),
+    "agent": (os.path.join(HOME, "Code/home-lab"), "Bash,Read,Edit,Write,Grep,Glob", PROBE_S, ("--model", "opus", "--effort", "high")),
+}
+NO_SESSION = ("--version", "-v", "--help", "-h", "mcp", "plugin", "plugins", "doctor", "update", "upgrade", "install", "auth", "setup-token")
+# The guards of the normal settings that still make sense here, from this checkout.
+GUARDS = {"Bash": ("block-dangerous-commands", "block-credential-files"), "Read|Grep": ("block-credential-files",),
+          "Edit|Write": ("protect-files", "scan-secrets", "scan-private-identifiers")}
+STATE_EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionDenied",
+                "Notification", "Stop", "StopFailure", "SessionEnd")  # tuios learns the state of the window from them
+KEEP = re.compile(r"(HOME|USER|LOGNAME|SHELL|LANG|LC_\w+|TERM|TERM_PROGRAM|COLORTERM|TZ|TMPDIR|XDG_RUNTIME_DIR|TUIOS_\w+)")
+# One command, its words plain or quoted. Whatever a shell would act on ($ ` ; & | < > ( ) { } * ? ~ # \ newline) is out unless quoted.
+WORD = r"""(?:[A-Za-z0-9_@%+=:,./-]|'[^']*'|"[^"\\$`]*"|\\')+"""
+HIDDEN = re.compile(r"(^|/)(\.env(\.[^/]*)?|\.git|[^/]*secrets?(\.[^/]*)?|[^/]*\.(pem|key|p12|pfx)|id_[a-z0-9]+|\.netrc|\.npmrc)(/|$)", re.I)  # secrets, and .git: its config and hooks run code
+
+
+def take(role, wait=0):
+    """The lock, or nothing when another process holds it."""
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
+    fd = os.open(os.path.join(STATE, role + ".lock"), os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    end = time.time() + wait
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except BlockingIOError:
+            if time.time() >= end:
+                os.close(fd)
+                return None
+            time.sleep(0.2)
+
+
+def rules(role):
+    with open(os.path.join(ROOT, "claude-slots", role + ".json")) as f:
+        return json.load(f)
+
+
+# ── the gate ──
+
+def command_ok(cmd, allow):
+    own = [r[5:-1] for r in allow if r.startswith("Bash(")]
+    if cmd in [r for r in own if "$" in r]:
+        return True  # a fixed text, compared as a whole
+    if not re.fullmatch(WORD + "(?: +" + WORD + ")*", cmd):
+        return False
+    argv = shlex.split(cmd)
+    if argv[0] == "voice-inbox" and any(a.startswith("--d") for a in argv):
+        return False  # --details-file puts any file of the home on the Slack list; argparse takes every short form of it
+    for r in own:
+        want = shlex.split(r)
+        if argv == want or (want[-1] == "*" and argv[:len(want) - 1] == want[:-1] and len(argv) >= len(want)):
+            return True
+    return False
+
+
+def path_ok(path, repo):
+    full = os.path.realpath(os.path.join(repo, path))
+    return not path.startswith("~") and (full + "/").startswith(repo + "/") and not HIDDEN.search(full[len(repo):]) and not HIDDEN.search("/" + path)
+
+
+def allowed(role, tool, given):
+    folder, tools = ROLES[role][:2]
+    if tool not in tools.split(","):
+        return False
+    if tool == "Bash":
+        return command_ok(given["command"], rules(role)["permissions"]["allow"])
+    repo = os.path.realpath(folder)
+    if tool in ("Read", "Edit", "Write"):
+        return path_ok(given["file_path"], repo)
+    globs = [given[k] for k in ("glob", "pattern") if given.get(k) and (k == "glob" or tool == "Glob")]
+    return path_ok(given.get("path") or repo, repo) and not any(g.startswith(("/", "~")) or ".." in g or HIDDEN.search("/" + g) for g in globs)
+
+
+def gate(role):
+    try:
+        call = json.load(sys.stdin)
+        if allowed(role, call["tool_name"], call["tool_input"]):
+            return 0
+        why = "not on the list of this agent. Do not try another form of it: say in your result what was refused."
+    except Exception as e:  # any other exit code would let the call through
+        why = "the gate could not read this call (%s)" % type(e).__name__
+    print("claude-slot: denied, " + why, file=sys.stderr)
+    return 2
+
+
+# ── the start ──
+
+def settings(role):
+    s = rules(role)
+    hook = lambda cmd, timeout=10: {"type": "command", "command": cmd, "timeout": timeout}
+    s["hooks"] = {e: [{"hooks": [hook("tuios agent-hook claude-code --integration 3", 5)]}] for e in STATE_EVENTS}
+    s["hooks"]["PreToolUse"] += [{"hooks": [hook("%s gate %s" % (shlex.quote(os.path.join(ROOT, "bin/claude-slot")), role))]}]
+    for tools, names in GUARDS.items():
+        s["hooks"]["PreToolUse"] += [{"matcher": tools, "hooks": [
+            hook("bash " + shlex.quote("%s/dot_claude/hooks/pre-tool-use/executable_%s.sh" % (ROOT, n))) for n in names]}]
+    return s
+
+
+def text(role):
+    """What it is told. Voice gets the rules it has on the Mac too: it cannot open them here."""
+    def read(path):
+        with open(os.path.join(ROOT, path)) as f:
+            return f.read()
+    out = read("claude-slots/%s.md" % role)
+    if role == "voice":
+        out += "\n" + re.search(r"^## Voice inbox.*?(?=^## )", read("agent-skills/g-orch/SKILL.md"), re.M | re.S).group()
+        out += "\n" + read("agent-skills/g-orch/references/voice-inbox.md")
+    return out
+
+
+def start(role, order):
+    folder, tools, wait, model = ROLES[role]
+    if role == "voice":
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+    elif not os.path.isdir(folder):
+        sys.exit("claude-slot: nie ma kopii repo %s (home-lab)" % folder)
+    env = {k: v for k, v in os.environ.items() if KEEP.fullmatch(k)}  # the daemon's environment has the 1Password token
+    env.update(PATH=":".join([os.path.join(ROOT, "bin"), os.path.join(HOME, ".local/bin"), "/home/linuxbrew/.linuxbrew/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]),
+               ENABLE_CLAUDEAI_MCP_SERVERS="false", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
+               BASH_DEFAULT_TIMEOUT_MS="45000", BASH_MAX_TIMEOUT_MS="45000")
+    args = ["--restricted", "--strict-mcp-config", "--no-chrome", "--permission-mode", "dontAsk", "--tools", tools, *model,
+            "--settings", json.dumps(settings(role)), "--append-system-prompt", text(role), *(["--", " ".join(order)] if order else [])]
+    os.chdir(folder)
+    return role, wait, env, args
+
+
+def main():
+    if os.path.basename(sys.argv[0]) == "claude":
+        role, wait, env, args = "agent", PROBE_S, dict(os.environ), sys.argv[1:]
+        if args and args[0] in NO_SESSION:
+            os.execve(CLAUDE, [CLAUDE, *args], env)
+    else:
+        cmd, *rest = sys.argv[1:] or [""]
+        if cmd == "gate" and len(rest) == 1:
+            return gate(rest[0])
+        if cmd == "free" and len(rest) == 1 and rest[0] in ROLES:
+            return 0 if take(rest[0]) is not None else 1
+        if cmd not in ROLES or (cmd == "voice" and rest):
+            sys.exit(__doc__)
+        role, wait, env, args = start(cmd, rest)
+    fd = take(role, wait)
+    if fd is None:
+        sys.exit("claude-slot: zajęte, miejsce „%s” ma już inny claude. Na labie działają najwyżej dwa." % ("voice" if role == "voice" else "drugi agent"))
+    os.set_inheritable(fd, True)
+    os.execve(CLAUDE, [CLAUDE, *args], env)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

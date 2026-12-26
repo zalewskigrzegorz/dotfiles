@@ -13,6 +13,14 @@ paths:
 - Login shell is `bash`: run `nu` after login, or `chsh -s $(which nu)` after adding nu to `/etc/shells`.
 - **Update:** `chezmoi update` from bash (git pull in `~/.local/share/chezmoi` + apply). `~/Code/dotfiles` there is NOT a git checkout.
 
+## Two places for claude, off until ORCH voice lives there
+
+- **`bin/claude-slot`** starts claude in one of two places (flock held by claude itself, free after `kill -9`): `voice` and `agent`; a third one gets "zajęte". Both run with `--restricted` + `dontAsk`: the lab's own settings, CLAUDE.md, hooks, plugins and MCP stay out.
+- **The list is `claude-slots/<role>.json`, checked twice**: by Claude Code and by `claude-slot gate` (a PreToolUse hook, exit 2). The gate is not optional: in `dontAsk` Claude Code still runs `cat`, `hostname`, `a; b` and `a | b` of read-only commands by itself (probed on 2.1.319). A new command goes into the JSON and into `bin/tests/claude-slot.test.sh`.
+- **`bin/lab-agent`**: voice writes an order, `lab-agent.timer` starts and closes the agent. **`bin/lab-git`** is its only git: branches `lab/<topic>`, never `main`.
+- **A test never starts these with the real `HOME`**: tuios windows take the environment of the daemon, not of the caller. A scratch daemon started without its own `HOME` opened a real claude in the real home-lab checkout (2026-12-25).
+- Switched on by hand, in this order: the link from the head of `bin/claude-slot`, `systemctl --user enable --now lab-agent.timer`, `tuios-orch --restart voice --unattended`.
+
 ## `run_*` scripts on the lab
 
 The lab's `rsync` and other brew tools sit in `/home/linuxbrew/.linuxbrew/bin`, missing from a non-interactive PATH (stage 28 failed while 30 and 33 worked, fixed in `521ce06`).

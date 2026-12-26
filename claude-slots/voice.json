@@ -1,0 +1,25 @@
+{
+  "disableClaudeAiConnectors": true,
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "Bash(voice-inbox)",
+      "Bash(voice-inbox show *)",
+      "Bash(voice-inbox pass *)",
+      "Bash(voice-inbox reply *)",
+      "Bash(voice-inbox set *)",
+      "Bash(voice-inbox add *)",
+      "Bash(voice-inbox consent *)",
+      "Bash(orch-mail home *)",
+      "Bash(orch-mail work *)",
+      "Bash(orch-mail gzyms *)",
+      "Bash(tuios read-agent-messages -w \"$TUIOS_PANE_ID\" --unread)",
+      "Bash(lab-agent)",
+      "Bash(lab-agent order *)"
+    ],
+    "deny": [
+      "Agent",
+      "mcp__*"
+    ]
+  }
+}

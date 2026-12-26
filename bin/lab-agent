@@ -1,0 +1,178 @@
+#!/usr/bin/python3 -I
+"""The second agent on the lab: ORCH voice orders it, a timer starts it, never more than one.
+
+  lab-agent                    what it does now, what waits
+  lab-agent order <n> <text>   ORCH voice: an order for voice case <n>. Only a file, nothing starts here
+  lab-agent done <n> <text>    the agent: its result for that case, last thing it does
+  lab-agent tick               systemd (lab-agent.timer) every 30 s: results to ORCH voice, closes an agent that handed in, died or
+                               was silent for 30 minutes, starts the next order when the place is free (claude-slot free agent)
+
+ORCH voice has no admin in tuios, so it cannot start a window itself. The agent runs in its own session lab-agent with no rights
+in tuios at all. All of it is in ~/.local/state/lab-agent/{orders/,results/,current.json,log}; the log has numbers, no text.
+"""
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import time
+
+BIN = os.environ.get("LAB_AGENT_TOOLS") or os.path.dirname(os.path.realpath(__file__))  # for the tests
+SLOT = os.path.join(os.path.dirname(os.path.realpath(__file__)), "claude-slot")
+DIR = os.path.expanduser("~/.local/state/lab-agent")
+CURRENT, TICKED = os.path.join(DIR, "current.json"), os.path.join(DIR, "ticked")
+SESSION = "lab-agent"
+SILENT_S = 30 * 60
+BOOT_S = 180  # a new window needs that long to show up
+PROMPT = """Zlecenie od ORCH voice, sprawa {n}. Opis:
+
+{text}
+
+Na koniec oddaj wynik: lab-agent done {n} '<wynik>'"""
+
+
+def box(name):
+    path = os.path.join(DIR, name)
+    return [os.path.join(path, f) for f in sorted(os.listdir(path)) if not f.startswith(".")] if os.path.isdir(path) else []
+
+
+def read(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = os.path.join(os.path.dirname(path), "." + os.path.basename(path))
+    with open(tmp, "w") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def current():
+    return read(CURRENT) if os.path.exists(CURRENT) else None
+
+
+def log(msg):
+    with open(os.path.join(DIR, "log"), "a") as f:
+        f.write(time.strftime("%Y-%m-%dT%H:%M:%S ") + msg + "\n")
+
+
+def sh(*cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=40, stdin=subprocess.DEVNULL)
+    if r.returncode != 0:
+        raise RuntimeError("%s: %s" % (os.path.basename(cmd[0]), (r.stderr or r.stdout).strip()[-200:] or "exit %d" % r.returncode))
+    return r.stdout
+
+
+def free():
+    return subprocess.run([SLOT, "free", "agent"], stdin=subprocess.DEVNULL).returncode == 0
+
+
+def mail(n, what, text):
+    sh(os.path.join(BIN, "orch-mail"), "voice", "--subject", "[głos] %d: %s" % (n, what), text)
+
+
+# ── the two agents ──
+
+def put(name, n, text):
+    if not n.isdigit() or not text.strip() or len(text.encode()) > 6500:
+        sys.exit("lab-agent: numer sprawy i tekst, najwyżej 6500 bajtów")
+    write(os.path.join(DIR, name, "%d" % time.time_ns()), {"n": int(n), "text": text})
+
+
+def order(n, text):
+    # Without the timer the order would lie there and nobody would know.
+    if not os.path.exists(TICKED) or time.time() - os.path.getmtime(TICKED) > 120:
+        sys.exit("lab-agent: drugi agent jest wyłączony (lab-agent.timer nie działa)")
+    cur = current()
+    if n in [str(o["n"]) for o in map(read, box("orders"))] + ([str(cur["n"])] if cur else []):
+        sys.exit("lab-agent: sprawa %s jest już zlecona" % n)
+    put("orders", n, text)
+    print("zlecone, ruszy w ciągu 30 sekund" if not cur and free() else "w kolejce: drugie miejsce jest zajęte")
+
+
+def done(n, text):
+    cur = current()
+    if not cur or str(cur["n"]) != n:
+        sys.exit("lab-agent: to nie jest sprawa tego agenta (jego: %s)" % (cur["n"] if cur else "żadna"))
+    put("results", n, text)
+    print("oddane, na tym koniec pracy")
+
+
+def ls():
+    cur = current()
+    print("teraz: %s" % ("sprawa %d od %s" % (cur["n"], time.strftime("%H:%M", time.localtime(cur["started"]))) if cur else "nic"))
+    for o in map(read, box("orders")):
+        print("czeka: sprawa %d" % o["n"])
+
+
+# ── the tick ──
+
+def tick():
+    os.makedirs(DIR, exist_ok=True)
+    lock = open(os.path.join(DIR, "lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return
+    with open(TICKED, "w"):
+        pass
+    cur = current()
+    for path in box("results"):
+        r = read(path)
+        mail(r["n"], "wynik agenta na labie", r["text"])
+        if cur and cur["n"] == r["n"]:
+            cur["done"] = True
+            write(CURRENT, cur)
+        os.remove(path)
+        log("%d result handed to ORCH voice" % r["n"])
+    if not cur and not box("orders"):
+        return
+    agents = json.loads(sh("tuios", "list-agents", "--all", "--all-sessions", "--json")).get("agents")
+    if agents is None:
+        raise RuntimeError("tuios gave no agent list")
+    windows = [a for a in agents if a["session"] == SESSION]
+    now = time.time()
+    if cur:
+        heard = max([cur["started"]] + [max(a["agent_state_at"], a["last_heard_at"]) / 1e9 for a in windows])
+        if cur.get("done") and all(a["state"] != "working" for a in windows):
+            why = ""
+        elif now - cur["started"] > BOOT_S and free():
+            why = "Agent na labie skończył się bez wyniku."
+        elif now - heard > SILENT_S:
+            why = "Agent na labie milczał 30 minut, został zamknięty."
+        else:
+            return
+        for a in windows:
+            sh("tuios", "close-window", "-s", SESSION, a["window_id"])
+        if why and not cur.get("done"):
+            mail(cur["n"], "agent na labie bez wyniku", why + " Gałąź lab/…, jeśli powstała, została w kopii repo na labie.")
+        os.remove(CURRENT)
+        log("%d closed%s" % (cur["n"], ", " + why if why else ""))
+        return  # the next one starts in the next run, once the old process is surely gone
+    if not free():
+        return
+    path = box("orders")[0]
+    o = read(path)
+    write(CURRENT, dict(o, started=now))
+    os.remove(path)
+    log("%d starts" % o["n"])
+    sh("tuios", "start-agent", SLOT + " agent", "-s", SESSION, "--name", "LAB %d" % o["n"], "--grants", "none", "--no-wait", "--print-id",
+       "--cwd", os.path.expanduser("~/Code/home-lab"), "--", PROMPT.format(**o))
+
+
+def main():
+    os.umask(0o077)
+    cmd, *a = sys.argv[1:] or ["ls"]
+    steps = {"ls": (ls, 0), "order": (order, 2), "done": (done, 2), "tick": (tick, 0)}
+    if cmd not in steps or len(a) != steps[cmd][1]:
+        sys.exit(__doc__)
+    try:
+        steps[cmd][0](*a)
+    except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+        sys.exit("lab-agent: %s" % e)
+
+
+if __name__ == "__main__":
+    main()

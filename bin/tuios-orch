@@ -68,10 +68,13 @@ rows() {
 }
 
 start() { # group -> starts its orchestrator from the preset, registers and prints the window id
-  local g=$1 s cwd out id first=()
+  local g=$1 s cwd out id lab="" first=()
   [ -z "$("$og" --host "$g")" ] || { echo "$("$og" --name "$g") działa na labie, tu go nie uruchamiam" >&2; return 1; }
-  # Nobody types into ORCH voice, so it gets its first turn here.
-  [ "$g" != voice ] || first=(--prompt "Load the g-orch skill, run its section 0, then the voice section. Then end the turn.")
+  # Nobody types into ORCH voice, so it gets its first turn here. On the lab it has neither skills nor --mark (bin/claude-slot).
+  if [ "$g" = voice ]; then
+    [ "$(uname)" = Darwin ] && first=(--prompt "Load the g-orch skill, run its section 0, then the voice section. Then end the turn.") ||
+      { lab=1; first=(--prompt "Sprawdź voice-inbox i swoją pocztę, załatw to, co czeka, i zakończ turę."); }
+  fi
   IFS=$'\t' read -r s cwd <<<"$("$og" --home "$g")"
   echo "Startuję $("$og" --name "$g")…" >&2
   # --no-wait: a question of its own (folder trust) shows in its pane, the popup never blocks on it.
@@ -79,6 +82,7 @@ start() { # group -> starts its orchestrator from the preset, registers and prin
   id=$(printf '%s\n' "$out" | head -1)
   [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || { printf 'Nie wystartował orch-%s:\n%s\n' "$g" "$out" >&2; return 1; }
   "$og" --register "$g" "$id"
+  [ -z "$lab" ] || TUIOS_PANE_ID=$id TUIOS_SESSION=$s "$(dirname "$0")/orch-mail" --flush voice
   printf '%s\t%s\n' "$s" "$id"
 }
 

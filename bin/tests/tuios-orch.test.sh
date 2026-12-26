@@ -22,6 +22,7 @@ case "$1" in
 esac
 EOF
 chmod +x "$TMP/bin/tuios"
+printf '#!/bin/sh\necho "${UNAME:-Darwin}"\n' > "$TMP/bin/uname"; chmod +x "$TMP/bin/uname" # the Mac, unless a test says so
 for c in os-title claude-yolo; do printf '#!/bin/sh\necho "%s $*" >> "$LOG"\n' "$c" > "$TMP/bin/$c"; chmod +x "$TMP/bin/$c"; done
 export PATH="$TMP/bin:$PATH"
 og="$HERE/../orch-group"
@@ -165,5 +166,16 @@ echo lab > "$ORCH_STATE/voice/host"
 out=$(TUIOS_SESSION=bazgroly "$SCRIPT" --list); printf '%s\n' "$out" | grep -qx "voice	na labie	" || fail "#l list: $out"
 : > "$LOG"; "$SCRIPT" --restart voice --unattended 2>/dev/null && fail "#l a second voice"
 grep -qE "start-agent|close-window" "$LOG" && fail "#l started: $(cat "$LOG")"
+
+# (m) on the lab ORCH voice cannot mark itself or load a skill: the start hands it the queued mail and a first line of its own
+rm "$ORCH_STATE/voice/host"
+mkdir -p "$ORCH_STATE/voice/outbox"; printf 'waiting\nbody\n' > "$ORCH_STATE/voice/outbox/1"; echo '{"agents":[]}' > "$AGENTS"
+: > "$LOG"; UNAME=Linux "$SCRIPT" --restart voice --unattended 2>/dev/null || fail "#m start"
+grep -q "start-agent --preset orch-voice -s voice " "$LOG" || fail "#m preset: $(cat "$LOG")"
+grep -q -- "--prompt.*g-orch" "$LOG" && fail "#m it has no skills there: $(cat "$LOG")"
+grep -q -- "--prompt .*voice-inbox" "$LOG" || fail "#m first line: $(cat "$LOG")"
+grep -q "send-agent-message -s voice -w 11111111-2222-3333-4444-555555555555 --subject waiting body" "$LOG" || fail "#m queued mail: $(cat "$LOG")"
+[ -z "$(ls "$ORCH_STATE/voice/outbox")" ] || fail "#m outbox not emptied"
+: > "$LOG"; "$SCRIPT" --restart voice --unattended 2>/dev/null; grep -q -- "--prompt Load the g-orch skill" "$LOG" || fail "#m the Mac starts it as before: $(cat "$LOG")"
 
 echo PASS

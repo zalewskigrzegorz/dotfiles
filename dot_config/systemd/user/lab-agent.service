@@ -1,0 +1,13 @@
+# The second agent on the lab: takes orders of ORCH voice, hands its results back, closes it (bin/lab-agent). Off: chezmoi
+# writes this file and enables nothing. When its turn comes: systemctl --user daemon-reload && systemctl --user enable --now lab-agent.timer
+[Unit]
+Description=lab-agent tick
+After=tuios-daemon.service
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/Code/dotfiles/bin:%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/Code/dotfiles/bin/lab-agent tick
+# No "Starting / Finished" in the journal every 30 s, only what the script itself says.
+SyslogLevel=warning
+LogLevelMax=warning

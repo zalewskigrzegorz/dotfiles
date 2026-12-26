@@ -275,7 +275,7 @@ eq(len(restarts), r0, "a failed pass is a sign of life"); eq(cli("pass", str(b1 
 
 # a full context is cleared in the same window: a new window would lose Greg's respond grant
 panes["w-new"]["context"] = {"tokens": vi.FULL + 1}; eq([w + " " + l.split()[0] for w, l in tick()], ["w-new /clear"], "cleared at rest")
-panes["w-new"]["context"] = None; eq(tick(), [("w-new", vi.START)], "the first prompt a tick later: typed right behind /clear it gets lost")
+panes["w-new"]["context"] = None; eq(tick(), [("w-new", vi.START[True])], "the first prompt a tick later: typed right behind /clear it gets lost")
 eq(tick(), [], "once"); panes["w-new"]["context"] = {"tokens": 1000}; tick(700); panes["w-new"]["context"] = {"tokens": vi.FULL + 1}; panes["w-new"]["state"] = "working"; eq(tick(), [], "never in a turn")
 eq([w for w in ("Zadanie", "Zrób", "Wynik") if w in logged()], [], "still no Slack text in the log")
 
@@ -312,6 +312,8 @@ cli("pass", "1"); eq(mailed[-1][0], "work", "and hands it on")
 broken.add("start"); del panes["w-voice1"]; mailed.clear(); box = os.path.join(os.environ["ORCH_STATE"], "voice", "outbox"); open(os.path.join(box, "2"), "w").write("[głos] 1: done\nWynik")
 new("F2"); busy(3600); eq(([m[:2] for m in mailed], "You serve" in mailed[0][2], os.listdir(box)), ([("home", "[głos] ORCH voice")], False, ["2"]), "given up: home hears it, the mail stays")
 eq(got(), [], "nobody else gets the case"); broken.clear(); registry["voice"] = "w-again"; pane("w-again"); tick(); eq(rec(2)["at"], "w-again", "voice is back and gets it")
+cli("pass", "2"); panes["w-again"]["context"] = {"tokens": vi.FULL + 1}; busy(30); eq(got()[-1:], [("w-again", "/clear")], "cleared at rest there too")
+panes["w-again"]["context"] = None; eq(("g-orch" in vi.START[False], tick()), (False, [("w-again", vi.START[False])]), "no skills there: its rules come with the start")
 # a state copied from the Mac names the Mac's daemon and PATH
 mac = {"socket": "/tmp/tuios-501/tuios.sock", "path": "/mac/bin"}
 os.environ.update(XDG_RUNTIME_DIR="/run/user/7", TUIOS_SOCKET="/run/user/7/tuios/tuios.sock")

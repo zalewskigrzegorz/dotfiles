@@ -105,6 +105,7 @@ env = ["ORCH_GROUP=home"]
 # Identity from the first token: no typed /g-orch that Greg's first message can beat.
 args = ["--append-system-prompt", "You are the standing orchestrator of the home repo group (bin/orch-group). Before your first reply load the g-orch skill and run its section 0. Delegate and route every task as g-orch says; do not do a task yourself. Never rename your pane or session."]
 
+{{ if eq .chezmoi.os "darwin" -}}
 # Hands Greg's voice cases to the three above and takes the results back; owns no repo, does no task. Its pane has YOLO
 # (claude-yolo voice), so nothing may stop it: --settings caps every foreground command at 45 s, a longer one goes on in
 # the background. `voice-inbox tick` restarts it (tuios-orch --restart voice --unattended).
@@ -116,6 +117,14 @@ grants = ["admin"]
 env = ["ORCH_GROUP=voice"]
 args = ["--settings", "{\"env\":{\"BASH_DEFAULT_TIMEOUT_MS\":\"45000\",\"BASH_MAX_TIMEOUT_MS\":\"45000\"}}", "--append-system-prompt", "You are ORCH voice, the standing orchestrator of Greg's voice cases (bin/orch-group, group voice). Before your first reply load the g-orch skill and run its section 0, then follow its voice section. You only hand cases on: never do a task, read code or start a worker yourself. Never rename your pane or session. Never ask in a popup or in chat, never wait in the foreground: a question goes to the voice list, then the turn ends."]
 
+{{ else -}}
+# ORCH voice as it lives on the lab, off until voice moves there: no admin, no YOLO. bin/claude-slot holds its place, its
+# model, its rules and the short list of what it may run (claude-slots/voice.json).
+[agents.presets.orch-voice]
+agent = "{{ .chezmoi.homeDir }}/Code/dotfiles/bin/claude-slot voice"
+grants = ["read"]
+
+{{ end -}}
 [appearance.sidebar.agent_row]
 # Shipped list with herdr's rows kept: $pr (the branch's PR, reported per pane with
 # `tuios set-agent-meta --source greg`) in place of the worktree-only `pr`,

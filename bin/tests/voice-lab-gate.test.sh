@@ -25,12 +25,31 @@ if [ "$(uname)" = Darwin ]; then
   [ ! -e "$plist" ] && [ "$(cut -d' ' -f1 "$TMP/calls")" = bootout ] || fail "voice is back: still loaded"
 else
   [ ! -s "$TMP/calls" ] && [ ! -e "$plist" ] || fail "the courier is a job of the Mac"
-  systemd-analyze --user verify "$ROOT/dot_config/systemd/user/voice-inbox.timer" "$ROOT/dot_config/systemd/user/voice-inbox.service" 2> "$TMP/verify"
-  grep 'voice-inbox' "$TMP/verify" | grep -v 'is not executable' && fail "units"
+  systemd-analyze --user verify "$ROOT"/dot_config/systemd/user/{voice-inbox,lab-agent}.{timer,service} 2> "$TMP/verify"
+  grep -E 'voice-inbox|lab-agent' "$TMP/verify" | grep -v 'is not executable' && fail "units"
 fi
 
-# the timer: only a file, only on Linux, and no stage enables it
-! grep -lE 'systemctl.*voice-inbox|voice-inbox\.timer' "$ROOT"/run_* 2>/dev/null || fail "a stage touches the timer"
+# the timers: only files, only on Linux, and no stage enables them or puts anything in the place of claude
+! grep -lE 'systemctl.*(voice-inbox|lab-agent)|(voice-inbox|lab-agent)\.timer|claude-slot' "$ROOT"/run_* 2>/dev/null || fail "a stage touches the timers or claude"
+[ ! -e "$ROOT/bin/claude" ] || fail "bin/ is first on the PATH of the Mac: a claude there would replace Greg's"
 chezmoi --source "$TMP/src" execute-template < "$ROOT/.chezmoiignore" > "$TMP/ignore" || fail "ignore: does not render"
 [ "$(grep -cx '.config/systemd/\*\*' "$TMP/ignore")" = "$([ "$(uname)" = Darwin ] && echo 1 || echo 0)" ] || fail "units are for the lab only"
+grep -qx 'claude-slots/\*\*' "$TMP/ignore" || fail "claude-slots is no part of the home"
+
+# the preset: admin and YOLO on the Mac as before, on the lab the closed start without admin
+chezmoi --source "$ROOT" execute-template < "$ROOT/dot_config/tuios/config.d/readonly_10-dotfiles.toml.tmpl" > "$TMP/tuios.toml" || fail "tuios config: does not render"
+sed -n '/^\[agents.presets.orch-voice\]/,/^$/p' "$TMP/tuios.toml" > "$TMP/preset"
+chezmoi --source "$ROOT" execute-template < "$ROOT/dot_profile.tmpl" > "$TMP/profile" || fail "profile: does not render"
+if [ "$(uname)" = Darwin ]; then
+  grep -qx 'agent = "claude"' "$TMP/preset" && grep -qx 'grants = \["admin"\]' "$TMP/preset" || fail "the Mac's preset changed: $(cat "$TMP/preset")"
+  grep -q claude-slot "$TMP/tuios.toml" "$TMP/profile" && fail "claude-slot on the Mac"
+else
+  grep -qx "agent = \"$HOME/Code/dotfiles/bin/claude-slot voice\"" "$TMP/preset" && grep -qx 'grants = \["read"\]' "$TMP/preset" || fail "preset: $(cat "$TMP/preset")"
+  grep -qE 'admin|args|permission' "$TMP/preset" && fail "preset: more than it needs: $(cat "$TMP/preset")"
+  mkdir -p "$HOME/.local/bin"; real=$(PATH=/usr/bin:/bin sh -c '. "$1"; echo "$PATH"' _ "$TMP/profile")
+  [[ "$real" = "$HOME/.local/bin:"* ]] || fail "claude is replaced before the link exists: $real"
+  mkdir -p "$HOME/.local/share/claude-slot/bin"; ln -s "$ROOT/bin/claude-slot" "$HOME/.local/share/claude-slot/bin/claude"
+  real=$(PATH=/usr/bin:/bin sh -c '. "$1"; command -v claude' _ "$TMP/profile")
+  [ "$real" = "$HOME/.local/share/claude-slot/bin/claude" ] || fail "the link is not first: $real"
+fi
 echo PASS

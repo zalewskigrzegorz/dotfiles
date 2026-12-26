@@ -283,7 +283,8 @@ BOOT_S = 180       # a new window loads its skill
 GAP_S = 120        # no tick for that long = the Mac slept, nothing could move
 TRIES, WELL_S = 3, 3600  # restarts in a row; an hour without trouble starts the count again
 FULL = 300000      # tokens of context; a new window starts at about 105k
-START = "Load the g-orch skill, run its section 0, then the voice section. Then end the turn."
+START = {True: "Load the g-orch skill, run its section 0, then the voice section. Then end the turn.",  # by MAC; tuios-orch has the same two
+         False: "Sprawdź voice-inbox i swoją pocztę, załatw to, co czeka, i zakończ turę."}  # the lab has no skills, its rules are in the system prompt
 
 
 def here(st):
@@ -397,7 +398,7 @@ def remind(st, v, a, work, now):
     """What ORCH voice would otherwise have to wait for itself: mail, a forgotten case, somebody's prompt, a full context."""
     if a["state"] in ("idle", "done"):
         if v.pop("cold", None):  # typed right behind /clear it gets lost
-            say(st, a, START)
+            say(st, a, START[MAC])
         if a["unread"] and now - v.get("mail_said", 0) > REMIND_S:
             say(st, a, "Masz pocztę, nieprzeczytane: %d" % a["unread"])
             v["mail_said"] = now
