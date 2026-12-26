@@ -41,7 +41,9 @@ def do(method, body):
     if method.endswith("deleteMultiple"):
         for rid in body["ids"]: del rows[rid]
         return {}
-    for c in body["cells"]: put(c["row_id"], [c])
+    for c in body["cells"]:
+        if c["row_id"] not in rows: raise vi.Rejected("no such row")
+        put(c["row_id"], [c])
 # Fake tuios: the registry (group -> window), the windows, what was typed into them, the mail, the restarts, the caller's pane.
 registry, panes, typed, mailed, restarts, me, broken = {"home": "w-home"}, {}, [], [], [], [""], set()
 host, expires = [""], []  # the machine the registry names for voice; --expires of every mail
@@ -301,12 +303,29 @@ del rows["W"]; new("E4"); eq(tick(), [("w-voice", "4")], "no row: the Mac serves
 phone("E5", title="Wintermute", details="Sprawdź baterię", status="czeka"); eq(tick(), [("w-voice", "5")], "a command that only has this title is a command")
 eq(cli("add", "--type", "zgoda", "--project", "home", "--title", "wintermute", "--say", "Tak?", "--action", "Dodam")[:4], "EXIT", "a consent with this title would name a machine")
 
+# ── the same row says whether Wintermute is awake: what the phone reads out ──
+said = lambda rid="W": rows[rid]["cells"]["Cdetails"]["rich_text"][0]["elements"][0]["elements"][0]["text"]
+at = lambda: vi.time.strftime("%Y-%m-%d %H:%M", vi.time.localtime(clock[0]))
+restart_all(); phone("W", title="Wintermute", action="Wintermute", status="zrobione", details="-"); tick(); t0 = at()
+eq(said(), "działa, stan z " + t0, "awake, with the time"); later(300); eq(said(), "działa, stan z " + t0, "not at every tick")
+later(300); t1 = at(); eq((said(), t1 != t0), ("działa, stan z " + t1, True), "again after 10 minutes")
+asleep[0] = True; fault[0] = ("update", "down"); later(); eq(said(), "działa, stan z " + t1, "no network yet in the short wake")
+later(120); eq(said(), "śpi od " + t1, "the next one says it, since the last time it was awake"); before = wire(); later(5 * 3600); eq(wire() == before, True, "once a night")
+asleep[0] = False; later(); eq(said(), "działa, stan z " + at(), "awake again: at once")
+phone("G1", title="Zadanie", number=1, status="czeka"); clock[0] += 600; fault[0] = ("update", "down")
+eq((later(), "timed out" in json.load(open(STATE))["error"]), ([1], True), "a failed write is an error, the case goes anyway"); cli("pass", "1")
+phone("W", action="lab"); new("G2"); before = json.dumps(rows["G2"]); later(600)
+eq((said(), json.dumps(rows["G2"]) == before), ("działa, stan z " + at(), True), "also while the lab serves the list, and nothing else")
+phone("W", action="Wintermute"); phone("W2", title="Wintermute", action="Wintermute", status="zrobione", details="-"); before = said(); later(600)
+eq((said(), said("W2")), (before, "-"), "two rows: none is touched"); del rows["W2"]
+later(); asleep[0] = True; del rows["W"]; later(); asleep[0] = False; later(600); eq("W" in rows, False, "no row: none is made")
+
 # ── on the lab ──
 restart_all(); vi.MAC = False; del registry["home"], panes["w-home"]; new("F1"); before = wire(); del panes["w-voice"]
 eq((tick(), tick(), restarts, wire() == before), ([], [], [], True), "no row: the lab does nothing")
-phone("W", title="Wintermute", status="zrobione"); eq((tick(), restarts), ([], []), "no name: nothing"); phone("W", action="Wintermute"); eq((tick(), restarts), ([], []), "the Mac's name: nothing")
+phone("W", title="Wintermute", status="zrobione", details="Maca"); eq((tick(), restarts), ([], []), "no name: nothing"); phone("W", action="Wintermute"); eq((tick(), restarts), ([], []), "the Mac's name: nothing")
 os.remove(STATE); json.dump({"rows": {}, "creating": {}, "owner": "lab", "voice": {"window": "w-voice", "started": 0, "awake": 0, "tries": 0}}, open(STATE, "w")); eq((tick(), restarts), ([], []), "a state that still says lab: the list is read before the guard moves")
-phone("W", action="lab"); busy(90); eq((len(restarts), got()), (1, [("w-voice1", "1")]), "its own name: voice is started and gets the case, once")
+phone("W", action="lab"); busy(90); eq(said(), "Maca", "what Wintermute wrote stays"); eq((len(restarts), got()), (1, [("w-voice1", "1")]), "its own name: voice is started and gets the case, once")
 cli("pass", "1"); eq(mailed[-1][0], "work", "and hands it on")
 # there is no ORCH home beside it: cases and mail wait for voice
 broken.add("start"); del panes["w-voice1"]; mailed.clear(); box = os.path.join(os.environ["ORCH_STATE"], "voice", "outbox"); open(os.path.join(box, "2"), "w").write("[głos] 1: done\nWynik")

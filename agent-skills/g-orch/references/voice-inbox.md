@@ -86,5 +86,6 @@ and the owner asks again.
   the list. A case still open here stays until you `set` or `reply`. Numbers never repeat.
 - **One machine serves the list**: the row titled "Wintermute" is no case, its Akcja names the machine (`Wintermute` or `lab`;
   no row or no name = Wintermute). The other one reads the name and does nothing, no command works there ("the voice list is
-  served by …"). Only Greg changes it. `voice-inbox show` on Wintermute asks the lab by itself while voice lives there.
+  served by …"). Only Greg changes it. Its Szczegóły is written by
+  Wintermute's tick, awake or asleep and since when, for the phone to read out. `voice-inbox show` on Wintermute asks the lab by itself while voice lives there.
 - A row the phone changes after you have it gets "sprawa jest już zamknięta"; a change of mind is a new command.

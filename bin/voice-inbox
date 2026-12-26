@@ -13,7 +13,8 @@
   voice-inbox tick               launchd (com.greg.voice-inbox) every 30 s; on the lab a systemd timer (voice-inbox.timer)
 
 One machine serves the list: the row "Wintermute" names it in its Akcja, Wintermute or lab. No row or no name = the Mac. The
-other one reads the name and does nothing. show asks the lab over ssh when the registry (orch-group --host voice) says voice is there.
+other one reads the name and does nothing. The Mac always writes into that row's Szczegóły whether it is awake, also while the lab serves.
+show asks the lab over ssh when the registry (orch-group --host voice) says voice is there.
 
 Slack shows Greg as the author of every change, so each write from the Mac goes through this script, which keeps what
 it wrote: a value that is not in that record came from the phone. A case wakes ORCH voice once, with its number only,
@@ -62,6 +63,7 @@ ORCH = os.environ.get("ORCH_STATE", os.path.expanduser("~/.local/state/g-orch"))
 DIR = os.environ.get("VOICE_INBOX_DIR", os.path.expanduser("~/.local/state/voice-inbox"))
 MAC = sys.platform == "darwin"
 SIGN = "wintermute"  # the title of the one row that is no case: its Akcja names the machine that serves the list
+SIGN_S = 600       # "działa" is written again after that long, so the phone can tell an old one
 REMOTE = os.environ.get("VOICE_INBOX_REMOTE", "Code/dotfiles/bin/voice-inbox")
 
 
@@ -194,6 +196,10 @@ def plain(x):
     return (x.get("text") or x.get("url") or "") + plain(x.get("elements", [])) + ("\n" if x.get("type", "").startswith("rich_text_") else "")
 
 
+def rich(v):
+    return {"rich_text": [{"type": "rich_text", "elements": [{"type": "rich_text_section", "elements": [{"type": "text", "text": v}]}]}]}
+
+
 class List:
     def __init__(self, st):
         # Kept in the state too: bin/sync restores work.env from 1Password and drops a line not pushed there yet.
@@ -215,6 +221,8 @@ class List:
         self.rows = {rid: self.row(i) for rid, i in self.items.items()}
         # A command from the phone may have this title too: it comes without an Akcja and is not done yet.
         signs = [rid for rid, r in self.rows.items() if r["title"].casefold() == SIGN and (r["action"] or r["status"] == "zrobione")]
+        old = st.get("sign") or {}
+        st["sign"] = {**(old if old.get("row") == signs[0] else {}), "row": signs[0], "col": self.cols[COLS["details"]]["id"]} if len(signs) == 1 else {}
         st["owner"] = " + ".join(sorted({self.rows.pop(rid)["action"].casefold() for rid in signs} - {""}))
         if not mine(st):
             raise Rejected("the voice list is served by %s, nothing is done here" % (st["owner"] or "Wintermute"))
@@ -250,7 +258,7 @@ class List:
                     raise Rejected("the column %s has no option %s" % (COLS[f], v))
                 val = {"select": keys}
             else:
-                val = {"rich_text": [{"type": "rich_text", "elements": [{"type": "rich_text_section", "elements": [{"type": "text", "text": v}]}]}]}
+                val = rich(v)
             out.append(dict(val, column_id=col["id"]))
         return out
 
@@ -555,13 +563,29 @@ def listed(st, errors):
         errors.append(str(e))
 
 
+def sign(st, now):
+    """Szczegóły of the row "Wintermute", read out by the phone. A dark wake lasts seconds, so it is written without reading the list."""
+    s = st.get("sign")
+    said = "śpi od" if st["dark"] else "działa, stan z"
+    if not MAC or not s or s.get("said") == said and (st["dark"] or now - s["at"] < SIGN_S):
+        return
+    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(st.get("ticked_at", now) if st["dark"] else now))
+    api("slackLists.items.update", {"list_id": st["list_id"], "cells": [dict(rich(said + " " + when), row_id=s["row"], column_id=s["col"])]})
+    s.update(said=said, at=int(now))
+
+
 def tick():
     st = locked()
     asleep, errors = dark(), []
     if asleep != st.get("dark", False):
         log("dark wake, nothing is delivered" if asleep else "fully awake again")
     st["dark"] = asleep
-    if not asleep:
+    if asleep:
+        try:
+            sign(st, time.time())
+        except (RuntimeError, OSError, ValueError):
+            pass  # no network yet, the next short wake tries again
+    else:
         named = st.get("owner") or not MAC  # then the list may have moved: read it before the guard starts a second ORCH voice
         lst = listed(st, errors) if named else None
         for step in (guard, rescue) if mine(st) else ():
@@ -579,6 +603,10 @@ def tick():
             if lst:
                 clean(st, lst, time.time())
         except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+            errors.append(str(e))
+        try:
+            sign(st, time.time())
+        except (RuntimeError, OSError, ValueError) as e:
             errors.append(str(e))
         err = "; ".join(errors)
         if err != st.get("error", ""):
