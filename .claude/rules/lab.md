@@ -11,7 +11,7 @@ paths:
 - **tuios runs there too.** From the Mac, outside a tuios pane: `os-mrglaszki` (`tuios attach --host mrglaszki`, `[hosts.mrglaszki]`) draws the lab session in a plain Ghostty window, nothing nested (`docs/tuios.md`).
 - **Terminfo, once per remote**, so nvim accepts `xterm-ghostty`: `infocmp -x xterm-ghostty | ssh <host> -- tic -x -`.
 - Login shell is `bash`: run `nu` after login, or `chsh -s $(which nu)` after adding nu to `/etc/shells`.
-- **Update:** `chezmoi update` from bash (git pull in `~/.local/share/chezmoi` + apply). `~/Code/dotfiles` there is NOT a git checkout.
+- **Update:** `ssh mrglaszki '~/bin/sync update'` (git pull in `~/Code/dotfiles`, a git checkout and chezmoi's source there, + apply). `sync` loads the 1Password token, a bare `chezmoi diff` over ssh dies on templates. A changed Brewfile makes stage 10 upgrade every listed formula (47 on 2026-12-26): `HOMEBREW_BUNDLE_NO_UPGRADE=1` in front keeps them.
 
 ## Two places for claude, off until ORCH voice lives there
 

@@ -134,7 +134,7 @@ Global Claude config: `dot_claude/` → `~/.claude/`.
 
 ## Lab (`minis`, Debian)
 
-`ssh mrglaszki`; pull dotfiles with `chezmoi update` (`~/Code/dotfiles` there is not a git checkout). Cold start, terminfo, `run_*` PATH: `.claude/rules/lab.md`.
+`ssh mrglaszki`; pull dotfiles with `~/bin/sync update` (`~/Code/dotfiles` there is a git checkout too). Cold start, terminfo, `run_*` PATH: `.claude/rules/lab.md`.
 
 ## Path-scoped notes — `.claude/rules/`
 
