@@ -20,7 +20,8 @@ ORCH_GROUPS=(work gzyms home voice)
 if [ -z "${WORK_MONOREPO_DIR:-}" ] && [ -r "$HOME/.local/state/dotfiles/secrets/work.env" ]; then
   for k in WORK_MONOREPO_DIR WORK_GITHUB_ORG_LOWER; do
     v=$(sed -n "s/^$k=//p" "$HOME/.local/state/dotfiles/secrets/work.env" | tr -d "\"'")
-    [ -n "$v" ] && export "$k=${v/#\~/$HOME}"
+    v=${v/#\~/$HOME}; v=${v/#\$HOME/$HOME} # work.env may say ~ or a literal $HOME
+    [ -n "$v" ] && export "$k=$v"
   done
 fi
 
