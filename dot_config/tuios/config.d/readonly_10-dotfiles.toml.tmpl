@@ -142,9 +142,12 @@ autorun = "off"
 # set-layout needs an attached client, so in a session workctl made headless the
 # panes stay floating at 80x24 (~20% of the screen) until a client tiles them:
 # attach and workspace switch do that. No --equalize there, it would undo resizes.
+# after-attach runs in the client and its failure is printed over the screen. With
+# `attach --host` it asks the local daemon about a remote session and always fails,
+# so it ends quietly; the client tiles the remote panes itself.
 [hooks]
 after-new-window = 'tuios set-layout --tiling true --equalize -s "$TUIOS_SESSION_ID"'
-after-attach = 'tuios set-layout --tiling true -s "$TUIOS_SESSION_ID"'
+after-attach = 'tuios set-layout --tiling true -s "$TUIOS_SESSION_ID" >/dev/null 2>&1 || true'
 after-workspace-switch = 'tuios set-layout --tiling true -s "$TUIOS_SESSION_ID"'
 after-close-window = 'tuios set-layout --tiling true --equalize -s "$TUIOS_SESSION_ID"'
 
