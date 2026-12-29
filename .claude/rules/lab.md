@@ -13,7 +13,9 @@ paths:
 - Login shell is `bash`: run `nu` after login, or `chsh -s $(which nu)` after adding nu to `/etc/shells`.
 - **Update:** `ssh mrglaszki '~/bin/sync update'` (git pull in `~/Code/dotfiles`, a git checkout and chezmoi's source there, + apply). `sync` loads the 1Password token, a bare `chezmoi diff` over ssh dies on templates. A changed Brewfile makes stage 10 upgrade every listed formula (47 on 2026-12-26): `HOMEBREW_BUNDLE_NO_UPGRADE=1` in front keeps them.
 
-## Two places for claude, off until ORCH voice lives there
+## Two places for claude
+
+ORCH voice lives here since 2026-12-29 (`voice-inbox.timer`, session `voice`). The place `agent` is off: no `~/Code/home-lab`, no `lab-agent.timer`.
 
 - **`bin/claude-slot`** starts claude in one of two places (flock held by claude itself, free after `kill -9`): `voice` and `agent`; a third one gets "zajęte". Both run with `--restricted` + `dontAsk`: the lab's own settings, CLAUDE.md, hooks, plugins and MCP stay out.
 - **The list is `claude-slots/<role>.json`, checked twice**: by Claude Code and by `claude-slot gate` (a PreToolUse hook, exit 2). The gate is not optional: in `dontAsk` Claude Code still runs `cat`, `hostname`, `a; b` and `a | b` of read-only commands by itself (probed on 2.1.319). A new command goes into the JSON and into `bin/tests/claude-slot.test.sh`.

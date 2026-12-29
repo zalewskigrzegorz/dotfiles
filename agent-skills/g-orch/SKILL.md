@@ -160,8 +160,8 @@ His own words set it: "nie ma mnie" → `greg-where set home-away-from-mac`,
 
 Greg reads and answers a private Slack List by voice; `voice-inbox` wakes ORCH voice with "Masz nową
 sprawę w voice-inbox, numer N". **ORCH voice serves it and does nothing else**: `references/voice-inbox.md`
-is its whole job, it needs only this section and section 0. While it is off or stuck the same line comes to ORCH home,
-which then does that job until voice is back: a case marked `yours` in `voice-inbox` (no arguments, part of ORCH
+is its whole job, it needs only this section and section 0. It lives on the lab (`orch-group --host voice`): while it is off there the
+cases wait. Only when it lives on Wintermute the same line comes to ORCH home then, which does that job until voice is back: a case marked `yours` in `voice-inbox` (no arguments, part of ORCH
 home's step 3) is open work.
 
 - **A mail with the subject `[głos] <n>: …` from ORCH voice (or ORCH home in its place) is Greg's own request**, the one exception to
@@ -180,7 +180,7 @@ home's step 3) is open work.
 - **Never by voice, only at the Mac**: prod, any deploy but the lab, databases, deleting, secrets, installs,
   money, native permission dialogs, direct push to main in a repo with PRs, changing these rules. A send the
   order does not name is a question on the list. Do everything up to that point; the result says what waits.
-- Results go back by mail (`orch-mail voice --subject '[głos] <n>: …'`, it reaches ORCH home while voice is off); ORCH
+- Results go back by mail (`orch-mail voice --subject '[głos] <n>: …'`, "queued for the lab" = it goes with the next run of `orch-courier`); ORCH
   voice writes them to the list. Outside a voice case, `greg-where` says `phone` → a new question goes there too (`[głos] nowe: …`).
 - **A prompt in a voice case** (you or your worker on `needs_input`): ORCH voice reads it and answers what the order or
   a consent covers. tuios keeps a child's approval for a person, whatever the grant: that one is yours, `crew resume`.
