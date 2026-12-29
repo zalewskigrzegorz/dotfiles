@@ -106,9 +106,9 @@ Beyond it, compare live vs repo and classify each row `LIVE_ONLY` (add), `REPO_O
 
 A bundle Greg hands over (zip, patch, README): map every part its README lists to a target, report "N of M installed, missing: X", check the effect where Greg looks (536b9fd3). Finish with `chezmoi diff`, then the commit popup.
 
-## Native helpers — `scriptc/`
+## Native helpers — `blood/`, `scriptc/`
 
-Read `scriptc/CLAUDE.md` (loads with `scriptc/`) before editing any `scriptc/*.ts`, `blood/CLAUDE.md` before any `.blood`.
+A new tool run by hand goes into `blood/` (`agent-rules/own-new-tools-blood.md`). Read `scriptc/CLAUDE.md` (loads with `scriptc/`) before editing any `scriptc/*.ts`, `blood/CLAUDE.md` before any `.blood`.
 
 ## Claude-specific
 
