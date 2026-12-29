@@ -65,7 +65,7 @@ Personal dotfiles managed by [chezmoi](https://chezmoi.io). `chezmoi apply` must
 | 49 | Mac: Gzyms catalog plugins (`.claude/rules/gzyms.md`) |
 | 50 | Mac: `com.greg.screens-sweep`, daily junk sweep of Drive `Screenshots` (`.claude/rules/screens-sweep.md`) |
 | 53 | Mac: `com.greg.voice-inbox`, every 30 s `voice-inbox tick` wakes ORCH voice for Greg's voice cases and restarts it when it is stuck (`agent-skills/g-orch/references/voice-inbox.md`) |
-| 54 | Mac: `com.greg.orch-courier`, only while the registry says ORCH voice lives on the lab (`orch-group --host voice`). Its lab twins `voice-inbox.timer` and `lab-agent.timer` (`dot_config/systemd/user/`) are files no stage enables |
+| 54 | Mac: `com.greg.orch-courier` (every 30 s) and `com.greg.orch-courier-push` (one open ssh, delivers at once), only while the registry says ORCH voice lives on the lab (`orch-group --host voice`). Its lab twins `voice-inbox.timer` and `lab-agent.timer` (`dot_config/systemd/user/`) are files no stage enables |
 
 ## Common commands
 

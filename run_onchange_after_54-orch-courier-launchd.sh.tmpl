@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # com.greg.orch-courier: every 30 s bin/orch-courier carries the mail between the orchestrators here and ORCH voice on the lab.
+# com.greg.orch-courier-push: keeps one ssh to the lab open and starts the same run as soon as a mail is dropped there.
 # Mac-only, and only while the registry says voice lives there (<state>/voice/host = lab): without that file this stage
-# loads nothing, and takes the job away again once voice is back. The line below re-runs it when the file changes.
+# loads nothing, and takes both jobs away again once voice is back. The line below re-runs it when the file changes.
 #
 {{ $host := joinPath .chezmoi.homeDir ".local/state/g-orch/voice/host" -}}
 {{ $lab := false -}}
@@ -10,23 +11,25 @@
 set -euo pipefail
 
 {{ if eq .chezmoi.os "darwin" -}}
-plist_file="$HOME/Library/LaunchAgents/com.greg.orch-courier.plist"
+agents="$HOME/Library/LaunchAgents"
 {{ if $lab -}}
-mkdir -p "$(dirname "$plist_file")"
+mkdir -p "$agents"
+job() { # <label> <more arguments> <when it runs>
 # env -u: launchd's XDG_RUNTIME_DIR leads to another tuios daemon than the one Greg's windows live in.
-cat > "$plist_file" <<PLIST
+cat > "$agents/$1.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.greg.orch-courier</string>
+  <string>$1</string>
   <key>ProgramArguments</key>
   <array>
     <string>/usr/bin/env</string>
     <string>-u</string>
     <string>XDG_RUNTIME_DIR</string>
     <string>{{ .chezmoi.homeDir }}/Code/dotfiles/bin/orch-courier</string>
+    $2
   </array>
   <key>EnvironmentVariables</key>
   <dict>
@@ -35,24 +38,29 @@ cat > "$plist_file" <<PLIST
   </dict>
   <key>RunAtLoad</key>
   <true/>
-  <key>StartInterval</key>
-  <integer>30</integer>
+  $3
   <key>StandardOutPath</key>
-  <string>/tmp/com.greg.orch-courier.log</string>
+  <string>/tmp/$1.log</string>
   <key>StandardErrorPath</key>
-  <string>/tmp/com.greg.orch-courier.err</string>
+  <string>/tmp/$1.err</string>
 </dict>
 </plist>
 PLIST
 
-launchctl bootout "gui/$(id -u)/com.greg.orch-courier" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$plist_file"
-echo "[ok] com.greg.orch-courier loaded (orch-courier every 30 s)"
+launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$agents/$1.plist"
+echo "[ok] $1 loaded"
+}
+job com.greg.orch-courier "" "<key>StartInterval</key><integer>30</integer>"
+# It ends well only when voice has left the lab; after anything else launchd starts it again.
+job com.greg.orch-courier-push "<string>listen</string>" "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>"
 {{ else -}}
-[ -e "$plist_file" ] || exit 0
-launchctl bootout "gui/$(id -u)/com.greg.orch-courier" 2>/dev/null || true
-rm -f "$plist_file"
-echo "[ok] com.greg.orch-courier removed (ORCH voice is on this Mac)"
+for label in com.greg.orch-courier com.greg.orch-courier-push; do
+  [ -e "$agents/$label.plist" ] || continue
+  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  rm -f "$agents/$label.plist"
+  echo "[ok] $label removed (ORCH voice is on this Mac)"
+done
 {{ end -}}
 {{ else -}}
 exit 0

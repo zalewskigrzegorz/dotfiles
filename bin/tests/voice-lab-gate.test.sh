@@ -10,19 +10,23 @@ printf '#!/bin/sh\necho "$*" >> "%s/calls"\n' "$TMP" > "$TMP/bin/launchctl"; chm
 export HOME="$TMP/home" PATH="$TMP/bin:$PATH"
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
 host="$HOME/.local/state/g-orch/voice/host" plist="$HOME/Library/LaunchAgents/com.greg.orch-courier.plist"
+push="$HOME/Library/LaunchAgents/com.greg.orch-courier-push.plist"
 stage() { chezmoi --source "$TMP/src" execute-template < "$ROOT/run_onchange_after_54-orch-courier-launchd.sh.tmpl" > "$TMP/stage" || fail "$1: does not render"; bash "$TMP/stage" >/dev/null || fail "$1: exit"; }
 
 stage "no host file"; cp "$TMP/stage" "$TMP/off"
-[ ! -s "$TMP/calls" ] && [ ! -e "$plist" ] || fail "no host file: $(cat "$TMP/calls")"
-echo mac > "$host"; stage "another machine"; [ ! -s "$TMP/calls" ] && [ ! -e "$plist" ] || fail "another machine"
+[ ! -s "$TMP/calls" ] && [ ! -e "$plist" ] && [ ! -e "$push" ] || fail "no host file: $(cat "$TMP/calls")"
+echo mac > "$host"; stage "another machine"; [ ! -s "$TMP/calls" ] && [ ! -e "$plist" ] && [ ! -e "$push" ] || fail "another machine"
 echo lab > "$host"; stage lab
 if [ "$(uname)" = Darwin ]; then
   grep -q "^bootstrap .*com.greg.orch-courier.plist" "$TMP/calls" || fail "lab: not loaded"
   plutil -lint "$plist" >/dev/null || fail "lab: plist"
   grep -q "<string>$HOME/Code/dotfiles/bin/orch-courier</string>" "$plist" || fail "lab: script"
+  grep -q "^bootstrap .*com.greg.orch-courier-push.plist" "$TMP/calls" && plutil -lint "$push" >/dev/null || fail "lab: no push"
+  plutil -convert json -o - "$plist" | jq -e '.StartInterval == 30 and (.KeepAlive == null) and (.ProgramArguments | length) == 4' >/dev/null || fail "lab: the 30 s run"
+  plutil -convert json -o - "$push" | jq -e --arg s "$HOME/Code/dotfiles/bin/orch-courier" '.ProgramArguments == ["/usr/bin/env", "-u", "XDG_RUNTIME_DIR", $s, "listen"] and .KeepAlive == {SuccessfulExit: false} and .StartInterval == null' >/dev/null || fail "lab: the listener"
   cmp -s "$TMP/stage" "$TMP/off" && fail "lab: the same text, chezmoi would not run it again"
   rm "$host"; : > "$TMP/calls"; stage "voice is back"
-  [ ! -e "$plist" ] && [ "$(cut -d' ' -f1 "$TMP/calls")" = bootout ] || fail "voice is back: still loaded"
+  [ ! -e "$plist" ] && [ ! -e "$push" ] && [ "$(cut -d' ' -f1 "$TMP/calls" | tr '\n' ' ')" = 'bootout bootout ' ] || fail "voice is back: still loaded"
 else
   [ ! -s "$TMP/calls" ] && [ ! -e "$plist" ] || fail "the courier is a job of the Mac"
   systemd-analyze --user verify "$ROOT"/dot_config/systemd/user/{voice-inbox,lab-agent}.{timer,service} 2> "$TMP/verify"

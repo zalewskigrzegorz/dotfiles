@@ -3,7 +3,7 @@
 # runs the command in the other one, a fake tuios with a real mailbox. No network, no tuios.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+TMP=$(mktemp -d); L=""; trap '[ -z "$L" ] || kill "$L" 2>/dev/null; rm -rf "$TMP"' EXIT
 export TMP
 fail() { echo "FAIL $*"; for s in mac lab; do echo "-- $s: $(cat "$TMP/$s/mail" 2>/dev/null)"; done; cat "$TMP/err" 2>/dev/null; exit 1; }
 mkdir -p "$TMP/bin"
@@ -46,6 +46,12 @@ mail() { "$HERE/../orch-mail" "$@"; }
 labmail() { SIDE=lab ORCH_STATE="$TMP/lab" "$HERE/../orch-mail" "$@"; }
 courier() { (sh -c 'echo $$ > "$TMP/pid"; exec "$0"' "$HERE/../orch-courier" >> "$TMP/err" 2>&1; exit $?) 2>/dev/null; }
 count() { cat "$TMP/$1/mail" 2>/dev/null | grep -c -F -- "$2" || true; } # how many times a text arrived on a side
+# the listener: L = its pid. soon = the condition comes true within 8 s.
+listen() { "$HERE/../orch-courier" listen 2>> "$TMP/err" & L=$!; }
+soon() { for _ in $(seq 80); do eval "$1" && return 0; sleep 0.1; done; return 1; }
+up() { [ "$(grep -c 'link up' "$TMP/mac/courier/listen.log" 2>/dev/null)" = "$1" ]; }
+waits() { pgrep -f "^[^ ]*[Pp]ython.* $HERE/../orch-courier wait" | wc -l | tr -d ' '; } # processes left on the lab
+hush() { kill "$L" 2>/dev/null; wait "$L" 2>/dev/null; soon '[ "$(waits)" = 0 ]' || fail "$1 a process stays on the lab"; }
 left() { find "$TMP/$1/courier/out" -type f 2>/dev/null | wc -l | tr -d ' '; }
 fresh() {
   rm -rf "$TMP/mac" "$TMP/lab" "$TMP/fault" "$TMP/ssh.log" "$TMP/err" "$TMP/slow"
@@ -179,4 +185,53 @@ oc.dark = lambda: True
 sys.exit(oc.run())
 PY
 [ "$(count mac night) $(left lab)" = "0 1" ] && [ ! -e "$TMP/ssh.log" ] || fail "#n carried in a dark wake"
+
+# (o) push: a mail on the lab is delivered at once, without a run of ours; ten at once, each once, in order
+fresh; listen; soon 'up 1' || fail "#o no link"
+labmail home pushed >/dev/null; soon '[ "$(count mac pushed) $(left lab)" = "1 0" ]' || fail "#o not pushed"
+for i in 0 1 2 3 4 5 6 7 8 9; do labmail gzyms "t$i" >/dev/null; done
+soon '[ "$(left lab)" = 0 ]' || fail "#o ten"
+sleep 1; [ "$(jq -r 'select(.to == "w-gzyms") | .text' "$TMP/mac/mail" | grep -o '^t[0-9]' | tr -d '\n')" = t0t1t2t3t4t5t6t7t8t9 ] || fail "#o ten: order or number"
+[ "$(count mac pushed)" = 1 ] || fail "#o doubled"
+[ "$(grep -c ' wait$' "$TMP/ssh.log")" = 1 ] || fail "#o more than one link"
+"$HERE/../orch-courier" listen 2>/dev/null; [ $? = 1 ] || fail "#o a second listener"
+hush "#o"
+
+# (p) the signal comes while another courier works: carried right after it
+fresh; listen; soon 'up 1 && ! pgrep -f "$HERE/../orch-courier next" >/dev/null' || fail "#p no link"
+/usr/bin/python3 -c 'import fcntl, sys, time; f = open(sys.argv[1], "w"); fcntl.flock(f, fcntl.LOCK_EX); print(1, flush=True); time.sleep(2)' "$TMP/mac/courier/lock" > "$TMP/held" & H=$!
+soon '[ -s "$TMP/held" ]'; labmail home busy >/dev/null; sleep 1; [ "$(count mac busy)" = 0 ] || fail "#p two at once"
+wait "$H"; soon '[ "$(count mac busy) $(left lab)" = "1 0" ]' || fail "#p lost"
+hush "#p"
+
+# (q) the link is cut: nothing stays on the lab, few attempts, and once it is back the waiting mail comes, once
+fresh; listen; soon 'up 1' || fail "#q no link"
+echo ssh > "$TMP/fault"; pkill -9 -f "$HERE/../orch-courier wait"; soon 'grep -q "link down" "$TMP/mac/courier/listen.log"' || fail "#q not noticed"
+labmail home cut >/dev/null; n=$(wc -l < "$TMP/ssh.log"); sleep 5; [ "$(left lab)" = 1 ] || fail "#q went without a link?"
+[ $(($(wc -l < "$TMP/ssh.log") - n)) -le 6 ] || fail "#q busy loop"
+echo home > "$TMP/fault"; soon '[ "$(count mac cut) $(left lab)" = "1 0" ]' || fail "#q not back (by Tailscale)"
+[ "$(waits) $(grep -c 'link down' "$TMP/mac/courier/listen.log")" = "1 1" ] || fail "#q one link"
+hush "#q"
+
+# (r) the signal never comes: the plain run delivers, and a late signal does not double it
+fresh; listen; soon 'up 1' || fail "#r no link"
+pkill -STOP -f "$HERE/../orch-courier wait"; labmail home quiet >/dev/null; sleep 1; [ "$(count mac quiet)" = 0 ] || fail "#r it was to be silent"
+courier || fail "#r courier"; [ "$(count mac quiet) $(left lab)" = "1 0" ] || fail "#r fallback"
+pkill -CONT -f "$HERE/../orch-courier wait"; sleep 1; [ "$(count mac quiet)" = 1 ] || fail "#r doubled"
+hush "#r"
+
+# (s) voice is not on the lab: no listener; voice goes back while it listens: it ends by itself, on both sides
+fresh; rm "$TMP/mac/voice/host"; "$HERE/../orch-courier" listen || fail "#s exit"; [ ! -e "$TMP/ssh.log" ] || fail "#s opened a link"
+fresh; listen; soon 'up 1' || fail "#s no link"
+echo mac > "$TMP/mac/voice/host"; for _ in $(seq 25); do kill -0 "$L" 2>/dev/null || break; sleep 1; done
+kill -0 "$L" 2>/dev/null && fail "#s still listens"; wait "$L" || fail "#s must end well, or launchd starts it again"
+soon '[ "$(waits)" = 0 ]' || fail "#s a process stays on the lab"
+
+# (t) the Mac fell silent without closing the link (asleep, another network): the lab side ends by itself
+fresh; sleep 8 | ORCH_STATE="$TMP/lab" /usr/bin/python3 -B -c '
+import importlib.machinery, importlib.util, sys, time
+loader = importlib.machinery.SourceFileLoader("oc", sys.argv[1])
+oc = importlib.util.module_from_spec(importlib.util.spec_from_loader("oc", loader)); loader.exec_module(oc)
+oc.SILENCE = 1; t = time.time(); oc.wait(); sys.exit(time.time() - t > 4)' "$HERE/../orch-courier" > "$TMP/said" || fail "#t"
+[ "$(wc -c < "$TMP/said" | tr -d ' ')" = 1 ] || fail "#t one hello, no signal for an empty box"
 echo PASS

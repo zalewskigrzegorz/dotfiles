@@ -3,17 +3,22 @@
 cannot open a connection to it. bin/orch-mail leaves the mail in <state>/courier/out of its own machine.
 
   orch-courier                     one run (does nothing while another one works); exit 1 = something still waits
+  orch-courier next                the same, but after the one at work now
+  orch-courier listen              push: keeps one ssh to the lab open and makes a run at each sign from it, until voice
+                                   leaves the lab. The plain run every 30 s stays: it is all there is while the link is down
+  orch-courier wait                the lab's end of that ssh: a sign (an empty line, "look now") for each new mail
   orch-courier out | drop <id> | has <group> <id> | put <group>    one step on this machine, used over ssh
 
 Nothing is lost or doubled when a run dies anywhere: the journal says "sending" before the delivery and "delivered" after
 it, only then the original goes. "sending" from a dead run = look for the number in the receiver's mailbox and outbox first.
-<state>/courier/{out/,journal/,log}; the log has numbers and times, no text.
+<state>/courier/{out/,journal/,log,listen.log}; the logs have numbers and times, no text.
 COURIER_REMOTE: how the lab starts this script (default: from its dotfiles).
 """
 import fcntl
 import json
 import os
 import re
+import select
 import subprocess
 import sys
 import time
@@ -27,6 +32,7 @@ ENV = dict(os.environ, PATH=":".join([os.environ.get("PATH", "/usr/bin:/bin"), "
 SSH = ["ssh", "-a", "-o", "BatchMode=yes", "-o", "IdentityAgent=none", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2"]
 ROUTES = ([], ["-o", "HostName=100.95.94.121", "-o", "HostKeyAlias=192.168.50.10"])  # at home; away: Tailscale, same host key
 ID = re.compile(r"[0-9]+-[0-9]+(-exp)?")
+SILENCE = 60  # the lab ends its side when the Mac says nothing for so long; the Mac speaks four times as often
 HELD = []  # the lock, handed to every child: a delivery that outlives a killed run keeps the next one out until it ends
 EXPIRED = "Zgoda wygasła, zanim dotarła. Nic nie zostało wykonane, trzeba zapytać od nowa."
 
@@ -48,13 +54,16 @@ def write(path, text):
 
 # ── one machine ──
 
+def names():
+    return sorted(n for n in os.listdir(OUT) if ID.fullmatch(n)) if os.path.isdir(OUT) else []
+
+
 def out():
     mails = []
-    for name in sorted(os.listdir(OUT)) if os.path.isdir(OUT) else []:
-        if ID.fullmatch(name):
-            with open(os.path.join(OUT, name)) as f:
-                group, expires, subject, text = f.read().split("\n", 3)
-            mails.append({"id": name, "group": group, "expires": int(expires or 0), "subject": subject, "text": text})
+    for name in names():
+        with open(os.path.join(OUT, name)) as f:
+            group, expires, subject, text = f.read().split("\n", 3)
+        mails.append({"id": name, "group": group, "expires": int(expires or 0), "subject": subject, "text": text})
     return mails
 
 
@@ -121,8 +130,11 @@ class Lab:
         return json.loads(p.stdout)
 
 
-def log(msg):
-    with open(os.path.join(DIR, "log"), "a") as f:
+def log(msg, name="log"):
+    path = os.path.join(DIR, name)
+    if os.path.exists(path) and os.path.getsize(path) > 200000:
+        os.replace(path, path + ".old")
+    with open(path, "a") as f:
         f.write(time.strftime("%Y-%m-%dT%H:%M:%S ") + msg + "\n")
 
 
@@ -144,13 +156,13 @@ def carry(m, state, there, delete, find, deliver):
     delete(n)
 
 
-def run():
+def run(after=False):
     os.makedirs(JOURNAL, exist_ok=True)
     if dark():
         return 0  # an agent woken now would be cut off in its turn
     lock = open(os.path.join(DIR, "lock"), "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(lock, fcntl.LOCK_EX | (0 if after else fcntl.LOCK_NB))
     except BlockingIOError:
         return 0
     HELD.append(lock.fileno())
@@ -186,9 +198,76 @@ def run():
     return 1 if errors else 0
 
 
+# ── push: a sign carries nothing and is not trusted, it only starts a run ──
+
+def wait():
+    seen, heard = names(), time.monotonic()
+    os.write(1, b"\n")  # the link is up; also covers what came while it was down
+    while time.monotonic() - heard < SILENCE:
+        if select.select([0], [], [], 0.2)[0]:  # no inotifywait on the lab; a look at the folder costs next to nothing
+            if not os.read(0, 4096):
+                return
+            heard = time.monotonic()
+        now = names()
+        if set(now) - set(seen):
+            os.write(1, b"\n")
+        seen = now
+
+
+def on_lab():
+    try:
+        with open(os.path.join(os.path.dirname(DIR), "voice", "host")) as f:
+            return f.read().strip() == "lab"
+    except FileNotFoundError:
+        return False
+
+
+def link(route):
+    """One ssh, until it ends. True = the lab was there."""
+    up = False
+    with subprocess.Popen([*SSH, *route, "mrglaszki", REMOTE + " wait"], bufsize=0, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
+        try:
+            while on_lab():
+                if select.select([p.stdout], [], [], SILENCE / 4)[0]:
+                    if not os.read(p.stdout.fileno(), 4096):  # takes all the signs so far: one run serves them
+                        break
+                    if not up:
+                        log("link up" + (", Tailscale" if route else ""), "listen.log")
+                    up = True
+                    subprocess.run([os.path.realpath(__file__), "next"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                elif not up:
+                    break
+                p.stdin.write(b"\n")
+        except BrokenPipeError:
+            pass
+        finally:
+            p.kill()
+    return up
+
+
+def listen():
+    os.makedirs(DIR, exist_ok=True)
+    lock = open(os.path.join(DIR, "listen.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("orch-courier: another one listens")
+    pause = 1
+    while on_lab():
+        start = time.monotonic()
+        up = any(link(r) for r in ROUTES)
+        lived = time.monotonic() - start
+        if up or pause == 1:
+            log("link down after %d s" % lived if up else "no link", "listen.log")
+        pause = 1 if up and lived > SILENCE else min(pause * 2, 30)
+        time.sleep(pause)
+
+
 if __name__ == "__main__":
     os.umask(0o077)
     a = sys.argv[1:]
+    if a in (["next"], ["listen"], ["wait"]):
+        sys.exit(run(after=True) if a == ["next"] else listen() if a == ["listen"] else wait())
     steps = {"out": (out, 0), "drop": (drop, 1), "has": (has, 2), "put": (lambda g: put(g, json.load(sys.stdin)), 1)}
     if not a:
         sys.exit(run())
