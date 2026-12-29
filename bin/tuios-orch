@@ -37,6 +37,7 @@ if [ "${1:-}" = "--mark" ]; then
     g="$ORCH_GROUP"; "$og" --register "$g" "$TUIOS_PANE_ID"
   fi
   [ -n "$g" ] || { echo "not an orchestrator pane: not in the registry, no ORCH_GROUP" >&2; exit 1; }
+  ! "$og" --elsewhere "$g" || exit 1
   [ "$g" != voice ] || claude-yolo voice
   tuios set-agent-meta -w "$TUIOS_PANE_ID" --source greg role=orch "orch=$g" >/dev/null
   [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || "$og" --set-session "$g" "$CLAUDE_CODE_SESSION_ID"
@@ -70,6 +71,7 @@ rows() {
 start() { # group -> starts its orchestrator from the preset, registers and prints the window id
   local g=$1 s cwd out id lab="" first=()
   [ -z "$("$og" --host "$g")" ] || { echo "$("$og" --name "$g") działa na labie, tu go nie uruchamiam" >&2; return 1; }
+  ! "$og" --elsewhere "$g" || return 1
   # Nobody types into ORCH voice, so it gets its first turn here. On the lab it has neither skills nor --mark (bin/claude-slot).
   if [ "$g" = voice ]; then
     [ "$(uname)" = Darwin ] && first=(--prompt "Load the g-orch skill, run its section 0, then the voice section. Then end the turn.") ||
@@ -88,6 +90,7 @@ start() { # group -> starts its orchestrator from the preset, registers and prin
 
 restart() { # group yes dry unattended -> closes the running orchestrator window, starts a fresh one
   local g=$1 yes=$2 dry=$3 un=${4:-0} name id row s st unread a msgs n i f
+  ! "$og" --elsewhere "$g" || return 1
   name=$("$og" --name "$g")
   id=$("$og" --window "$g")
   [ -z "$id" ] || row=$(tuios list-agents --all --all-sessions --json | jq -r --arg id "$id" '(.agents // [])[] | select(.window_id == $id) | [.session, .state, (.unread // 0)] | @tsv' | head -1)

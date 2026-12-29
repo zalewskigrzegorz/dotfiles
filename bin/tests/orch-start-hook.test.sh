@@ -37,4 +37,12 @@ case "$out" in *"ORCH voice"*) ;; *) fail "#8 registered: $out" ;; esac
 [ "$(cat "$ORCH_STATE/yolo")" = "sess-v voice" ] || fail "#8 YOLO for this session: $(cat "$ORCH_STATE/yolo")"
 out=$(env -u ORCH_GROUP TUIOS_PANE_ID=pane-new PATH="$ORCH_STATE/bin:$PATH" bash "$HOOK" <<<'{"session_id":"sess-1"}')
 [ "$(wc -l < "$ORCH_STATE/yolo" | tr -d ' ')" = 1 ] || fail "#9 another orchestrator gets no YOLO"
+# The group's orchestrator is alive on another tuios server: a pane started from the preset here learns it is not one.
+mkdir -p "$ORCH_STATE/srv/tuios"; : > "$ORCH_STATE/srv/tuios/tuios.sock"; unset XDG_RUNTIME_DIR
+printf '#!/bin/sh\n[ -n "$XDG_RUNTIME_DIR" ] && echo "{\\"agents\\":[{\\"window_id\\":\\"far\\"}]}" || echo "{\\"agents\\":[]}"\n' > "$ORCH_STATE/bin/tuios"
+XDG_RUNTIME_DIR="$ORCH_STATE/srv" orch-group --register home far
+out=$(ORCH_GROUP=home TUIOS_PANE_ID=pane-h PATH="$ORCH_STATE/bin:$PATH" bash "$HOOK" <<<'{"session_id":"sess-h"}')
+case "$out" in *"not the orchestrator"*) ;; *) fail "#10 second server: $out" ;; esac
+case "$out" in *"standing orchestrator"*) fail "#10 still told it is one: $out" ;; esac
+[ "$(orch-group --window home)" = far ] && [ ! -e "$ORCH_STATE/home/session" ] || fail "#10 registry changed"
 echo PASS

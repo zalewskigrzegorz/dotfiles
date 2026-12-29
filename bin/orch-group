@@ -9,6 +9,8 @@
 #        orch-group --from-name <name>   window name back to its group, or nothing
 #        orch-group --register <g> <id>  record the one orchestrator window of a group (bin/tuios-orch)
 #        orch-group --window <group>     its recorded window id, or nothing
+#        orch-group --elsewhere <group>  exit 0 and one line on stderr when that window is alive on another tuios
+#                                        server than the one reached from here; --register and --set-session then refuse
 #        orch-group --host <group>       the machine it runs on (lab | mac, the file <state>/<group>/host), or nothing = this one
 #        orch-group --pane <id>          the group whose orchestrator is this window, or nothing
 #        orch-group --set-session <g> <sid>  record the orchestrator's Claude session (orch-start hook)
@@ -56,6 +58,23 @@ of_path() {
   done
 }
 
+# The tuios CLI picks its server by $XDG_RUNTIME_DIR alone and ignores TUIOS_SOCKET.
+here() {
+  if [ -n "${XDG_RUNTIME_DIR:-}" ]; then printf '%s/tuios/tuios.sock' "$XDG_RUNTIME_DIR"
+  elif [ -O "/run/user/$(id -u)" ]; then printf '/run/user/%s/tuios/tuios.sock' "$(id -u)"
+  else printf '/tmp/tuios-%s/tuios.sock' "$(id -u)"; fi
+}
+
+elsewhere() {
+  local id sock e=(env -u TUIOS_PANE_ID -u TUIOS_PANE_TOKEN -u TUIOS_SESSION -u XDG_RUNTIME_DIR)
+  id=$(cat "$state/$1/window" 2>/dev/null); sock=$(cat "$state/$1/socket" 2>/dev/null)
+  [ -n "$id" ] && [ -e "$sock" ] && [ "$sock" != "$(here)" ] || return 1
+  case "$sock" in */tuios/tuios.sock) e+=("XDG_RUNTIME_DIR=${sock%/tuios/tuios.sock}") ;; esac
+  "${e[@]}" timeout 10 tuios list-agents --all --all-sessions --json 2>/dev/null |
+    jq -e --arg id "$id" 'any((.agents // [])[]; .window_id == $id)' >/dev/null 2>&1 || return 1
+  echo "ORCH $(display "$1") już działa w oknie ${id:0:8} na innym serwerze tuios ($sock, tutaj $(here)): rejestr bez zmian" >&2
+}
+
 display() { case "$1" in work) printf '%s' "${WORK_GITHUB_ORG_LOWER:-work}" ;; *) printf '%s' "$1" ;; esac; }
 
 case "${1:-}" in
@@ -80,11 +99,14 @@ case "${1:-}" in
   --register)
     case "${3:-}" in *[[:space:]]*) echo "window id with whitespace: refused" >&2; exit 2 ;; esac
     printf '%s\n' "${ORCH_GROUPS[@]}" | grep -qx "${2:-}" && [ -n "${3:-}" ] || { echo "usage: --register <group> <window-id>" >&2; exit 2; }
-    mkdir -p "$state/$2" && printf '%s\n' "$3" > "$state/$2/window" ;;
+    ! elsewhere "$2" || exit 1
+    mkdir -p "$state/$2" && printf '%s\n' "$(here)" > "$state/$2/socket" && printf '%s\n' "$3" > "$state/$2/window" ;;
+  --elsewhere) elsewhere "${2:?group}"; exit ;;
   --window) [ -n "${2:-}" ] && cat "$state/$2/window" 2>/dev/null ;;
   --host) [ -n "${2:-}" ] && cat "$state/$2/host" 2>/dev/null ;;
   --set-session)
     printf '%s\n' "${ORCH_GROUPS[@]}" | grep -qx "${2:-}" && [ -n "${3:-}" ] || { echo "usage: --set-session <group> <session-id>" >&2; exit 2; }
+    ! elsewhere "$2" || exit 1
     mkdir -p "$state/$2" && printf '%s\n' "$3" > "$state/$2/session" ;;
   --by-session)
     [ -n "${2:-}" ] || exit 0
@@ -92,7 +114,7 @@ case "${1:-}" in
   --pane)
     [ -n "${2:-}" ] || exit 0
     for g in "${ORCH_GROUPS[@]}"; do [ "$(cat "$state/$g/window" 2>/dev/null)" = "$2" ] && { echo "$g"; exit 0; }; done ;;
-  -*|"") sed -n '4,15p' "$0" >&2; exit 2 ;;
+  -*|"") sed -n '4,19p' "$0" >&2; exit 2 ;;
   *) of_path "$1" ;;
 esac
 exit 0

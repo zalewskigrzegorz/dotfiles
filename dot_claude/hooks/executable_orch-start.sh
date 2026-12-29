@@ -30,6 +30,10 @@ if [ -z "$g" ] && [ -n "$sid" ] && [ -n "${TUIOS_PANE_ID:-}" ]; then
   fi
 fi
 [ -n "$g" ] || exit 0
+if msg=$(orch-group --elsewhere "$g" 2>&1); then  # alive on another tuios server
+  echo "$msg. You are not the orchestrator here: work as a plain session, never run tuios-orch --mark, and tell Greg this in your first reply."
+  exit 0
+fi
 [ -n "$sid" ] && orch-group --set-session "$g" "$sid"
 [ "$g" != voice ] || CLAUDE_CODE_SESSION_ID="$sid" claude-yolo voice >/dev/null 2>&1
 ORCH_GROUP="$g"

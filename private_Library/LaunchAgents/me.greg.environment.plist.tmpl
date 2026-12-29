@@ -4,11 +4,12 @@
 <dict>
   <key>Label</key>
   <string>me.greg.environment</string>
+  <!-- Never XDG_RUNTIME_DIR: tuios takes its socket from it, so apps and launchd jobs got a second tuios server (2026-12-29). -->
   <key>ProgramArguments</key>
   <array>
     <string>/bin/sh</string>
     <string>-c</string>
-    <string>launchctl setenv XDG_CONFIG_HOME "{{ .chezmoi.homeDir }}/.config" &amp;&amp; launchctl setenv XDG_CACHE_HOME "{{ .chezmoi.homeDir }}/.cache" &amp;&amp; launchctl setenv XDG_DATA_HOME "{{ .chezmoi.homeDir }}/.local/share" &amp;&amp; launchctl setenv XDG_STATE_HOME "{{ .chezmoi.homeDir }}/.local/state" &amp;&amp; launchctl setenv XDG_RUNTIME_DIR "{{ .chezmoi.homeDir }}/.local/run" &amp;&amp; launchctl setenv XDG_BIN_HOME "{{ .chezmoi.homeDir }}/.local/bin"</string>
+    <string>launchctl setenv XDG_CONFIG_HOME "{{ .chezmoi.homeDir }}/.config" &amp;&amp; launchctl setenv XDG_CACHE_HOME "{{ .chezmoi.homeDir }}/.cache" &amp;&amp; launchctl setenv XDG_DATA_HOME "{{ .chezmoi.homeDir }}/.local/share" &amp;&amp; launchctl setenv XDG_STATE_HOME "{{ .chezmoi.homeDir }}/.local/state" &amp;&amp; launchctl setenv XDG_BIN_HOME "{{ .chezmoi.homeDir }}/.local/bin"</string>
   </array>
   <key>RunAtLoad</key>
   <true/>

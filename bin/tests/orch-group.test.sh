@@ -67,4 +67,25 @@ export ORCH_STATE="$TMP/state"
 [ -z "$("$SCRIPT" --host home)" ] || fail "#23 no host file = this machine"
 echo lab > "$TMP/state/home/host"; [ "$("$SCRIPT" --host home)" = lab ] || fail "#23 host"
 "$SCRIPT" --register home "$(printf 'abc\nnot ready')" 2>/dev/null && fail "#22 a multi-line id must be refused"
+
+# Two tuios servers: while the recorded window is alive on one, nobody on the other takes the group over.
+cat > "$TMP/bin/tuios" <<'EOF'
+#!/bin/sh
+[ "${XDG_RUNTIME_DIR:-}" = "$SRV" ] && cat "$SRV/agents.json" || echo '{"agents":[]}'
+EOF
+export SRV="$TMP/srv"; mkdir -p "$SRV/tuios"; : > "$SRV/tuios/tuios.sock"
+unset XDG_RUNTIME_DIR
+echo '{"agents":[{"window_id":"live"}]}' > "$SRV/agents.json"
+XDG_RUNTIME_DIR="$SRV" "$SCRIPT" --register gzyms live || fail "#24 register on its own server"
+"$SCRIPT" --set-session gzyms other 2>/dev/null && fail "#24 set-session from the other server"
+out=$("$SCRIPT" --register gzyms intruder 2>&1) && fail "#24 register from the other server"
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 1 ] || fail "#24 one line: $out"
+case "$out" in *"$SRV/tuios/tuios.sock"*) ;; *) fail "#24 names the server: $out" ;; esac
+[ "$("$SCRIPT" --window gzyms)" = live ] && [ ! -e "$ORCH_STATE/gzyms/session" ] || fail "#24 registry untouched"
+"$SCRIPT" --elsewhere gzyms 2>/dev/null || fail "#25 elsewhere"
+XDG_RUNTIME_DIR="$SRV" "$SCRIPT" --elsewhere gzyms && fail "#25 its own server is not elsewhere"
+XDG_RUNTIME_DIR="$SRV" "$SCRIPT" --register gzyms next || fail "#25 its own server replaces as before"
+echo '{"agents":[]}' > "$SRV/agents.json"
+"$SCRIPT" --register gzyms taker || fail "#26 the window is gone there: free to take"
+[ "$("$SCRIPT" --window gzyms)" = taker ] || fail "#26 taken"
 echo PASS

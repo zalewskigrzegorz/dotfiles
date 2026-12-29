@@ -14,7 +14,8 @@ cat > "$TMP/bin/tuios" <<'EOF'
 #!/bin/sh
 echo "$*" >> "$LOG"
 case "$1" in
-  list-agents) case "$*" in *all-sessions*) [ -n "${NOALL:-}" ] && echo '{}' || cat "$AGENTS" ;; *) cat "$AGENTS" ;; esac ;;
+  list-agents) [ -n "${SRV:-}" ] && [ "${XDG_RUNTIME_DIR:-}" = "$SRV" ] && { cat "$SRV/agents.json"; exit 0; }
+    case "$*" in *all-sessions*) [ -n "${NOALL:-}" ] && echo '{}' || cat "$AGENTS" ;; *) cat "$AGENTS" ;; esac ;;
   ls) printf '%s' "[{\"name\":\"mono-feat\",\"worktree\":{\"repo_root\":\"$WORK_MONOREPO_DIR\"}},{\"name\":\"bazgroly\"}]" ;;
   get-window) printf '{"display_name":"%s"}' "$WINNAME" ;;
   read-agent-messages) cat "$MSGS" ;;
@@ -177,5 +178,23 @@ grep -q -- "--prompt .*voice-inbox" "$LOG" || fail "#m first line: $(cat "$LOG")
 grep -q "send-agent-message -s voice -w 11111111-2222-3333-4444-555555555555 --subject waiting body" "$LOG" || fail "#m queued mail: $(cat "$LOG")"
 [ -z "$(ls "$ORCH_STATE/voice/outbox")" ] || fail "#m outbox not emptied"
 : > "$LOG"; "$SCRIPT" --restart voice --unattended 2>/dev/null; grep -q -- "--prompt Load the g-orch skill" "$LOG" || fail "#m the Mac starts it as before: $(cat "$LOG")"
+
+# (n) a second tuios server: the group's orchestrator is alive on the first one, so here nothing marks, starts or closes
+export SRV="$TMP/srv"; mkdir -p "$SRV/tuios"; : > "$SRV/tuios/tuios.sock"; unset XDG_RUNTIME_DIR
+echo '{"agents":[{"session":"dotfiles","window_id":"s1","state":"idle"},{"session":"voice","window_id":"s2","state":"idle"}]}' > "$SRV/agents.json"
+echo '{"agents":[]}' > "$AGENTS"
+XDG_RUNTIME_DIR="$SRV" "$og" --register home s1; XDG_RUNTIME_DIR="$SRV" "$og" --register voice s2
+echo mine > "$ORCH_STATE/home/session"
+: > "$LOG"
+TUIOS_PANE_ID=t1 TUIOS_SESSION=dotfiles ORCH_GROUP=home "$SCRIPT" --mark 2>/dev/null && fail "#n mark"
+# both servers restore the same saved sessions, so a pane here can carry the recorded id
+TUIOS_PANE_ID=s1 TUIOS_SESSION=dotfiles CLAUDE_CODE_SESSION_ID=twin "$SCRIPT" --mark 2>/dev/null && fail "#n mark of a twin"
+"$SCRIPT" --restart voice --unattended 2>/dev/null && fail "#n start"
+grep -qE "start-agent|close-window|set-agent-meta" "$LOG" && fail "#n acted: $(cat "$LOG")"
+[ "$("$og" --window home) $("$og" --window voice)" = "s1 s2" ] && [ "$(cat "$ORCH_STATE/home/session")" = mine ] || fail "#n registry changed"
+XDG_RUNTIME_DIR="$SRV" TUIOS_PANE_ID=s1 TUIOS_SESSION=dotfiles "$SCRIPT" --mark || fail "#n mark on its own server"
+echo '{"agents":[]}' > "$SRV/agents.json"
+TUIOS_PANE_ID=t1 TUIOS_SESSION=dotfiles ORCH_GROUP=home "$SCRIPT" --mark || fail "#n gone there: this pane is it"
+[ "$("$og" --window home)" = t1 ] || fail "#n not registered"
 
 echo PASS
