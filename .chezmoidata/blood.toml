@@ -1,0 +1,9 @@
+# Blood toolchain (stage 27) and the tools it builds (stage 29b). Bump: blood/CLAUDE.md.
+[blood]
+version = "0.0.26"
+# Built from blood/<name with _>.blood. Drop a name to go back to its scriptc/<name>.ts.
+tools = ["audit-drift"]
+
+[blood.sha256]
+macos-arm64 = "d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028"
+linux-x86_64 = "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6"

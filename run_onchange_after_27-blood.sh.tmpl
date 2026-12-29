@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Install the pinned Blood compiler (anomalyco/blood, pre-alpha) → ~/.blood/toolchains/v<version>,
+# with ~/.local/bin/blood pointing at it. No brew formula. The upstream install.sh is not used:
+# it does the same (check sha256, unpack, symlink) but fetches SHA256SUMS.txt next to the archive,
+# while the sums here are pinned in .chezmoidata/blood.toml.
+#
+# Never fails the apply: any problem leaves the previous compiler and writes the marker below,
+# which changes this script's content, so the next apply retries.
+# last failure: {{ output "bash" "-c" "cat ~/.local/state/dotfiles/blood-failed 2>/dev/null || true" | trim }}
+set -uo pipefail
+
+VERSION="{{ .blood.version }}"
+{{ if and (eq .chezmoi.os "darwin") (eq .chezmoi.arch "arm64") -}}
+HOST="macos-arm64"
+{{ else if and (eq .chezmoi.os "linux") (eq .chezmoi.arch "amd64") -}}
+HOST="linux-x86_64"
+{{ else -}}
+echo "blood: no pinned build for {{ .chezmoi.os }}/{{ .chezmoi.arch }}, skipping."
+exit 0
+{{ end -}}
+case "$HOST" in
+  macos-arm64)  SHA256="{{ index .blood.sha256 "macos-arm64" }}" ;;
+  linux-x86_64) SHA256="{{ index .blood.sha256 "linux-x86_64" }}" ;;
+esac
+
+DEST="${HOME}/.blood/toolchains/v${VERSION}"
+MARKER="${HOME}/.local/state/dotfiles/blood-failed"
+
+fail() {
+  echo "blood: $* Keeping what is installed, the next apply retries." >&2
+  mkdir -p "${MARKER%/*}" && date > "$MARKER"
+  exit 0
+}
+
+if [[ ! -x "$DEST/blood" ]]; then
+  mkdir -p "${DEST%/*}" || fail "cannot create ${DEST%/*}."
+  TMP="$(mktemp -d "${DEST%/*}/.stage.XXXXXX")" || fail "no temp dir."
+  trap 'rm -rf "$TMP"' EXIT
+  archive="blood-${VERSION}-${HOST}.tar.gz"
+  curl -fsSL --proto '=https' --connect-timeout 20 --max-time 600 -o "$TMP/$archive" \
+    "https://github.com/anomalyco/blood/releases/download/v${VERSION}/${archive}" || fail "download failed."
+  if command -v sha256sum >/dev/null; then sum="$(sha256sum "$TMP/$archive")"; else sum="$(shasum -a 256 "$TMP/$archive")"; fi
+  [[ "${sum%% *}" == "$SHA256" ]] || fail "sha256 of $archive does not match the pin."
+  mkdir "$TMP/toolchain" && tar -xzf "$TMP/$archive" -C "$TMP/toolchain" || fail "unpack failed."
+  [[ "$(BLOOD_TOOLCHAIN=local "$TMP/toolchain/blood" --version)" == "blood ${VERSION} "* ]] || fail "the new binary does not run here."
+  mv "$TMP/toolchain" "$DEST" || fail "cannot move into $DEST."
+fi
+
+mkdir -p "${HOME}/.local/bin"
+ln -sfn "$DEST/blood" "${HOME}/.local/bin/blood" || fail "cannot link ~/.local/bin/blood."
+echo "blood: ${VERSION} → ~/.local/bin/blood"

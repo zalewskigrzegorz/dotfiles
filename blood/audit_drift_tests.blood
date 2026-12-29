@@ -1,0 +1,66 @@
+namespace audit_drift
+
+/// Answers chezmoi from `/stub-<last argument>` in MemFs; `/stub-fail` holds stderr of an exit 1.
+priv layer Chezmoi.Stub: std.sys.Process needs { std.sys.Process, std.sys.Fs } {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        assert cmd.program == "chezmoi"
+        let stderr = std.sys.Fs.read_text("/stub-fail") ?? ""
+        if !stderr.is_empty() { return std.sys.Output { status: .Code(1), stdout: "", stderr } }
+        let key = cmd.args[cmd.args.len() - 1]
+        let stdout = std.sys.Fs.read_text("/stub-$key") ?? ""
+        std.sys.Output { status: .Code(0), stdout, stderr: "" }
+    }
+    ..
+}
+
+priv fn stub(diff: str, scripts: str, managed: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text("/stub-diff", diff)?
+    std.sys.write_text("/stub-scripts", scripts)?
+    std.sys.write_text("/stub---path-style=all", managed)?
+}
+
+test "no drift, and a diff without file headers" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Process.Test, Chezmoi.Stub } {
+        assert report()? == "No drift.\n"
+        stub(" \n\t\n", "", "")?
+        assert report()? == "No drift.\n"
+        stub("some text\n+x\n", "", "")?
+        assert report()? == "No drift entries parsed.\n"
+    }
+}
+
+test "one row per class, sorted, unmanaged falls back to HOME" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Process.Test, Chezmoi.Stub } {
+        std.sys.Env.Test.set("HOME", "/h")
+        std.sys.Fs.write("/t-bin", b"\x7fELF....")?
+        std.sys.Fs.write("/t-sh", b"#!/bin/sh\n")?
+        let diff = ""
+        for p in ["tmpl", "sh", "run.sh", "bin", "bin", "new"] { diff.push("diff --git a/$p b/$p\n+x\n") }
+        stub(diff, "run.sh\n", r#"{"bin":{"absolute":"/t-bin","sourceAbsolute":"/s/bin","sourceRelative":"bin"},
+            "sh":{"absolute":"/t-sh","sourceAbsolute":"/s/sh","sourceRelative":"sh"},
+            "tmpl":{"absolute":"/t-bin","sourceAbsolute":"/s/x.tmpl","sourceRelative":"x.tmpl"}}"#)?
+        let rows = report()?.lines()
+        assert rows.len() == 7
+        assert rows[2] == "bin${" ".repeat(57)}BINARY_DRIFT      chezmoi re-add /t-bin  (verify exec bit after)"
+        assert rows[3] == "new${" ".repeat(57)}FILE_DRIFT        chezmoi re-add /h/new"
+        assert rows[4] == "run.sh${" ".repeat(54)}FAKE_SCRIPT       ignore — runs every apply"
+        assert rows[5] == "sh${" ".repeat(58)}FILE_DRIFT        chezmoi re-add /t-sh"
+        assert rows[6] == "tmpl${" ".repeat(56)}TEMPLATE_DRIFT    see Template-aware re-sync in CLAUDE.md"
+    }
+}
+
+test "a failing chezmoi is exit 1 with its stderr, not no drift" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.Process.Test, Chezmoi.Stub } {
+        std.sys.write_text("/stub-fail", "  op: session expired\n")?
+        assert main() == 1
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+        assert std.sys.Stdio.Capture.stderr_text()? == "audit-drift: `chezmoi diff` exited 1\nop: session expired\n"
+    }
+}
+
+test "magic bytes" {
+    let binary = [b"\x7fELF", b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"MZ\x90\x00"]
+    for head in binary { assert is_binary_head(head) }
+    assert !is_binary_head(b"MZ")
+    assert !is_binary_head(b"#!/b")
+}

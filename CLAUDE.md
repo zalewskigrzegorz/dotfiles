@@ -28,6 +28,7 @@ Personal dotfiles managed by [chezmoi](https://chezmoi.io). `chezmoi apply` must
 ├── agent-skills/                   # synced into ~/.claude/skills
 ├── bin/                            # PATH-exposed scripts
 ├── scriptc/                        # TypeScript compiled to native binaries in bin/ (stage 29)
+├── blood/                          # Blood (pre-alpha, pilot) compiled to native binaries in bin/ (stage 29b)
 ├── scripts/                        # repo maintenance (not on PATH)
 ├── userscripts/                    # Tampermonkey userscripts for Vimma (installed from raw GitHub URL)
 ├── docs/                           # operational notes
@@ -53,8 +54,10 @@ Personal dotfiles managed by [chezmoi](https://chezmoi.io). `chezmoi apply` must
 | 25 | install Claude Code CLI |
 | 26 | Serena as a uv tool (user-scope MCP, fetches its own TS server); see `agent-rules/code-indexing-proactive.md` |
 | 27 | Mac: Plannotator binary (pinned, SLSA-verified); sharing off via `PLANNOTATOR_SHARE=disabled` in `env.nu.tmpl` |
+| 27 | Blood compiler (pinned, sha256) → `~/.blood/toolchains/`, `~/.local/bin/blood`; never fails the apply |
 | 28 | rsync `bin/` → `~/bin` (keeps exec bit; `bin/**` is chezmoi-ignored) |
 | 29 | compile `scriptc/*.ts` → native binaries in `bin/` + `~/bin` |
+| 29b | the same for the tools listed in `.chezmoidata/blood.toml`, from `blood/`, over the scriptc binary |
 | 30 | rsync `agent-skills/` → `~/.claude/skills` |
 | 31 | `agent-rules/*.md` (`alwaysApply: true`) → `~/.claude/CLAUDE.md`; `agent-rules/scoped/*.md` (`paths:`, off the 150k startup budget) → `~/.claude/rules/`. Work-monorepo-only content goes to `scoped/`; the private overlay's `scoped/` goes to `~/.claude/rules/` too. A rule that is neither `alwaysApply: true` nor in `scoped/` with `paths:` loads nowhere |
 | 32 / 33 | apply `agent-mcp/mcp-servers.json.tmpl` / `agent-plugins/plugins.json.tmpl` |
@@ -81,7 +84,7 @@ bin/gitleaks-dotfiles              # scan repo for leaked secrets
 
 ## Drift audit & adding apps
 
-**`bin/audit-drift` first** (compiled from `scriptc/audit-drift.ts`, gitignored: edit the `.ts`). It classifies `chezmoi diff` without loading content:
+**`bin/audit-drift` first** (compiled from `blood/audit_drift.blood`, gitignored: edit that; `scriptc/audit-drift.ts` is the fallback). It classifies `chezmoi diff` without loading content:
 
 - `FILE_DRIFT` → `chezmoi re-add`. `BINARY_DRIFT` → same, but `re-add` can drop the exec bit without an `executable_` prefix.
 - `TEMPLATE_DRIFT` → `re-add` may no-op; rewrite the `.tmpl` by hand (`.claude/rules/chezmoi-templates.md`).
@@ -105,7 +108,7 @@ A bundle Greg hands over (zip, patch, README): map every part its README lists t
 
 ## Native helpers — `scriptc/`
 
-Read `scriptc/CLAUDE.md` (loads with `scriptc/`) before editing any `scriptc/*.ts`.
+Read `scriptc/CLAUDE.md` (loads with `scriptc/`) before editing any `scriptc/*.ts`, `blood/CLAUDE.md` before any `.blood`.
 
 ## Claude-specific
 

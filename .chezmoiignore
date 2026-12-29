@@ -25,6 +25,8 @@ claude-slots/**
 # The build output lands in bin/ (and ~/bin); the sources belong to the repo,
 # not the home directory.
 scriptc/**
+# Same for the Blood sources, compiled by run_onchange_after_29b.
+blood/**
 
 # bin/ is rsynced to ~/bin by run_onchange_after_28, not applied by chezmoi.
 # Reason: chezmoi derives a target's exec bit from the SOURCE FILENAME

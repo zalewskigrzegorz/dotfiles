@@ -1,0 +1,142 @@
+// Compact, classified summary of chezmoi drift: saves tokens vs. having Claude read the full
+// `chezmoi diff` and reason about every entry. One line per drifted path:
+//   PATH | KIND | SUGGESTED_ACTION
+//
+// Port of scriptc/audit-drift.ts (kept as the way back, see blood/README.md). Exits 0 unless
+// chezmoi itself fails.
+namespace audit_drift
+
+/// Row of `chezmoi managed --path-style=all`. A row without all three fields fails the decode.
+@derive(std.Json)
+pub struct Managed {
+    pub absolute: str
+    pub sourceAbsolute: str
+    pub sourceRelative: str
+}
+
+@derive(Copy, Eq, Show)
+pub enum Kind {
+    /// Plain file: re-add or apply.
+    File
+    /// Source is a .tmpl: `chezmoi re-add` may leave it untouched.
+    Template
+    /// Binary: re-add can drop the exec bit without an `executable_` prefix.
+    Binary
+    /// `run_*` script: in every diff because it runs on every apply, not real drift.
+    Script
+}
+
+pub struct ChezmoiFailed { pub message: str }
+
+/// A failing chezmoi must not read as "no drift": stdout is empty either way. An expired
+/// 1Password session is the usual cause and it needs to be visible.
+priv fn chezmoi(args: Vec<str>) -> str needs { std.sys.Process } fails { ChezmoiFailed } {
+    let cmd = std.sys.command("chezmoi")
+    cmd.args = args.clone()
+    let status = "null"
+    let stderr = ""
+    if (try std.sys.Process.run_status(cmd)) is .Ok(out) {
+        if out.status is .Code(0) { return out.stdout.clone() }
+        if out.status is .Code(code) { status = "$code" }
+        stderr = out.stderr.trim()
+    }
+    let message = "audit-drift: `chezmoi ${std.text.join(args, " ")}` exited $status"
+    if !stderr.is_empty() { message.push("\n$stderr") }
+    fail ChezmoiFailed { message }
+}
+
+pub fn drifted_paths(diff: str) -> Vec<str> {
+    let seen: Set<str> = Set.new()
+    for line in diff.split("\n") {
+        let rest = line.strip_prefix("diff --git a/") catch { NotFound => continue }
+        let cut = rest.find(" b/") ?? rest.len()
+        let _ = seen.insert(rest[0..cut].clone())
+    }
+    let paths = [p.clone() for p in seen.items_view()]
+    paths.sort()
+    paths
+}
+
+/// Magic-byte sniff: `file` calls every shell script "executable".
+pub fn is_binary_head(head: [u8]) -> bool {
+    if head.len() < 4 { return false }
+    if head[0] == 0x4d && head[1] == 0x5a { return true } // PE
+    let magic = (head[0].to_u32() << 24) | (head[1].to_u32() << 16) | (head[2].to_u32() << 8) | head[3].to_u32()
+    match magic {
+        0x7f454c46 => true // ELF
+        0xfeedface | 0xfeedfacf | 0xcefaedfe | 0xcffaedfe => true // Mach-O
+        0xcafebabe | 0xbebafeca => true // Mach-O fat
+        _ => false
+    }
+}
+
+priv fn read_head(path: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let head = std.bytes.Bytes.new()
+    let _ = std.sys.Fs.read_at(fd, 0, 4, mut head)?
+    head.into_vec()
+}
+
+pub fn classify(path: str, source: str, target: str, scripts: Set<str>) -> Kind needs { std.sys.Fs } {
+    if scripts.contains(path) { return .Script }
+    if source.is_empty() { return .File }
+    if source.ends_with(".tmpl") { return .Template }
+    if is_binary_head(read_head(target) ?? []) { .Binary } else { .File }
+}
+
+/// Pads like JS `padEnd`, in UTF-16 units: an emoji counts as 2, as wide as a terminal draws it.
+priv fn push_cell(mut out: str, text: str, width: u64) {
+    let used = std.utf16.utf8_to_utf16(text).len()
+    out.push(text)
+    if used < width { out.push(" ".repeat(width - used)) }
+    out.push("  ")
+}
+
+priv fn push_row(mut out: str, path: str, kind: str, action: str) {
+    push_cell(mut out, path, 58)
+    push_cell(mut out, kind, 16)
+    out.push("$action\n")
+}
+
+pub fn report() -> str needs { std.sys.Process, std.sys.Env, std.sys.Fs } fails { ChezmoiFailed } {
+    let diff = chezmoi(["diff"])?
+    if diff.trim_view().is_empty() { return "No drift.\n" }
+    let paths = drifted_paths(diff)
+    if paths.is_empty() { return "No drift entries parsed.\n" }
+
+    let scripts: Set<str> = Set.new()
+    for line in chezmoi(["managed", "--include", "scripts"])?.split("\n") {
+        let _ = scripts.insert(line.clone())
+    }
+    let managed_json = chezmoi(["managed", "--path-style=all"])?
+    let managed = std.json.decode<Map<str, Managed>>(managed_json) ?? Map.new()
+    let home = std.sys.Env.var("HOME") ?? ""
+
+    let out = ""
+    push_row(mut out, "PATH", "KIND", "SUGGESTED_ACTION")
+    push_row(mut out, "----", "----", "----------------")
+    for path in paths {
+        let entry = managed.get_cloned(path) ?? Managed { absolute: "$home/$path", sourceAbsolute: "", sourceRelative: "" }
+        let target = entry.absolute
+        match classify(path, entry.sourceAbsolute, target, scripts) {
+            .Script => push_row(mut out, path, "FAKE_SCRIPT", "ignore — runs every apply")
+            .Template => push_row(mut out, path, "TEMPLATE_DRIFT", "see Template-aware re-sync in CLAUDE.md")
+            .Binary => push_row(mut out, path, "BINARY_DRIFT", "chezmoi re-add $target  (verify exec bit after)")
+            .File => push_row(mut out, path, "FILE_DRIFT", "chezmoi re-add $target")
+        }
+    }
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    try {
+        let text = report()?
+        std.sys.Process.ignore_sigpipe()
+        std.sys.Stdio.write_out(text)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 0 // the reader went away: `audit-drift | head`
+        ChezmoiFailed { message } => { std.sys.Stdio.eprintln(message); 1 }
+    }
+}

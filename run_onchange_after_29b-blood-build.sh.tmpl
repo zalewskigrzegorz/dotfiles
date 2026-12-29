@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Compile the tools listed in .chezmoidata/blood.toml from blood/ → bin/ + ~/bin.
+#
+# Runs AFTER stage 29: scriptc still builds the .ts twin of a ported tool, and this stage puts the
+# Blood binary over it. So a missing or broken Blood leaves the last working binary, on a fresh
+# machine the scriptc one. The scriptc fingerprint is here so that a rebuild there is followed by one here.
+#
+# Never fails the apply, see stage 27 for the marker.
+# last failure: {{ output "bash" "-c" "cat ~/.local/state/dotfiles/blood-failed 2>/dev/null || true" | trim }}
+# version: {{ .blood.version }}
+# fingerprint: {{ output "bash" "-c" (printf "cd %q && find blood scriptc -type f \\( -name '*.blood' -o -name '*.ts' \\) -print0 2>/dev/null | sort -z | xargs -0 sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1" .chezmoi.sourceDir) }}
+set -uo pipefail
+
+SOURCE_DIR="{{ .chezmoi.sourceDir }}/blood"
+SOURCE_BIN="{{ .chezmoi.sourceDir }}/bin"
+TARGET_BIN="${HOME}/bin"
+BLOOD="${HOME}/.blood/toolchains/v{{ .blood.version }}/blood"
+MARKER="${HOME}/.local/state/dotfiles/blood-failed"
+TOOLS=({{ range .blood.tools }}{{ . }} {{ end }})
+
+fail() {
+  echo "blood build: $* Keeping the last binary, the next apply retries." >&2
+  mkdir -p "${MARKER%/*}" && date > "$MARKER"
+  exit 0
+}
+
+# clang on the lab comes from linuxbrew, as in stage 29.
+if [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
+  eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+fi
+
+[[ -x "$BLOOD" ]] || fail "$BLOOD missing (stage 27)."
+cd "$SOURCE_DIR" || fail "$SOURCE_DIR missing."
+export BLOOD_OFFLINE=1   # a version other than the pin is an error, not a download
+
+TMP="$(mktemp -d)" || fail "no temp dir."
+trap 'rm -rf "$TMP"' EXIT
+"$BLOOD" test || fail "tests failed."
+for name in ${TOOLS[@]+"${TOOLS[@]}"}; do
+  "$BLOOD" build "${name//-/_}.main" -o "$TMP/$name" >/dev/null || fail "$name did not compile."
+  install -m 0755 "$TMP/$name" "$SOURCE_BIN/$name" && install -m 0755 "$TMP/$name" "$TARGET_BIN/$name" \
+    || fail "$name not installed."
+  echo "blood build: $name ok."
+done
+rm -f "$MARKER"
