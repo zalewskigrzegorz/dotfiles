@@ -211,7 +211,7 @@ prefix_toggle_tiling = []
 prefix_agents_settings = []
 prefix_select_0 = []
 # tabs (herdr tabs = tuios workspaces)
-# prefix+c is bin/tuios-new-workspace below: the built-in opens the client's cwd.
+# prefix+c is the [[keybindings.command]] below: the built-in opens the client's cwd.
 new_workspace = []
 prefix_new_window = []
 rename_workspace = ["T"]
@@ -274,10 +274,10 @@ prefix_minimize = []
 [[keybindings.command]]
 key = "prefix+c"
 type = "popup"
-command = '"$HOME/bin/tuios-new-workspace"'
+command = 'tuios new-window -s "$TUIOS_SESSION" --workspace new >/dev/null || { echo "press Enter"; read -r _; }'
 description = "New workspace in the session's directory"
-width = "50"
-height = "5"
+width = "60"
+height = "12"
 
 # herdr-nvim sidebar: one nvim that survives the toggle.
 [[keybindings.command]]

@@ -19,7 +19,7 @@ States (`list-agents`): `working`, `idle`, `done` (finished, not looked at),
 ws=$(tuios list-workspaces -s "$TUIOS_SESSION" --json | jq '[.workspaces[] | select(.window_count==0) | .workspace] | min')
 tuios start-agent claude --name naming-analysis -s "$TUIOS_SESSION" --workspace "$ws" --cwd "$PWD" \
   --grants admin --prompt "$(cat brief.md)" -- --model sonnet --effort medium    # args after -- go to claude
-tuios wait-for agent-state -s "$TUIOS_SESSION" -w naming-analysis --until needs_input,idle,done --timeout 1500000   # run_in_background
+tuios wait-for any mail agent-state -s "$TUIOS_SESSION" -w naming-analysis --until needs_input,idle,done,errored --timeout 1500000   # run_in_background
 tuios capture-pane -s "$TUIOS_SESSION" -w naming-analysis --scrollback --lines 40 --trim | tail -20
 ```
 
@@ -57,14 +57,14 @@ cd "$WORK_PROJECT_DIR" && workctl --branch <branch> [--base origin/<ref>] --acti
 | Scrollback (raw text) | `tuios capture-pane -s <s> -w <w> --scrollback --lines 40 --trim \| tail -20` |
 | Start an agent | `tuios start-agent claude --name <slug> -s <s> --workspace <first empty> --cwd <dir> --prompt "<brief>" -- --model <m> --effort <e>` (after `wt-full` only with `--no-claude`) |
 | `--cwd` (critical) | The repo the worker works in; a task with no repo uses `~/Code/dotfiles`. Never `~` or another untrusted folder: Claude stops on the folder-trust prompt and `start-agent` prints `prompt is not_sent` (mine 4). Spawn output without "typed and taken" = no worker, never `crew add` it. |
-| Brief a running agent | `tuios queue -s <s> -w <w> "<text>"`: submitted once it rests, never over a waiting prompt |
+| Brief a running agent | `tuios tell-agent -s <s> <w> "<text>"` with `run_in_background`: it waits up to 60 s for proof the agent took the text. Exit 0 taken · 2 still queued, tuios types it at rest: **never send it again** · 3 the agent waits on a prompt, text queued, look at the pane · 1 no agent there. Answer to this text only: `read-agent -s <s> -w <w> --answer-to <id> --wait`. Slash commands stay on `tuios queue` |
 | Short blocking question | `tuios ask-agent -s <s> -w <w> --from "$TUIOS_PANE_ID" "<q>"` (default timeout 5 min: `run_in_background`, or mail) |
 | Leave mail / reply in thread | `tuios send-agent-message -w <w> --from "$TUIOS_PANE_ID" [--reply-to <id>] "<text>"` |
 | Collect a result | the watcher (SKILL.md → Stay reachable) with `run_in_background`, end the turn; its end wakes you. Then `read-agent-messages … --unread` and start it again |
 | Press keys | `tuios send-keys -s <s> -w <w> Enter` (several per call as one quoted argument: `'Down Down Enter'`; unquoted → `accepts 1 arg(s)`) |
 | Type without running | `tuios send-text -s <s> -w <w> 'text'` (trailing newline runs it) |
 | Waiting on an answer? | `list-agents … \| jq -r '.agents[] \| select(.state=="needs_input") \| .window_id'`, then `tuios peek-prompt -s <s> -w <w>` |
-| Block until state | `tuios wait-for agent-state -s <s> -w <w> --until needs_input,idle,done --timeout <ms>` in the background (foreign session fine; `--any-session`, `--select` exist) |
+| Block until state | `tuios wait-for any mail agent-state -s <s> -w <w> --until needs_input,idle,done,errored --timeout <ms>` in the background (foreign session fine; `any` takes at least two conditions) |
 | What did it do | `tuios agent-log -s <s> -w <w> --recap` |
 
 A window id (UUID) survives layout changes, so a brief can address it all run.
@@ -156,11 +156,10 @@ this skill's dir):
 
 ```bash
 scripts/agent-status                                    # per agent: id prefix | session | state | last 2 lines | PR + checks
-scripts/agent-status --wait --timeout 1800 <id-prefix>  # first idle/done/needs_input/errored/unknown; 124 on timeout
 scripts/agent-last-turns <worktree-or-branch> 5         # last N assistant turns + tool names (run inside the repo)
 ```
 
-Wait with `wait-for`, `agent-status --wait` or ONE `Monitor`, in the background
+Wait with `wait-for any` or ONE `Monitor`, in the background
 and with a timeout (SKILL.md → Stay reachable): untimed background loops die
 under memory pressure.
 `agent-status` takes the 8-char prefix, not `<ws>:p<N>`. Don't hand-roll the

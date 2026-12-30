@@ -13,5 +13,9 @@ The local stack (work `<co>-*` or LDE `lde-<id>-*` containers, database `main`) 
 2. **Anything long-running you didn't start → stop and ask Greg**, naming pid, command and runtime; never decide it is stale.
 3. **Nothing found → one line, proceed.**
 
+**`tuios hold check local-db` comes first**: exit 1 names the pane and its reason → rule 2 (your own hold gives 1 too).
+**Starting a long job yourself** (dump, restore, long migration): `tuios hold take local-db --reason '<what>' --ttl 3h`, after it `tuios hold release local-db`; closing the pane ends it too.
+A free hold proves nothing: do the checks above anyway.
+
 - **Never `pkill -f` a broad pattern** (`docker compose -p <co>` matches every session): stop only your task id (`TaskStop`) or a recorded pid.
 - **Plain `DROP DATABASE` failing on "being accessed"** is the signal to look, not an obstacle to force.

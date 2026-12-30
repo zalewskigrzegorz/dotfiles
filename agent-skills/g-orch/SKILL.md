@@ -30,6 +30,8 @@ running with `run_in_background`; its end wakes you at rest and its one line say
 happened (`mail from …` or `agent-state pane "x" (id) needs_input`). Act on it, then start it
 again (mechanics → Supervising: a pane that stays on `needs_input`). tuios's typed mail line at rest never came (2026-12-08):
 never rely on it. ORCH voice keeps no watcher: `voice-inbox tick` types its mail line.
+**Trial since 2026-12-31: ORCH home keeps no watcher**, `[agents.mail] wake` types its mail and
+the prompts of workers it started. Greg decides after a day; the other orchestrators keep theirs.
 
 - **Bigger than a quick check → a worker** (Spawn): reading code, tests,
   builds, reviews, hunts. Never in your own pane.
@@ -417,8 +419,8 @@ An empty `--cwd` target or a trust dialog in the new pane → no brief lands; `l
   `admin` never covers `respond`: answering prompts stays Greg's.
 - **Code tasks:** `workctl … --action wt-full --yes --no-focus`
   (`run_in_background`, act on its end), find the
-  window by `cwd` in `tuios list-agents --all-sessions`, then `tuios queue -s
-  <session> -w <window> "$(cat brief.md)"`. `wt-full` already runs Claude on
+  window by `cwd` in `tuios list-agents --all-sessions`, then `tuios tell-agent -s
+  <session> <window> "$(cat brief.md)"` in the background (exit codes: mechanics). `wt-full` already runs Claude on
   the default model (Opus high): an Opus brief goes there, nothing else
   starts. Sonnet → `workctl … --no-claude` + `start-agent … --workspace <first
   empty> -- --model sonnet --effort <e>`. One Claude per session, never a second next to it.
@@ -453,9 +455,9 @@ limit) and end the turn.
   with its `tuios://window` link, no question text. tuios mail "Your agent X asks
   a question" (from `ask-human`): ignore it, no relay.
 - **A worker that stops before its plan is done gets pushed by you** (`tuios
-  queue` the next step, or answer what it waits on). Greg hears about it only
+  tell-agent` the next step, or answer what it waits on). Greg hears about it only
   when it needs his decision or he should jump into that window.
-- **`pr-feedback` in `crew ls` → `tuios queue` to that worker in the same turn** ("new review
+- **`pr-feedback` in `crew ls` → `tuios tell-agent` to that worker in the same turn** ("new review
   on your PR: read the open threads, act, start the listener again"), no question to Greg.
   The same for `unanswered comment` in a `pr-open` note. Skip it only when the worker has
   mailed that it answered everything and waits for the reviewer: `CHANGES_REQUESTED` stays
@@ -497,7 +499,7 @@ limit) and end the turn.
   → `crew reap` in the same turn.
 - **A branch with its own worktree and session goes to that session's
   agent**: Greg watches that window. Commit and push what you did there, then
-  `tuios queue` the rest to it.
+  `tuios tell-agent` the rest to it.
 
 ## 5. Hand back
 
