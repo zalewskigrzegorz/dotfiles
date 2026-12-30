@@ -57,7 +57,8 @@ Env in every pane: `TUIOS_SESSION`, `TUIOS_PANE_ID` (= `TUIOS_WINDOW_ID`), `TUIO
 | `prefix+w` / `prefix+g` | session picker (inside: `ctrl+r` rename, `ctrl+d` delete) / goto |
 | `prefix+N` · `prefix+D` · `prefix+,` `prefix+.` · `prefix+L` | new session (asks the machine, no dir) · close session (on a worktree session the dialog offers only "Delete worktree and quit"; close a worktree with `prefix+shift+x`) · prev/next · last session |
 | `os-projects` (nushell) | opens the missing project sessions (main checkouts) in their colours, renames the lab's `session-0` to `mrglaszki` |
-| `prefix+y` / `I` / `S` | scratch terminal · last message in full (`M` is the mailbox) · keyboard into the sidebar and back. `prefix+H` (opposite sidebar, a copy of the same rail) is unbound |
+| `prefix+y` / `I` / `S` | scratch terminal · last message in full (`M` is the mailbox) · keyboard into the sidebar and back. The opposite sidebar (a copy of the same rail) has no key |
+| `prefix+shift+y` / `prefix+shift+h` | copy the output of the last command (nu marks its commands itself, `tuios doctor shell`) · Files view at the pane's folder (`space` look inside, `\` two sides, `M` other machine) |
 | `prefix+a` | **orchestrators** (`bin/tuios-orch`): the four standing orchestrators (work, gzyms, home, and voice, which only hands on the voice-inbox cases and is restarted by `voice-inbox tick`; `bin/orch-group`), running or not. Enter focuses a running one or starts a stopped one from its preset `orch-<group>`; `ctrl-r` restarts a running one into a fresh Claude Code (`tuios-orch --restart <group>`, asks first, unread mail moves to the outbox). `respond` comes from `orch-grant-respond`, run in Ghostty outside tuios |
 | `prefix+0` | jump to the next item that needs you (Inbox) · `prefix+A` next unseen finished turn |
 | `prefix+c` `T` | new / rename workspace (tab) · `1`–`9`, `p`, `n` switch. Close-workspace is unbound: `X` is "done" below |
@@ -144,6 +145,7 @@ grant: `[agents.permissions] mode = "open"` in the config (a strict mode would b
 - **Inbox** (`prefix+a`, the agents view): approvals, questions, mail, errored agents and unseen
   finished turns across every session and host; `tuios list-attention` is the CLI view.
   Answer from the phone through Collie (below).
+- **Slow commands:** a shell command over 60 s (`[shell] slow_command_seconds`) ends with a toast and a silent Inbox item, not counted as "needs you"; agent panes and full-screen programs do not count (tested 2026-12-30). List: `prefix+:` → Slow commands.
 - **PR chip:** the `$pr` token of the rail row is reported per window with
   `tuios set-agent-meta --source greg`.
 

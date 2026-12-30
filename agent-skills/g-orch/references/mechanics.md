@@ -60,7 +60,7 @@ cd "$WORK_PROJECT_DIR" && workctl --branch <branch> [--base origin/<ref>] --acti
 | Brief a running agent | `tuios queue -s <s> -w <w> "<text>"`: submitted once it rests, never over a waiting prompt |
 | Short blocking question | `tuios ask-agent -s <s> -w <w> --from "$TUIOS_PANE_ID" "<q>"` (default timeout 5 min: `run_in_background`, or mail) |
 | Leave mail / reply in thread | `tuios send-agent-message -w <w> --from "$TUIOS_PANE_ID" [--reply-to <id>] "<text>"` |
-| Collect a result | `tuios wait-for agent-message -w "$TUIOS_PANE_ID" --timeout <ms>` with `run_in_background`, end the turn; its end wakes you. Then `read-agent-messages … --unread` and start it again |
+| Collect a result | the watcher (SKILL.md → Stay reachable) with `run_in_background`, end the turn; its end wakes you. Then `read-agent-messages … --unread` and start it again |
 | Press keys | `tuios send-keys -s <s> -w <w> Enter` (several per call as one quoted argument: `'Down Down Enter'`; unquoted → `accepts 1 arg(s)`) |
 | Type without running | `tuios send-text -s <s> -w <w> 'text'` (trailing newline runs it) |
 | Waiting on an answer? | `list-agents … \| jq -r '.agents[] \| select(.state=="needs_input") \| .window_id'`, then `tuios peek-prompt -s <s> -w <w>` |
@@ -165,6 +165,16 @@ and with a timeout (SKILL.md → Stay reachable): untimed background loops die
 under memory pressure.
 `agent-status` takes the 8-char prefix, not `<ws>:p<N>`. Don't hand-roll the
 transcript path, `agent-last-turns` builds it and fails loudly.
+
+The watcher (`wait-for any`, tuios 0.14; tested 2026-12-30):
+
+- **A pane already on `needs_input` matches at once**, so with a popup Greg has not answered yet
+  the same watcher ends in a loop. Until that pane moves on:
+  `tuios wait-for any mail agent-state -s <its session> -w <id> --until working,idle,done,errored --timeout 3600000`,
+  then the usual one again (it reports any other pane that got stuck meanwhile).
+- **`any` survives a live upgrade** of the daemon and keeps waiting. A plain `wait-for <condition>`
+  dies with `ended with the image that was running it`: nothing happened, start it again.
+- A daemon older than 0.14 refuses it (`The older daemon cannot run this wait`).
 
 ## Stacked PRs: one worktree per stack
 

@@ -20,6 +20,11 @@ layout = "bsp"
 # A new session (prefix+N) is empty by default: nothing to type into.
 open_default_window = true
 
+[shell]
+# A shell command this long ends with a toast and an Inbox item (default 15). Agent panes and
+# full-screen programs (nvim, lazygit) do not count; list: prefix+: → Slow commands.
+slow_command_seconds = 60
+
 [appearance]
 # Per-OS: Mac uses the homebrew nu path; the lab has nu under linuxbrew.
 preferred_shell = "{{ if eq .chezmoi.os "darwin" }}/opt/homebrew/bin/nu{{ else }}/home/linuxbrew/.linuxbrew/bin/nu{{ end }}"
@@ -181,6 +186,8 @@ prefix_session_switcher = ["w"]
 prefix_workspace = []
 goto_picker = ["g"]
 toggle_scratch = ["y"]
+# Output of the last command to the clipboard (y is the scratch). nu sends the OSC 133 marks itself.
+copy_last_output = ["Y"]
 new_session = ["N"]
 last_session = ["L"]
 # M stays the mailbox (prefix_mail).
@@ -254,7 +261,8 @@ prefix_explore = ["S"]
 # prefix+f is the pane content finder (bin/tuios-find, a command key below).
 hints_all_panes = ["u"]
 prefix_transfers = []
-prefix_file_search = []
+# Files view at the pane's folder (tuios's own f is taken by the finder below).
+prefix_file_search = ["H"]
 # navigator plugin
 choose_tree = ["t"]
 # "/" = search: copy mode, then / again for the phrase ("[" is easy to forget).
