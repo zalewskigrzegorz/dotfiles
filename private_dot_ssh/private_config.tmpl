@@ -24,5 +24,7 @@ Host bebok
     IdentityFile ~/.ssh/id_ed25519
 {{ if eq .chezmoi.os "darwin" }}
 Host *
+  # Apple's crypto.conf puts a non-post-quantum kex first; darwin only, the lab's 9.2 may reject mlkem.
+  KexAlgorithms ^mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com
   IdentityAgent "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
 {{ end -}}
