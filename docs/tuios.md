@@ -133,10 +133,10 @@ grant: `[agents.permissions] mode = "open"` in the config (a strict mode would b
 
 - **State** comes from the hook line in `.chezmoitemplates/claude-tuios-hook.sh`, wired for every
   Claude hook event in `.chezmoitemplates/claude-settings.json` (it replaced
-  `herdr-agent-state.sh`). Since 0.14.0 it sends the event to the daemon through `nc -U` and falls
-  back to `tuios agent-hook claude-code --integration 3`; the lab always falls back, its
-  `nc.traditional` has no `-U`. `tuios doctor agents` says "out of date" → run `tuios integration
-  install claude-code --no-skill` with a scratch `HOME` and copy its line into that file. The hooks
+  `herdr-agent-state.sh`). Since 0.14.0 it sends the event to the daemon through `nc -U` on the
+  Mac; the lab's `nc.traditional` has no `-U`, so there it starts `tuios agent-hook` each time.
+  `tuios doctor agents` says "out of date" → on that machine run `tuios integration install
+  claude-code --no-skill` with a scratch `HOME` and copy its line into that file. The hooks
   report `working` / `needs_input` / `idle` / `done` / `errored`, the conversation id for
   `resume_agents`, and subagents. Check with `tuios list-agents --all-sessions` and `tuios doctor`.
 - **Notifications:** `[notifications.agent]` (needs_input, errored, done; not for the window you
