@@ -37,8 +37,11 @@ Env in every pane: `TUIOS_SESSION`, `TUIOS_PANE_ID` (= `TUIOS_WINDOW_ID`), `TUIO
   lived only on the Mac). A change made there is drift: `chezmoi re-add
   ~/.config/tuios/config.toml` before the next apply, or the apply restores the old value.
 - A saved config applies by itself; `os-reload` (`tuios config apply`) pushes what waits
-  (a new host, wider grants). `os-restart` (`tuios restart-server`) only after an upgrade,
-  from outside tuios.
+  (a new host, wider grants). After `brew upgrade tuios`: `tuios daemon upgrade --check`, then
+  `tuios daemon upgrade`, which keeps every program running (since 0.13.1; it keeps the last
+  1,000 scrollback rows per pane). From a pane it waits for Yes in a dialog, from outside tuios
+  (or over ssh) it does not ask. `os-restart` (`tuios restart-server`) ends every program: only
+  when the live upgrade refuses, from outside tuios.
 - nu is the shell (per-OS path in the template), no tuios theme: panes keep Ghostty's
   Mocha Neon palette, the terminal-mode border is mauve `#B347FF`.
 - `[daemon] resume_agents = "auto"` is the "continuum for agents": after a daemon restart tuios
@@ -127,11 +130,14 @@ grant: `[agents.permissions] mode = "open"` in the config (a strict mode would b
 
 ## Agent state, notifications, the Inbox
 
-- **State** comes from `tuios agent-hook claude-code --integration 3`, wired for every Claude
-  hook event in `.chezmoitemplates/claude-settings.json` (it replaced
-  `herdr-agent-state.sh`). It reports `working` / `needs_input` / `idle` / `done` / `errored`,
-  the conversation id for `resume_agents`, and subagents. Check with `tuios list-agents
-  --all-sessions` and `tuios doctor`.
+- **State** comes from the hook line in `.chezmoitemplates/claude-tuios-hook.sh`, wired for every
+  Claude hook event in `.chezmoitemplates/claude-settings.json` (it replaced
+  `herdr-agent-state.sh`). Since 0.14.0 it sends the event to the daemon through `nc -U` and falls
+  back to `tuios agent-hook claude-code --integration 3`; the lab always falls back, its
+  `nc.traditional` has no `-U`. `tuios doctor agents` says "out of date" → run `tuios integration
+  install claude-code --no-skill` with a scratch `HOME` and copy its line into that file. The hooks
+  report `working` / `needs_input` / `idle` / `done` / `errored`, the conversation id for
+  `resume_agents`, and subagents. Check with `tuios list-agents --all-sessions` and `tuios doctor`.
 - **Notifications:** `[notifications.agent]` (needs_input, errored, done; not for the window you
   are looking at; `settle_seconds = 3`; no sound) is the **only** notifier. The Claude Stop hook
   `stop.sh` (sounds + OSC 9 after every turn) was deleted on purpose.
@@ -201,4 +207,4 @@ Fallback: `ssh mrglaszki` then `tuios`.
 - tokscale dashboard → `prefix+m` popup.
 - window-title-sync, herdr-remote, herdr-pr-tracker: not ported (gh-dash covers PRs, Collie the phone).
 - `herdr update --handoff` broke `op`/1Password TCC attribution (herdr #808). For tuios,
-  upgrade with `brew upgrade tuios` + `os-restart`; not verified against `op`.
+  `tuios daemon upgrade` is not verified against `op`.

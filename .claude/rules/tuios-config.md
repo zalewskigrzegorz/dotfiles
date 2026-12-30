@@ -6,18 +6,19 @@ paths:
   - "run_after_34-collie.sh"
 ---
 
-# tuios config and helper scripts (0.13.3)
+# tuios config and helper scripts (0.14.0)
 
 ## Layout
 
 - Config source: `dot_config/tuios/config.d/readonly_10-dotfiles.toml.tmpl` (live `~/.config/tuios/config.d/10-dotfiles.toml`). `config.toml` is what the settings page writes, tracked as `dot_config/tuios/config.toml`: `chezmoi re-add` it after clicking.
 - Launcher helpers in `dot_config/nushell/autoload/tuios.nu`: `os-restart`, `os-stop`, `os-mrglaszki`.
-- **The agent sidebar (rail) is the core**: its Inbox lists agents that need you (`needs_input`, `errored`, finished turns); it replaced `claude-agent-presence`. State comes from the `tuios agent-hook claude-code` hooks in `.chezmoitemplates/claude-settings.json`; tuios `[notifications.agent]` is the only notifier (the sound Stop hook is gone).
+- **The agent sidebar (rail) is the core**: its Inbox lists agents that need you (`needs_input`, `errored`, finished turns); it replaced `claude-agent-presence`. State comes from the hook line in `.chezmoitemplates/claude-tuios-hook.sh`, used by every event in `claude-settings.json` (refresh it after an upgrade: `docs/tuios.md` → "Agent state"); tuios `[notifications.agent]` is the only notifier (the sound Stop hook is gone).
 - `work new/ls/switch/rm/pr` wrap `bin/workctl`, the one branch / PR command that `prefix+shift+g`, `prefix+shift+o`, gh-dash's `w` and lazygit's `w` all open.
 - **Collie (stage 34)**: installed standalone; it reads `~/.config/herdr/plugins/config/herdr.collie/.env` before `~/.config/collie`, so `COLLIE_MUX=tuios` goes there; then `collie start`. Pairing: `docs/tuios.md` → "Collie (phone)".
 
 ## Traps
 
+- **After `brew upgrade tuios` use `tuios daemon upgrade`, not a restart**: programs keep running. From a pane it needs Yes in a dialog, from outside tuios it doesn't. On the lab run it over ssh a few seconds after a `voice-inbox` tick (every 30 s), or its guard may see ORCH voice as off and restart it.
 - **A tape with `Run` or `Type` fails from any pane**, the `prefix+r` popup included: `run-command is refused for this pane: a pane without the respond grant may not press keys`. A pane can't grant itself `respond` (`admin` doesn't include it); the refusal comes before the first window, and a detached `tape exec` from a popup dies with it, log empty. To start a process in a window: `tuios new-window -s <s> --cwd <dir> --json` + `tuios send-text -s <s> -w <id>` (`bin/tuios-basti`). Tapes stay for demos, recordings, TUI tests.
 - **A free prefix key is proven only by `tuios keybinds doctor` after `chezmoi apply`.** `keybinds explain`/`list` called `b`, `u`, `v` free while tuios binds them by default, and `explain` ignores our config (`T` is rename workspace here). Check a key against our config before telling Greg.
 - **"N config error" banner, or an error after `brew upgrade tuios` → first `tuios keybinds doctor`.** A new version can take a key our config uses (2026-11-16: `toggle_calm` took `prefix+Z`, zoetrope moved to `prefix+E`). Fix config, `chezmoi apply`, `doctor` again; not `daemon.log`, `config validate` or `strings` first.
