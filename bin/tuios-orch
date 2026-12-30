@@ -5,7 +5,7 @@
 # Enter on a running one focuses it; on a stopped one starts it from its preset
 # [agents.presets.orch-<group>] in the group's home session. The focused session's group is first.
 # ctrl-r on a running one restarts it clean (same as --restart, asks first).
-#   --list   TSV "group<TAB>state<TAB>window_id" (state off and no id when it is not running, "na labie" when it lives there)
+#   --list   TSV "group<TAB>state<TAB>window_id" (state off and no id when it is not running, "na labie" / "na Macu" when it lives on the other machine)
 #   --restart <group> [--yes] [--dry-run]
 #            close the group's orchestrator window and start a fresh Claude Code from the preset:
 #            empty context, current skills, settings and CLAUDE.md. State files (crew.tsv,
@@ -20,6 +20,10 @@
 #            (it survives /exit + claude --continue), else from ORCH_GROUP set by the preset.
 set -euo pipefail
 og="$(dirname "$0")/orch-group"
+
+elsewhere() { # group -> "na labie" or "na Macu" when it lives on the other machine, or nothing
+  case "$("$og" --host "$1")" in "") ;; mac) echo "na Macu" ;; *) echo "na labie" ;; esac
+}
 
 alive() { # window id -> its state, or nothing when the window is gone
   [ -n "$1" ] || return 0
@@ -55,11 +59,12 @@ if [ "${1:-}" = "--mark" ]; then
 fi
 
 rows() {
-  local agents cur g id st
+  local agents cur g id st at
   agents=$(tuios list-agents --all --all-sessions --json)
   cur=$("$og" --session "${TUIOS_SESSION:-}")
   { [ -n "$cur" ] && echo "$cur"; "$og" --all | grep -vx "${cur:-^$}"; } | while read -r g; do
-    [ -z "$("$og" --host "$g")" ] || { printf '%s\tna labie\t\n' "$g"; continue; }
+    at=$(elsewhere "$g")
+    [ -z "$at" ] || { printf '%s\t%s\t\n' "$g" "$at"; continue; }
     # The registry (written at start) says which window is the group's orchestrator, not its name.
     id=$("$og" --window "$g")
     st=""
@@ -69,8 +74,9 @@ rows() {
 }
 
 start() { # group -> starts its orchestrator from the preset, registers and prints the window id
-  local g=$1 s cwd out id lab="" first=()
-  [ -z "$("$og" --host "$g")" ] || { echo "$("$og" --name "$g") działa na labie, tu go nie uruchamiam" >&2; return 1; }
+  local g=$1 s cwd out id at lab="" first=()
+  at=$(elsewhere "$g")
+  [ -z "$at" ] || { echo "$("$og" --name "$g") działa $at, tu go nie uruchamiam" >&2; return 1; }
   ! "$og" --elsewhere "$g" || return 1
   # Nobody types into ORCH voice, so it gets its first turn here. On the lab it has neither skills nor --mark (bin/claude-slot).
   if [ "$g" = voice ]; then

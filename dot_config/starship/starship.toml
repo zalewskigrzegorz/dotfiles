@@ -4,6 +4,7 @@ palette = "mocha-neon"
 format = """
 $hostname\
 ${custom.mac_host}\
+${custom.lab_host}\
 $directory\
 ${custom.repo_on}\
 $git_branch\
@@ -117,10 +118,22 @@ ssh_symbol = " "
 style    = "bold gold"
 
 [custom.mac_host]
+os       = "macos"
 when     = """ test -z "$SSH_TTY" """
 command  = "echo  mac"
 format   = "[$output]($style) "
 style    = "bold pink"
+shell    = ["sh"]
+
+# A tuios pane on the lab has no SSH_*, so [hostname] stays empty there. The same
+# three variables as its ssh_only check, so an ssh login shows the name once.
+[custom.lab_host]
+os       = "linux"
+when     = """ test -z "$SSH_CONNECTION$SSH_CLIENT$SSH_TTY" """
+command  = "hostname -s"
+symbol   = " "
+format   = "[$symbol$output]($style) "
+style    = "bold gold"
 shell    = ["sh"]
 
 [custom.repo_on]

@@ -167,6 +167,10 @@ echo lab > "$ORCH_STATE/voice/host"
 out=$(TUIOS_SESSION=bazgroly "$SCRIPT" --list); printf '%s\n' "$out" | grep -qx "voice	na labie	" || fail "#l list: $out"
 : > "$LOG"; "$SCRIPT" --restart voice --unattended 2>/dev/null && fail "#l a second voice"
 grep -qE "start-agent|close-window" "$LOG" && fail "#l started: $(cat "$LOG")"
+# and on the lab the groups of the Mac say so
+echo mac > "$ORCH_STATE/gzyms/host"
+out=$(TUIOS_SESSION=bazgroly "$SCRIPT" --list); printf '%s\n' "$out" | grep -qx "gzyms	na Macu	" || fail "#l mac: $out"
+rm "$ORCH_STATE/gzyms/host"
 
 # (m) on the lab ORCH voice cannot mark itself or load a skill: the start hands it the queued mail and a first line of its own
 rm "$ORCH_STATE/voice/host"
