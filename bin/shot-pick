@@ -156,13 +156,28 @@ frames() {
       -frames:v 1 -vf scale=1600:-2 "$d/$i.png" </dev/null && printf '%s\n' "$d/$i.png"
   done
 }
+# tuios 0.14 refuses send-text from a pane (the scratch is one) while Claude's input box holds a
+# draft, so the shot-pick mod in that Claude inserts the paths at the cursor: it takes the file and
+# deletes it. Nobody took it (a question is open, no mod there): the clipboard, said out loud.
+type_into() {
+  tuios send-text -w "$target" "$1" >/dev/null && return
+  local f="$cache/to/$target"
+  mkdir -p -m 700 "$cache/to"
+  printf '%s' "$1" >"$f.part" && mv "$f.part" "$f"
+  for _ in {1..20}; do
+    [ -e "$f" ] || { echo "inserted by the mod" >&2; return 0; }
+    sleep 0.1
+  done
+  rm -f "$f"
+  printf '%s' "$1" | pbcopy
+  echo "Nie wkleiło się. Ścieżki są w schowku, wklej je przez Cmd+V." >&2
+  read -rsn1 -t 6 || :
+}
 paths=$(printf '%s\n' "$picked" | cut -f4 | while IFS= read -r r; do p=$(resolve "$r") || continue; printf '%s\n' "$p"; frames "$p"; done)
 if [ -n "$target" ]; then
   # Quoted: CleanShot names carry spaces ("System Settings_…").
   quoted=$(printf '%s\n' "$paths" | sed 's/.*/"&"/' | tr '\n' ' ')
-  # Refused while that pane waits on a question (a Claude popup): the clipboard keeps the pick.
-  tuios send-text -w "$target" "$quoted" >/dev/null ||
-    { printf '%s' "$quoted" | pbcopy; echo "send-text refused, paths copied to the clipboard" >&2; }
+  type_into "$quoted"
 else
   printf '%s\n' "$paths"
 fi
