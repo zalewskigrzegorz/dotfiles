@@ -39,7 +39,7 @@ out=$(PNG="png-bytes" run --note "haha"); rc=$?
 [ "$rc" = 0 ] || { echo "FAIL #2 rc=$rc: $out"; exit 1; }
 grep -q 'sRGB Profile.icc' "$REC" || { echo "FAIL #2 not converted to sRGB"; exit 1; }
 grep -q 'https://drop.mrglaszki.com/?want=url' "$REC" || { echo "FAIL #2 drop upload missing"; cat "$REC"; exit 1; }
-grep -q '^wa image Rak Premium http://drop:3923/meme-abc.png --caption haha$' "$REC" || { echo "FAIL #2 wrong wa call"; cat "$REC"; exit 1; }
+grep -q '^wa image Rak Premium http://drop:3923/meme-abc.png --caption haha --bg-check$' "$REC" || { echo "FAIL #2 wrong wa call"; cat "$REC"; exit 1; }
 
 out=$(PNG="png-bytes" DROPFAIL=1 run); rc=$?
 [ "$rc" = 3 ] || { echo "FAIL #3 drop failure must exit 3, got $rc"; exit 1; }

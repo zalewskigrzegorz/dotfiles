@@ -4,11 +4,14 @@
 # ssh + curl there, and the JSON body travels over stdin, so message text needs no quoting.
 # `wa send` and `wa image` are guarded: block-dangerous-commands.sh asks Greg before every send.
 
+const SELF = (path self)
 const GW = 'T=$(grep "^API_TOKEN=" /opt/homelab/services/whatsapp/.env | cut -d= -f2-); curl -sS --fail-with-body -H "X-Auth-Token: $T" -H "Content-Type: application/json"'
 
 def gw [method: string, path: string, body?: record] {
     let data = if $body == null { "" } else { " --data-binary @-" }
-    let r = ($body | default {} | to json -r | ^ssh -o BatchMode=yes mrglaszki $"($GW) -X ($method)($data) http://127.0.0.1:8066($path)" | complete)
+    # Timeouts so the detached ack check can't hang forever and stay silent. No curl limit on POST: a timeout there would invite a resend.
+    let limit = if $method == "GET" { " --max-time 30" } else { "" }
+    let r = ($body | default {} | to json -r | ^ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=10 mrglaszki $"($GW)($limit) -X ($method)($data) http://127.0.0.1:8066($path)" | complete)
     if $r.exit_code != 0 {
         print --stderr $"wa: gateway ($path) failed: ($r.stdout | str trim) ($r.stderr | str trim)"
         exit 3
@@ -72,18 +75,48 @@ def "main read" [chat: string, --since: duration = 1day, --limit: int = 50] {
     | last $limit
 }
 
-def send-checked [jid: string, path: string, body: record] {
-    let failed_before = (gw GET /status).stats.failed
-    let r = (gw POST $path $body)
-    # The gateway answers "sent" before the server acks; a rejection (e.g. 479) only bumps stats.failed later.
-    # 6 s missed a 479 on an image (2026-12-09), so wait longer. WA_ACK_WAIT_SEC=0 for tests.
+# The gateway answers "sent" before the server acks; a rejection (e.g. 479) only bumps stats.failed later.
+# 6 s missed a 479 on an image (2026-12-09), so wait longer. WA_ACK_WAIT_SEC=0 for tests.
+def wait-ack [jid: string, failed_before: int, id: string] {
     sleep (($env.WA_ACK_WAIT_SEC? | default "20" | into int) * 1sec)
     let st = (gw GET /status).stats
     if $st.failed > $failed_before {
-        print --stderr $"wa: WhatsApp rejected the message to ($jid) \(id ($r.id? | default '?')): ($st.last_error_reason? | default 'unknown')"
+        print --stderr $"wa: WhatsApp rejected the message to ($jid) \(id ($id)): ($st.last_error_reason? | default 'unknown')"
         exit 4
     }
-    print $"Sent ✓ to ($jid) \(id ($r.id? | default '?'), no rejection within ($env.WA_ACK_WAIT_SEC? | default '20') s)"
+}
+
+def send-checked [jid: string, path: string, body: record, --bg-check: string] {
+    let failed_before = (gw GET /status).stats.failed
+    let id = ((gw POST $path $body).id? | default "?")
+    if $bg_check != null {
+        # setsid and closed stdio: the caller (Raycast) neither waits for the check nor takes it down.
+        ^sh -c 'perl -e "use POSIX; setsid; exec @ARGV" -- "$@" </dev/null >/dev/null 2>&1 &' sh $nu.current-exe $SELF ack-notify $bg_check $jid $failed_before $id
+        print $"Sent ✓ to ($jid) \(id ($id)), checking for rejection in the background"
+    } else {
+        wait-ack $jid $failed_before $id
+        print $"Sent ✓ to ($jid) \(id ($id), no rejection within ($env.WA_ACK_WAIT_SEC? | default '20') s)"
+    }
+}
+
+# Background half of --bg-check. Notifies only on rejection or a failed check, never resends.
+# The check runs as a child process because `exit` in gw can't be caught.
+def "main ack-notify" [chat: string, jid: string, failed_before: int, id: string] {
+    let r = (^$nu.current-exe $SELF ack $jid $failed_before $id | complete)
+    if $r.exit_code == 0 { return }
+    let why = ($r.stderr | str trim)
+    let msg = if $r.exit_code == 4 { $why } else { $"Could not check if the message went through: ($why)" }
+    # Raycast's PATH may lack Homebrew.
+    let alerter = (which alerter | get path.0? | default "/opt/homebrew/bin/alerter")
+    if ($alerter | path exists) {
+        ^$alerter --title $"WhatsApp: ($chat)" --message $msg
+    } else {
+        ^osascript -e 'on run a' -e 'display notification (item 2 of a) with title (item 1 of a)' -e 'end run' $"WhatsApp: ($chat)" $msg
+    }
+}
+
+def "main ack" [jid: string, failed_before: int, id: string] {
+    wait-ack $jid $failed_before $id
 }
 
 # Sends text as Greg. --quote replies to a message id from `wa read`.
@@ -94,11 +127,12 @@ def "main send" [chat: string, text: string, --quote: string] {
 }
 
 # Sends an image the gateway can fetch from <url> (e.g. http://drop:3923/x.png on lab_network).
-def "main image" [chat: string, url: string, --caption: string = ""] {
+# --bg-check returns once the gateway accepts and notifies later only if something is wrong.
+def "main image" [chat: string, url: string, --caption: string = "", --bg-check] {
     let jid = (resolve $chat)
-    send-checked $jid /send_image { number: $jid, url: $url, caption: $caption }
+    send-checked $jid /send_image { number: $jid, url: $url, caption: $caption } --bg-check (if $bg_check { $chat })
 }
 
 def main [] {
-    print "wa chats [filter] | wa groups [filter] | wa read <chat> [--since 2hr] [--limit 50] | wa send <chat> <text> [--quote <id>] | wa image <chat> <url> [--caption x]"
+    print "wa chats [filter] | wa groups [filter] | wa read <chat> [--since 2hr] [--limit 50] | wa send <chat> <text> [--quote <id>] | wa image <chat> <url> [--caption x] [--bg-check]"
 }

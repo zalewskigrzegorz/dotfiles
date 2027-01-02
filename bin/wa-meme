@@ -40,6 +40,7 @@ def main [--note: string = ""] {
         exit 3
     }
     let inner = ($url | str replace "https://drop.mrglaszki.com/" "http://drop:3923/")
-    ^wa image $CHAT $inner --caption $note
+    # Returns as soon as the gateway accepts: Raycast would otherwise sit through the 20 s ack wait.
+    ^wa image $CHAT $inner --caption $note --bg-check
     exit $env.LAST_EXIT_CODE
 }
